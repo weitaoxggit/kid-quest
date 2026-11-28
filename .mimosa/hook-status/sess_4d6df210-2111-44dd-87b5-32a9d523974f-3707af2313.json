@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-11-28T16:24:24.851Z",
+  "sessionId": "sess_4d6df210-2111-44dd-87b5-32a9d523974f",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "docs/2026-11-29-综合方案设计.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 14,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}
