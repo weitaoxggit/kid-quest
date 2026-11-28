@@ -9,7 +9,29 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DIST = path.resolve(__dirname, '../../games/pinyin-td/dist');
+/**
+ * 定位游戏产物目录：
+ * 1) 打包版：resources/dist（electron-packager --extra-resource 注入）
+ * 2) 同目录 dist（本地拷贝场景）
+ * 3) 开发版：../../games/pinyin-td/dist
+ */
+function resolveDist() {
+  const candidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'dist') : null,
+    path.join(__dirname, 'dist'),
+    path.resolve(__dirname, '../../games/pinyin-td/dist'),
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    try {
+      if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+    } catch {
+      /* ignore */
+    }
+  }
+  return candidates[candidates.length - 1];
+}
+
+const DIST = resolveDist();
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

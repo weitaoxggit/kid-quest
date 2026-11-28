@@ -1,0 +1,49 @@
+# build/ 一键构建器
+
+参考 WaLiAPI 的 `build/launcher-gui.ps1` 方案：**PowerShell WinForms GUI + 构建编排脚本 + 日志文件轮询**（不依赖事件回调，完成检测走退出码 + 完成标记双保险）。
+
+## 使用
+
+**双击 `build/启动构建.bat`**（或根目录 `一键构建.bat`）打开图形界面：
+
+- 勾选构建内容（可多选）：
+  - **构建游戏**：`games/pinyin-td` 的 Web 产物（dist）
+  - **打包 Windows 免安装版**：electron-packager → `build/out/<版本>/KidQuest-win32-x64/KidQuest.exe`
+  - **运行测试**：31 个单元测试 + 11 步 Playwright 全流程冒烟（自动拉起/关闭 preview 服务）
+- 「跳过依赖安装」：依赖已就绪时加速重复构建
+- 按钮：开始构建 / 停止（杀进程树）/ 打开产物目录 / 清空日志 / 清理缓存（删 out + dist，保留 node_modules）
+- 日志实时滚动；结束后明确提示成功/失败与耗时
+
+产物（免安装）：
+
+```
+build/out/<版本>/
+├── KidQuest-win32-x64/
+│   ├── KidQuest.exe
+│   └── 启动宝贝闯关.bat        ← 给孩子双击这个
+└── SHA256SUMS.txt
+```
+
+## 命令行
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Help
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,test"
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game" -SkipInstall
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Clean
+```
+
+## 自检
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File build/launcher-gui.ps1 -SelfTest
+# 校验勾选→参数映射（5 组）+ 真实执行 build.ps1 -Help；退出码 0 = 通过
+```
+
+## 实现要点
+
+- **npm 路径解析**：兼容 nvm（`npm.exe`）与标准安装（`npm.cmd`），不写死路径。
+- **Electron 离线打包**：优先复用 `%LOCALAPPDATA%\electron\Cache\**\electron-v<ver>-win32-x64.zip`（--electron-zip-dir 指向其所在目录）；缺失时走 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`。
+- **无桌面环境验证**：GUI 支持 `-Snap <png>`，`Show()` 到屏幕外后用 `DrawToBitmap` 截图（CI/远程会话可用）。
+- **日志编码**：构建脚本设置 UTF-8 控制台输出，GUI 按 UTF-8 增量读取。
+- 路径与目标全部相对脚本推导（不写死本机绝对路径），仓库移动后无需改配置。

@@ -21,3 +21,8 @@ spikes/**/*.wav
 # 测试截图（本地证据，不入库）
 **/e2e/screenshots/
 shells/desktop/e2e/
+
+# 构建产物与构建器日志
+build/out/
+build/.launcher_build.log
+build/.run-build.cmd
