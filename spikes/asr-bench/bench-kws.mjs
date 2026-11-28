@@ -8,12 +8,16 @@ const MODEL_DIR = path.resolve(
 const SAMPLES_DIR = path.resolve("samples");
 const KEYWORDS_FILE = path.resolve("keywords.txt");
 
-function pickOnnx(prefix) {
-  const f = fs
-    .readdirSync(MODEL_DIR)
-    .find((n) => n.startsWith(prefix) && n.endsWith(".onnx"));
-  if (!f) throw new Error(`缺少 ${prefix}*.onnx`);
-  return path.join(MODEL_DIR, f);
+const MODEL_FILES = {
+  encoder: "encoder-epoch-99-avg-1-chunk-16-left-64.onnx",
+  decoder: "decoder-epoch-99-avg-1-chunk-16-left-64.onnx",
+  joiner: "joiner-epoch-99-avg-1-chunk-16-left-64.onnx",
+};
+
+function modelPath(k) {
+  const p = path.join(MODEL_DIR, MODEL_FILES[k]);
+  if (!fs.existsSync(p)) throw new Error(`缺少模型文件: ${p}`);
+  return p;
 }
 
 /** 解析 16-bit PCM WAV → Float32Array */
@@ -75,13 +79,17 @@ for (const line of kwLines) {
 console.log(`keywords.txt 校验通过（${kwLines.length} 个关键词）`);
 
 const spotter = new sherpa_onnx.KeywordSpotter({
-  tokens: path.join(MODEL_DIR, "tokens.txt"),
-  encoder: pickOnnx("encoder"),
-  decoder: pickOnnx("decoder"),
-  joiner: pickOnnx("joiner"),
-  numThreads: 2,
-  sampleRate: 16000,
-  featureDim: 80,
+  featConfig: { sampleRate: 16000, featureDim: 80 },
+  modelConfig: {
+    transducer: {
+      encoder: modelPath("encoder"),
+      decoder: modelPath("decoder"),
+      joiner: modelPath("joiner"),
+    },
+    tokens: path.join(MODEL_DIR, "tokens.txt"),
+    numThreads: 2,
+    provider: "cpu",
+  },
   maxActivePaths: 4,
   keywordsFile: KEYWORDS_FILE,
   keywordsScore: 2.0,

@@ -1,0 +1,13 @@
+{
+  "name": "kid-quest-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "宝贝闯关 Windows 桌面壳（Electron + 内置静态服务）",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}

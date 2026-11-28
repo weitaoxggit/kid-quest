@@ -1,6 +1,3 @@
-# 关键词文件（ppinyin token 格式）
-# 格式：<token...> [:boosting_score] [#trigger_threshold] @<中文关键词>
-# 冒号/井号后紧跟数值，不能有空格
 b ā :2.0 #0.25 @八
 p à :2.0 #0.25 @怕
 m ā :2.0 #0.25 @妈

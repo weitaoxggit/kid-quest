@@ -11,9 +11,13 @@ _drafts/
 **/public/models/
 **/public/wasm/
 **/spikes/downloads/
-**/*.wav
+spikes/**/*.wav
 **/*.onnx
 **/*.task
 
 # 工具状态目录
 .mimosa/
+
+# 测试截图（本地证据，不入库）
+**/e2e/screenshots/
+shells/desktop/e2e/
