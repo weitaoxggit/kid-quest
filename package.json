@@ -1,0 +1,10 @@
+{
+  "name": "kid-quest",
+  "private": true,
+  "version": "0.1.0",
+  "description": "宝贝闯关：学龄前儿童多模态教育游戏",
+  "scripts": {
+    "dev:hand": "pnpm -C spikes/hand-tracking dev",
+    "bench:asr": "pnpm -C spikes/asr-bench bench"
+  }
+}

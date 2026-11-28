@@ -2,3 +2,15 @@ node_modules/
 dist/
 .DS_Store
 *.log
+
+# 临时草稿区（disk-guardian 约定：过程文件不进正式目录）
+_drafts/
+
+# 模型与下载产物（体积大，不入库）
+models/
+public/models/
+public/wasm/
+spikes/downloads/
+*.wav
+*.onnx
+*.task
