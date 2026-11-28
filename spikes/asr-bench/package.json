@@ -1,0 +1,11 @@
+{
+  "name": "asr-bench-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "^1.10.0"
+  }
+}
