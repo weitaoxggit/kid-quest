@@ -137,7 +137,14 @@ function Resolve-AndroidToolchain {
     foreach ($cand in $jdkCandidates) {
         $javaExe = Join-Path $cand "bin\java.exe"
         if (-not (Test-Path $javaExe)) { continue }
-        $verText = (& $javaExe -version 2>&1 | Out-String)
+        # java -version 输出到 stderr，$ErrorActionPreference=Stop 会把它当异常，需局部放宽
+        $savedEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $verText = (& $javaExe -version 2>&1 | Out-String)
+        } finally {
+            $ErrorActionPreference = $savedEap
+        }
         if ($verText -match 'version "(\d+)' -and [int]$Matches[1] -ge 17) { $jdk = $cand; break }
     }
     $sdk = $null
