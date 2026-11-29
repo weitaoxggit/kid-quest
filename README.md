@@ -61,6 +61,7 @@ kid-quest/
 ├── spikes/hand-tracking/     # MediaPipe 手部追踪尖刺
 ├── spikes/asr-bench/         # sherpa-onnx 语音识别台架
 ├── tools/tts/                # 语音生成脚本 + 文案清单
+├── tools/tv-debug/           # 电视无线调试工具（ADB over Wi-Fi：安装/截图/按键/日志/WebView）
 ├── docs/                     # 设计方案 / 实施计划 / 基线记录 / 语音链路结论
 └── 启动宝贝闯关.bat           # 双击启动
 ```
@@ -92,3 +93,5 @@ kid-quest/
 - 实施计划：`docs/plans/2026-11-29-m0-m1-实施计划.md`
 - 基线记录：`docs/基线记录.md`
 - 语音链路结论：`docs/语音WASM链路结论.md`
+- TV 适配与安装：`docs/TV适配与安装指南.md`
+- TV 无线调试通道调研：`docs/TV调试通道调研.md`

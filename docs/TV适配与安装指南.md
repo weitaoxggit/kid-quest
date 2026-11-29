@@ -92,8 +92,25 @@ U 盘安装或「当贝市场」均可；部分机型需在设置里打开「允
 - 壳工程：`shells/tv/`（`capacitor.config.json`、`android/`）
 - 关键适配：
   - `android/app/src/main/AndroidManifest.xml`：`sensorLandscape`、CAMERA/RECORD_AUDIO、无触摸屏兼容
-  - `android/.../MainActivity.java`：沉浸式全屏 + 常亮
+  - `android/.../MainActivity.java`：沉浸式全屏 + 常亮；debug 包开启 WebView 远程调试
   - `android/build.gradle`：阿里云 Maven 镜像
   - `android/gradle/wrapper/gradle-wrapper.properties`：腾讯 Gradle 镜像
 - 遥控输入：`games/pinyin-td/src/games/ui/QuizOverlay.ts`、`MemoryMatchScene.ts`、`ShapePuzzleScene.ts`
 - 遥控自动化测试：`games/pinyin-td/e2e/tv-input.mjs`
+- **无线调试/管理通道**：`tools/tv-debug/`（详见 `docs/TV调试通道调研.md`）
+
+## 七、无线调试（ADB over Wi-Fi）
+
+电视与 PC 同一局域网时可免 U 盘：
+
+```powershell
+tools\tv-debug\电视调试.bat devices
+tools\tv-debug\电视调试.bat connect -Ip <电视IP>
+tools\tv-debug\电视调试.bat install -Apk build/out/0.1.0/KidQuest-tv-debug.apk
+tools\tv-debug\电视调试.bat screenshot -Out tv.png
+tools\tv-debug\电视调试.bat key -KeyCode KEYCODE_DPAD_RIGHT
+tools\tv-debug\电视调试.bat logs
+tools\tv-debug\电视调试.bat webview   # chrome://inspect
+```
+
+前提：电视开发者选项里打开网络调试（ADB）。若鸿蒙未开放，使用「智慧屏 App 推送安装」+ 应用内管理桥方案（见调研文档）。

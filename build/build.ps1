@@ -34,6 +34,17 @@ function Write-Step([string]$msg) { Write-Host ""; Write-Host "==> $msg" -Foregr
 function Write-Ok([string]$msg) { Write-Host "OK  $msg" -ForegroundColor Green }
 function Write-Warn2([string]$msg) { Write-Host "!!  $msg" -ForegroundColor Yellow }
 
+# 更新（而不是追加）SHA256SUMS 中某个产物的记录，避免多次构建重复行
+function Update-Sums([string]$dir, [string]$name, [string]$hash) {
+    $path = Join-Path $dir "SHA256SUMS.txt"
+    $lines = @()
+    if (Test-Path $path) {
+        $lines = @(Get-Content -Path $path | Where-Object { $_ -and ($_ -notmatch [regex]::Escape($name)) })
+    }
+    $lines += "SHA256  $hash  $name"
+    [System.IO.File]::WriteAllText($path, ($lines -join "`r`n") + "`r`n", [System.Text.UTF8Encoding]::new($false))
+}
+
 function Show-Help {
     Write-Host "宝贝闯关 构建脚本"
     Write-Host ""
@@ -210,7 +221,7 @@ if ($targetList -contains "tv") {
     $apkDst = Join-Path $outVersionDir "KidQuest-tv-debug.apk"
     Copy-Item $apkSrc $apkDst -Force
     $hash = (Get-FileHash -Algorithm SHA256 -Path $apkDst).Hash
-    Add-Content -Path (Join-Path $outVersionDir "SHA256SUMS.txt") -Value ("SHA256  $hash  KidQuest-tv-debug.apk")
+    Update-Sums $outVersionDir "KidQuest-tv-debug.apk" $hash
     Write-Ok "TV APK: $apkDst"
     Write-Host "      体积: $([Math]::Round((Get-Item $apkDst).Length / 1MB, 1)) MB"
     Write-Host "      S65 安装：U 盘根目录 → 全部应用 > 媒体中心 > U 盘 > 点击安装"
@@ -263,8 +274,7 @@ if ($targetList -contains "desktop") {
 
     # 校验和
     $hash = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash
-    $sums = "SHA256  $hash  KidQuest.exe`r`n"
-    [System.IO.File]::WriteAllText((Join-Path $outVersionDir "SHA256SUMS.txt"), $sums, [System.Text.UTF8Encoding]::new($false))
+    Update-Sums $outVersionDir "KidQuest.exe" $hash
 
     Write-Ok "桌面版产物: $appDir"
     Write-Host "      启动: $appDir\启动宝贝闯关.bat"
