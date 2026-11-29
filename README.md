@@ -21,8 +21,8 @@
 ## 快速开始
 
 **一键构建（推荐）**
-- 双击 `一键构建.bat` → 打开图形化构建器（勾选 构建游戏 / 打包 Windows 免安装版 / 运行测试），实时日志、可中止、可清理
-- 产物：`build/out/<版本>/KidQuest-win32-x64/KidQuest.exe`（免安装，双击即玩）
+- 双击 `一键构建.bat` → 打开图形化构建器（勾选 构建游戏 / 打包 Windows 免安装版 / 运行测试 / 打包 TV APK），实时日志、可中止、可清理
+- 产物：`build/out/<版本>/KidQuest-win32-x64/KidQuest.exe`（Windows 免安装）、`KidQuest-tv-debug.apk`（电视）
 
 **Windows 双击即玩（推荐）**
 - `启动宝贝闯关.bat` —— 直接打开全屏桌面版
@@ -54,9 +54,10 @@ kid-quest/
 │   ├── public/audio/tts/     # 预生成语音（54 条）
 │   └── e2e/smoke.mjs         # 全流程功能测试（Playwright + 系统 Edge）
 ├── shells/desktop/           # Windows 桌面壳（Electron + 内置静态服务）
+├── shells/tv/                # 智能电视壳（Capacitor Android，横屏/沉浸/常亮，遥控已适配）
 ├── build/                    # 一键构建器（PowerShell WinForms GUI + 构建编排）
 │   ├── launcher-gui.ps1      # GUI（多选目标、实时日志、自检 -SelfTest、截图 -Snap）
-│   └── build.ps1             # 命令行构建（game / desktop / test / -Clean）
+│   └── build.ps1             # 命令行构建（game / desktop / test / tv / -Clean）
 ├── spikes/hand-tracking/     # MediaPipe 手部追踪尖刺
 ├── spikes/asr-bench/         # sherpa-onnx 语音识别台架
 ├── tools/tts/                # 语音生成脚本 + 文案清单
@@ -80,6 +81,8 @@ kid-quest/
 - [x] M4 Windows 桌面版（Electron 全屏壳，已实测）
 - [x] M4.5 一键构建器 + 免安装独立 exe（electron-packager，产物 build/out/）
 - [ ] M5 TV：Capacitor APK → 华为智慧屏 S65 实测（U 盘安装，鸿蒙 ≤4）
+  - [x] Capacitor 工程 + 横屏/沉浸/常亮 + 遥控 D-pad 全场景适配（tv-input 测试通过）
+  - [ ] APK 构建产物（M5 进行中）与 S65 实机安装/摄像头/麦克风实测
 - [ ] M6 正式 Q 版素材替换 + 大班内容扩充
 - [ ] M7 第二批游戏（按成本：打地鼠 → 音节渔场 → 影子配对 → 糖果排队 → 切水果 → 字母火车 → 找不同）
 

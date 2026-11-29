@@ -9,7 +9,8 @@
 - 勾选构建内容（可多选）：
   - **构建游戏**：`games/pinyin-td` 的 Web 产物（dist）
   - **打包 Windows 免安装版**：electron-packager → `build/out/<版本>/KidQuest-win32-x64/KidQuest.exe`
-  - **运行测试**：31 个单元测试 + 11 步 Playwright 全流程冒烟（自动拉起/关闭 preview 服务）
+  - **运行测试**：31 个单元测试 + 鼠标全流程 + TV 遥控键盘全流程（自动拉起/关闭 preview 服务）
+  - **打包 TV APK**：Capacitor + Gradle → `build/out/<版本>/KidQuest-tv-debug.apk`（需 JDK17 + SDK34，构建器自动探测 `_drafts/tools`）
 - 「跳过依赖安装」：依赖已就绪时加速重复构建
 - 按钮：开始构建 / 停止（杀进程树）/ 打开产物目录 / 清空日志 / 清理缓存（删 out + dist，保留 node_modules）
 - 日志实时滚动；结束后明确提示成功/失败与耗时
@@ -21,6 +22,7 @@ build/out/<版本>/
 ├── KidQuest-win32-x64/
 │   ├── KidQuest.exe
 │   └── 启动宝贝闯关.bat        ← 给孩子双击这个
+├── KidQuest-tv-debug.apk       ← U 盘装电视（见 docs/TV适配与安装指南.md）
 └── SHA256SUMS.txt
 ```
 
@@ -29,6 +31,7 @@ build/out/<版本>/
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Help
 powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,test"
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,tv"
 powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game" -SkipInstall
 powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Clean
 ```

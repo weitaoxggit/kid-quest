@@ -1,0 +1,7 @@
+{
+  "appId": "com.kidquest.app",
+  "appName": "宝贝闯关",
+  "webDir": "../../games/pinyin-td/dist",
+  "android": { "backgroundColor": "#000000" },
+  "server": { "androidScheme": "https" }
+}

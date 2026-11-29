@@ -96,7 +96,7 @@ if ($Version) {
 $grpTargets = New-Object System.Windows.Forms.GroupBox
 $grpTargets.Text = "构建内容（可多选）"
 $grpTargets.Dock = "Top"
-$grpTargets.Height = 168
+$grpTargets.Height = 196
 $grpTargets.BackColor = $C_Card
 $grpTargets.ForeColor = $C_Text
 $grpTargets.Font = $FontBold
@@ -115,14 +115,15 @@ function New-TargetCheck([string]$text, [int]$y, [bool]$checked) {
 
 $cbGame    = New-TargetCheck "构建游戏（Web 产物：大厅 + 三个小游戏）" 24 $true
 $cbDesktop = New-TargetCheck "打包 Windows 免安装版（electron-packager，输出 KidQuest.exe）" 52 $true
-$cbTests   = New-TargetCheck "运行测试（31 单测 + 11 步全流程冒烟，约 2 分钟）" 80 $true
+$cbTests   = New-TargetCheck "运行测试（31 单测 + 鼠标/遥控双流程冒烟，约 3 分钟）" 80 $true
+$cbTv      = New-TargetCheck "打包 TV APK（Android，需 JDK17 + SDK34；见 docs/TV适配与安装指南.md）" 108 $false
 
 $skipCheck = New-Object System.Windows.Forms.CheckBox
 $skipCheck.Text = "跳过依赖安装（依赖已就绪时更快）"
 $skipCheck.AutoSize = $true
 $skipCheck.Font = $FontUI
 $skipCheck.ForeColor = $C_Sub
-$skipCheck.Location = New-Object System.Drawing.Point(14, 110)
+$skipCheck.Location = New-Object System.Drawing.Point(14, 138)
 $grpTargets.Controls.Add($skipCheck)
 
 $tipTargets = New-Object System.Windows.Forms.Label
@@ -130,7 +131,7 @@ $tipTargets.Text = "提示：首次构建需联网下载 Electron（约 110MB，
 $tipTargets.AutoSize = $true
 $tipTargets.Font = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.25)
 $tipTargets.ForeColor = $C_Sub
-$tipTargets.Location = New-Object System.Drawing.Point(14, 138)
+$tipTargets.Location = New-Object System.Drawing.Point(14, 166)
 $grpTargets.Controls.Add($tipTargets)
 
 # 主按钮
@@ -230,6 +231,7 @@ function Set-Building([bool]$building) {
     $cbGame.Enabled = -not $building
     $cbDesktop.Enabled = -not $building
     $cbTests.Enabled = -not $building
+    $cbTv.Enabled = -not $building
     $skipCheck.Enabled = -not $building
     $progress.Visible = $building
 }
@@ -240,6 +242,7 @@ function Get-BuildArgs {
     if ($cbGame.Checked)    { $t += "game" }
     if ($cbDesktop.Checked) { $t += "desktop" }
     if ($cbTests.Checked)   { $t += "test" }
+    if ($cbTv.Checked)      { $t += "tv" }
     if ($t.Count -eq 0) { return "" }
     $a = "-Targets `"$($t -join ',')`""
     if ($skipCheck.Checked) { $a += " -SkipInstall" }
@@ -418,18 +421,19 @@ $form.Add_FormClosing({
 # ===== 自检（不弹窗）=====
 if ($SelfTest) {
     $bad = 0
-    function Test-Combo([string]$name, [bool]$g, [bool]$d, [bool]$t, [bool]$skip, [string]$expect) {
-        $cbGame.Checked = $g; $cbDesktop.Checked = $d; $cbTests.Checked = $t; $skipCheck.Checked = $skip
+    function Test-Combo([string]$name, [bool]$g, [bool]$d, [bool]$t, [bool]$v, [bool]$skip, [string]$expect) {
+        $cbGame.Checked = $g; $cbDesktop.Checked = $d; $cbTests.Checked = $t; $cbTv.Checked = $v; $skipCheck.Checked = $skip
         $got = Get-BuildArgs
         if ($got -ceq $expect) { Write-Host "PASS  $name -> '$got'" }
         else { Write-Host "FAIL  $name -> got '$got', expect '$expect'"; return $false }
         return $true
     }
-    if (-not (Test-Combo "默认全选" $true $true $true $false '-Targets "game,desktop,test"')) { $bad++ }
-    if (-not (Test-Combo "仅游戏" $true $false $false $false '-Targets "game"')) { $bad++ }
-    if (-not (Test-Combo "仅桌面+跳过安装" $false $true $false $true '-Targets "desktop" -SkipInstall')) { $bad++ }
-    if (-not (Test-Combo "桌面+测试" $false $true $true $false '-Targets "desktop,test"')) { $bad++ }
-    if (-not (Test-Combo "全不选应拒绝" $false $false $false $false '')) { $bad++ }
+    if (-not (Test-Combo "默认全选" $true $true $true $false $false '-Targets "game,desktop,test"')) { $bad++ }
+    if (-not (Test-Combo "仅游戏" $true $false $false $false $false '-Targets "game"')) { $bad++ }
+    if (-not (Test-Combo "仅桌面+跳过安装" $false $true $false $false $true '-Targets "desktop" -SkipInstall')) { $bad++ }
+    if (-not (Test-Combo "桌面+测试" $false $true $true $false $false '-Targets "desktop,test"')) { $bad++ }
+    if (-not (Test-Combo "游戏+TV" $true $false $false $true $false '-Targets "game,tv"')) { $bad++ }
+    if (-not (Test-Combo "全不选应拒绝" $false $false $false $false $false '')) { $bad++ }
 
     Remove-Item $LogFile -ErrorAction SilentlyContinue
     $script:Offset = 0; $script:TailBuf = ""

@@ -14,6 +14,9 @@ export class ShapePuzzleScene extends Phaser.Scene {
   private lockedCount = 0;
   private totalPieces = 0;
   private title = '';
+  private selected = 0;
+  private holding = false;
+  private cursorRing!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super({ key: 'ShapePuzzleScene' });
@@ -35,7 +38,94 @@ export class ShapePuzzleScene extends Phaser.Scene {
     this.createPieces();
     this.createHud();
 
+    this.selected = 0;
+    this.holding = false;
+    this.cursorRing = this.add.graphics().setDepth(60);
+    this.updateRing();
+    this.bindKeys();
+
     this.time.delayedCall(400, () => playTts(this, 'puz_intro'));
+  }
+
+  /** TV 遥控/键盘：方向键选择与移动，确认键拾取/放下 */
+  private bindKeys(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    kb.removeAllListeners('keydown-LEFT');
+    kb.removeAllListeners('keydown-RIGHT');
+    kb.removeAllListeners('keydown-UP');
+    kb.removeAllListeners('keydown-DOWN');
+    kb.removeAllListeners('keydown-ENTER');
+    kb.removeAllListeners('keydown-SPACE');
+    kb.removeAllListeners('keydown-ESC');
+
+    const move = (dx: number, dy: number) => {
+      const piece = this.pieces[this.selected];
+      if (!piece || piece.getData('locked')) return;
+      piece.x += dx;
+      piece.y += dy;
+      this.updateRing();
+    };
+    kb.on('keydown-LEFT', () => (this.holding ? move(-30, 0) : this.selectPiece(-1)));
+    kb.on('keydown-RIGHT', () => (this.holding ? move(30, 0) : this.selectPiece(1)));
+    kb.on('keydown-UP', () => (this.holding ? move(0, -30) : this.selectPiece(-1)));
+    kb.on('keydown-DOWN', () => (this.holding ? move(0, 30) : this.selectPiece(1)));
+    kb.on('keydown-ENTER', () => this.toggleGrab());
+    kb.on('keydown-SPACE', () => this.toggleGrab());
+    kb.on('keydown-ESC', () => {
+      playTts(this, 'ui_back');
+      this.scene.start('HubScene');
+    });
+  }
+
+  private selectPiece(dir: number): void {
+    if (this.pieces.length === 0) return;
+    for (let i = 0; i < this.pieces.length; i++) {
+      this.selected = (this.selected + dir + this.pieces.length) % this.pieces.length;
+      if (!this.pieces[this.selected].getData('locked')) break;
+    }
+    this.updateRing();
+  }
+
+  private toggleGrab(): void {
+    const piece = this.pieces[this.selected];
+    if (!piece || piece.getData('locked')) return;
+    if (!this.holding) {
+      this.holding = true;
+      piece.setDepth(30);
+      this.updateRing();
+      return;
+    }
+    this.holding = false;
+    const snapped = this.trySnap(piece);
+    if (snapped) {
+      this.selectPiece(1);
+      this.updateRing();
+    }
+  }
+
+  private updateRing(): void {
+    if (!this.cursorRing) return;
+    const piece = this.pieces[this.selected];
+    this.cursorRing.clear();
+    if (!piece) return;
+    const half = piece.displayWidth / 2 + 6;
+    this.cursorRing.lineStyle(this.holding ? 7 : 5, this.holding ? 0x22c55e : 0x7c3aed, 0.95);
+    this.cursorRing.strokeRect(piece.x - half, piece.y - half, half * 2, half * 2);
+
+    // 实时状态供自动化/调试使用
+    const hook = (window as any).__kidQuestPuzzle;
+    if (hook) {
+      hook.selected = this.selected;
+      hook.holding = this.holding;
+      hook.pieces = this.pieces.map((p) => ({
+        x: p.x,
+        y: p.y,
+        locked: !!p.getData('locked'),
+        slotX: p.getData('slotX'),
+        slotY: p.getData('slotY'),
+      }));
+    }
   }
 
   private createBackground(): void {
@@ -58,9 +148,9 @@ export class ShapePuzzleScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     this.add
-      .text(W / 2, 82, '拖动小图块，拼回原来的位置', {
+      .text(W / 2, 82, '拖动小图块拼回原处（遥控：方向键选择/移动，确认键拾取/放下）', {
         fontFamily: 'Microsoft YaHei, sans-serif',
-        fontSize: '18px',
+        fontSize: '16px',
         color: '#475569',
       })
       .setOrigin(0.5);
@@ -259,30 +349,7 @@ export class ShapePuzzleScene extends Phaser.Scene {
         piece.setDepth(20);
       });
       piece.on('dragend', () => {
-        if (piece.getData('locked')) return;
-        const dx = piece.x - (piece.getData('slotX') as number);
-        const dy = piece.y - (piece.getData('slotY') as number);
-        if (Math.hypot(dx, dy) < 52) {
-          piece.setPosition(piece.getData('slotX') as number, piece.getData('slotY') as number);
-          piece.setData('locked', true);
-          piece.disableInteractive();
-          piece.setDepth(5);
-          this.tweens.add({
-            targets: piece,
-            scale: { from: piece.scale * 1.08, to: piece.scale },
-            duration: 180,
-            ease: 'Back.easeOut',
-          });
-          this.lockedCount++;
-          if ((window as any).__kidQuestPuzzle) {
-            (window as any).__kidQuestPuzzle.lockedCount = this.lockedCount;
-          }
-          if (this.lockedCount === this.totalPieces) {
-            this.time.delayedCall(300, () => this.complete());
-          }
-        } else {
-          piece.setDepth(10);
-        }
+        this.trySnap(piece);
       });
 
       this.pieces.push(piece);
@@ -300,6 +367,35 @@ export class ShapePuzzleScene extends Phaser.Scene {
       totalPieces: this.totalPieces,
       grid,
     };
+  }
+
+  /** 若拼图块靠近目标槽位则吸附锁定（鼠标拖拽与遥控放下共用） */
+  private trySnap(piece: Phaser.GameObjects.Image): boolean {
+    if (piece.getData('locked')) return false;
+    const dx = piece.x - (piece.getData('slotX') as number);
+    const dy = piece.y - (piece.getData('slotY') as number);
+    if (Math.hypot(dx, dy) >= 52) {
+      piece.setDepth(10);
+      return false;
+    }
+    piece.setPosition(piece.getData('slotX') as number, piece.getData('slotY') as number);
+    piece.setData('locked', true);
+    piece.disableInteractive();
+    piece.setDepth(5);
+    this.tweens.add({
+      targets: piece,
+      scale: { from: piece.scale * 1.08, to: piece.scale },
+      duration: 180,
+      ease: 'Back.easeOut',
+    });
+    this.lockedCount++;
+    if ((window as any).__kidQuestPuzzle) {
+      (window as any).__kidQuestPuzzle.lockedCount = this.lockedCount;
+    }
+    if (this.lockedCount === this.totalPieces) {
+      this.time.delayedCall(300, () => this.complete());
+    }
+    return true;
   }
 
   private complete(): void {

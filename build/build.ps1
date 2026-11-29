@@ -115,13 +115,98 @@ function Build-Game {
 # ---------- 构建游戏 ----------
 if ($targetList -contains "game") { Build-Game }
 
-# desktop / test 依赖游戏产物
+# desktop / test / tv 依赖游戏产物
 $gameDist = Join-Path $GameDir "dist"
-if (($targetList -contains "desktop") -or ($targetList -contains "test")) {
+if (($targetList -contains "desktop") -or ($targetList -contains "test") -or ($targetList -contains "tv")) {
     if (-not (Test-Path (Join-Path $gameDist "index.html"))) {
         Write-Warn2 "未发现游戏产物，先执行一次构建"
         Build-Game
     }
+}
+
+# ---------- 打包 Android TV APK ----------
+function Resolve-AndroidToolchain {
+    # 优先使用项目内便携工具链（_drafts/tools，不入库），其次环境变量
+    $jdk = $null
+    $jdkCandidates = @()
+    $localJdkRoot = Join-Path $Root "_drafts\tools\jdk17"
+    if (Test-Path $localJdkRoot) {
+        $jdkCandidates += (Get-ChildItem $localJdkRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+    if ($env:JAVA_HOME) { $jdkCandidates += $env:JAVA_HOME }
+    foreach ($cand in $jdkCandidates) {
+        $javaExe = Join-Path $cand "bin\java.exe"
+        if (-not (Test-Path $javaExe)) { continue }
+        $verText = (& $javaExe -version 2>&1 | Out-String)
+        if ($verText -match 'version "(\d+)' -and [int]$Matches[1] -ge 17) { $jdk = $cand; break }
+    }
+    $sdk = $null
+    $sdkCandidates = @()
+    if ($env:ANDROID_HOME) { $sdkCandidates += $env:ANDROID_HOME }
+    if ($env:ANDROID_SDK_ROOT) { $sdkCandidates += $env:ANDROID_SDK_ROOT }
+    $sdkCandidates += (Join-Path $Root "_drafts\tools\sdk")
+    foreach ($cand in $sdkCandidates) {
+        if (Test-Path (Join-Path $cand "platforms\android-34")) { $sdk = $cand; break }
+    }
+    if (-not $jdk) { throw "未找到 JDK 17+（可设置 JAVA_HOME，或放到 _drafts/tools/jdk17/）。详见 docs/TV适配与安装指南.md" }
+    if (-not $sdk) { throw "未找到 Android SDK（platforms/android-34；可设置 ANDROID_HOME，或放到 _drafts/tools/sdk）" }
+    return @{ Jdk = $jdk; Sdk = $sdk }
+}
+
+if ($targetList -contains "tv") {
+    Write-Step "打包 Android TV APK（Capacitor）"
+    $tvDir = Join-Path $Root "shells\tv"
+    $tvAndroid = Join-Path $tvDir "android"
+    if (-not (Test-Path $tvDir)) { throw "缺少 shells/tv 工程" }
+
+    if (-not $SkipInstall -and -not (Test-Path (Join-Path $tvDir "node_modules"))) {
+        Write-Step "安装 TV 壳依赖（Capacitor）"
+        Invoke-Npm @("install") $tvDir
+    }
+    if (-not (Test-Path $tvAndroid)) {
+        Write-Step "生成 Android 工程（cap add android）"
+        Push-Location $tvDir
+        try {
+            & (Join-Path $tvDir "node_modules\.bin\cap.cmd") "add" "android"
+            if ($LASTEXITCODE -ne 0) { throw "cap add android 失败" }
+        } finally { Pop-Location }
+    }
+
+    $tc = Resolve-AndroidToolchain
+    Write-Host "JDK : $($tc.Jdk)"
+    Write-Host "SDK : $($tc.Sdk)"
+    $env:JAVA_HOME = $tc.Jdk
+    $env:ANDROID_HOME = $tc.Sdk
+    $env:ANDROID_SDK_ROOT = $tc.Sdk
+    # local.properties：sdk.dir 需要正斜杠
+    $lpPath = Join-Path $tvAndroid "local.properties"
+    [System.IO.File]::WriteAllText($lpPath, "sdk.dir=" + ($tc.Sdk -replace '\\', '/') + "`n", [System.Text.UTF8Encoding]::new($false))
+
+    Write-Step "同步 Web 产物到 Android（cap sync）"
+    Push-Location $tvDir
+    try {
+        & (Join-Path $tvDir "node_modules\.bin\cap.cmd") "sync" "android"
+        if ($LASTEXITCODE -ne 0) { throw "cap sync android 失败" }
+    } finally { Pop-Location }
+
+    Write-Step "Gradle assembleDebug（首次会下载 Gradle 与依赖）"
+    Push-Location $tvAndroid
+    try {
+        & (Join-Path $tvAndroid "gradlew.bat") "assembleDebug" "--no-daemon"
+        if ($LASTEXITCODE -ne 0) { throw "Gradle 构建失败（退出码 $LASTEXITCODE）" }
+    } finally { Pop-Location }
+
+    $apkSrc = Join-Path $tvAndroid "app\build\outputs\apk\debug\app-debug.apk"
+    if (-not (Test-Path $apkSrc)) { throw "未找到 APK：$apkSrc" }
+    $outVersionDir = Join-Path $OutRoot $Version
+    New-Item -ItemType Directory -Force -Path $outVersionDir | Out-Null
+    $apkDst = Join-Path $outVersionDir "KidQuest-tv-debug.apk"
+    Copy-Item $apkSrc $apkDst -Force
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $apkDst).Hash
+    Add-Content -Path (Join-Path $outVersionDir "SHA256SUMS.txt") -Value ("SHA256  $hash  KidQuest-tv-debug.apk")
+    Write-Ok "TV APK: $apkDst"
+    Write-Host "      体积: $([Math]::Round((Get-Item $apkDst).Length / 1MB, 1)) MB"
+    Write-Host "      S65 安装：U 盘根目录 → 全部应用 > 媒体中心 > U 盘 > 点击安装"
 }
 
 # ---------- 打包 Windows 免安装版 ----------
@@ -199,8 +284,12 @@ if ($targetList -contains "test") {
         if (-not $ready) { throw "preview 服务未就绪（4173 端口）" }
         Push-Location $GameDir
         try {
+            Write-Host "→ 鼠标/触屏全流程（smoke.mjs）"
             & node "e2e/smoke.mjs"
             if ($LASTEXITCODE -ne 0) { throw "冒烟测试失败（退出码 $LASTEXITCODE）" }
+            Write-Host "→ TV 遥控键盘全流程（tv-input.mjs）"
+            & node "e2e/tv-input.mjs"
+            if ($LASTEXITCODE -ne 0) { throw "TV 遥控测试失败（退出码 $LASTEXITCODE）" }
         } finally { Pop-Location }
         Write-Ok "冒烟测试通过"
     } finally {

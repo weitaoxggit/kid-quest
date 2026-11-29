@@ -23,6 +23,9 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
   private keyHandlers: Array<{ name: string; fn: () => void }> = [];
   private cardX = 400;
   private cardY = 294;
+  private focusIndex = 0;
+  private focusG: Phaser.GameObjects.Graphics | null = null;
+  private optionPos: Array<{ x: number; y: number; w: number; h: number }> = [];
 
   constructor(scene: Phaser.Scene, question: QuizQuestion, onDone: QuizDoneHandler) {
     super(scene, 0, 0);
@@ -146,6 +149,7 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
 
       card.add(node);
       this.optionNodes.push(node);
+      this.optionPos.push({ x, y: 26, w: btnW, h: btnH });
 
       // 顶层命中区（避免容器嵌套导致遮罩抢走点击；与画面同步定位）
       const zone = this.hostScene.add
@@ -153,14 +157,22 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
         .setOrigin(0.5)
         .setDepth(2100)
         .setInteractive({ useHandCursor: true });
-      zone.on('pointerover', () => node.setScale(1.05));
+      zone.on('pointerover', () => {
+        node.setScale(1.05);
+        this.setFocus(i);
+      });
       zone.on('pointerout', () => node.setScale(1));
       zone.on('pointerdown', () => this.choose(i));
       this.hitZones.push(zone);
     });
 
+    // TV 遥控焦点框
+    this.focusG = this.hostScene.add.graphics();
+    card.add(this.focusG);
+    this.setFocus(0);
+
     this.hintLabel = this.hostScene.add
-      .text(0, 158, '点一点卡片，或者按数字键 1 / 2 / 3', {
+      .text(0, 158, '点一点卡片 · 方向键选择 + 确认键作答', {
         fontFamily: 'Microsoft YaHei, sans-serif',
         fontSize: '18px',
         color: '#92400e',
@@ -194,17 +206,32 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
     });
   }
 
+  private setFocus(index: number): void {
+    if (!this.focusG || this.optionPos.length === 0) return;
+    this.focusIndex = Phaser.Math.Clamp(index, 0, this.optionPos.length - 1);
+    const p = this.optionPos[this.focusIndex];
+    this.focusG.clear();
+    this.focusG.lineStyle(8, 0x7c3aed, 0.9);
+    this.focusG.strokeRoundedRect(p.x - p.w / 2 - 6, p.y - p.h / 2 - 6, p.w + 12, p.h + 12, 24);
+  }
+
   private bindKeys(): void {
     const kb = this.hostScene.input.keyboard;
     if (!kb) return;
-    const bind = (name: string, index: number) => {
-      const fn = () => this.choose(index);
+    const on = (name: string, fn: () => void) => {
       kb.on(name, fn);
       this.keyHandlers.push({ name, fn });
     };
-    bind('keydown-ONE', 0);
-    bind('keydown-TWO', 1);
-    bind('keydown-THREE', 2);
+    on('keydown-ONE', () => this.choose(0));
+    on('keydown-TWO', () => this.choose(1));
+    on('keydown-THREE', () => this.choose(2));
+    // TV 遥控：方向键移动焦点，确认键作答
+    on('keydown-LEFT', () => this.setFocus(this.focusIndex - 1));
+    on('keydown-RIGHT', () => this.setFocus(this.focusIndex + 1));
+    on('keydown-UP', () => this.setFocus(this.focusIndex - 1));
+    on('keydown-DOWN', () => this.setFocus(this.focusIndex + 1));
+    on('keydown-ENTER', () => this.choose(this.focusIndex));
+    on('keydown-SPACE', () => this.choose(this.focusIndex));
   }
 
   private choose(index: number): void {

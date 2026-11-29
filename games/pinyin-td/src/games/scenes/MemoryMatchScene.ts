@@ -44,6 +44,8 @@ export class MemoryMatchScene extends Phaser.Scene {
   private totalPairs = 0;
   private wordTtsByPair = new Map<string, string>();
   private boardLayer!: Phaser.GameObjects.Container;
+  private cursor = 0;
+  private cursorRing!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super({ key: 'MemoryMatchScene' });
@@ -79,16 +81,79 @@ export class MemoryMatchScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     this.add
-      .text(W / 2, 96, '翻开两张一样的卡片，配成一对', {
+      .text(W / 2, 96, '翻开两张一样的卡片，配成一对（方向键 + 确认键也可以哦）', {
         fontFamily: 'Microsoft YaHei, sans-serif',
-        fontSize: '20px',
+        fontSize: '18px',
         color: '#475569',
       })
       .setOrigin(0.5);
 
     this.createBackButton();
     this.buildDeck();
+    this.cursor = 0;
+    this.cursorRing = this.add.graphics().setDepth(50);
+    this.drawCursor();
+    this.bindKeys();
     this.time.delayedCall(400, () => playTts(this, 'mem_intro'));
+  }
+
+  /** TV 遥控/键盘：方向键移动焦点，确认键翻牌 */
+  private bindKeys(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    kb.removeAllListeners('keydown-LEFT');
+    kb.removeAllListeners('keydown-RIGHT');
+    kb.removeAllListeners('keydown-UP');
+    kb.removeAllListeners('keydown-DOWN');
+    kb.removeAllListeners('keydown-ENTER');
+    kb.removeAllListeners('keydown-SPACE');
+    kb.removeAllListeners('keydown-ESC');
+
+    const cols = 4;
+    const count = this.cards.length;
+    kb.on('keydown-LEFT', () => this.setCursor(this.cursor - 1));
+    kb.on('keydown-RIGHT', () => this.setCursor(this.cursor + 1));
+    kb.on('keydown-UP', () => this.setCursor(this.cursor - cols));
+    kb.on('keydown-DOWN', () => this.setCursor(this.cursor + cols));
+    kb.on('keydown-ENTER', () => this.flipAt(this.cursor));
+    kb.on('keydown-SPACE', () => this.flipAt(this.cursor));
+    kb.on('keydown-ESC', () => {
+      playTts(this, 'ui_back');
+      this.scene.start('HubScene');
+    });
+    void count;
+  }
+
+  private setCursor(index: number): void {
+    if (this.cards.length === 0) return;
+    this.cursor = (index + this.cards.length) % this.cards.length;
+    this.drawCursor();
+  }
+
+  private flipAt(index: number): void {
+    const card = this.cards[index];
+    if (!card) return;
+    const size = card.container.getData('size') as number;
+    this.pick(card, size);
+  }
+
+  private drawCursor(): void {
+    if (!this.cursorRing) return;
+    const card = this.cards[this.cursor];
+    if (!card) {
+      this.cursorRing.clear();
+      return;
+    }
+    const size = card.container.getData('size') as number;
+    this.cursorRing.clear();
+    this.cursorRing.lineStyle(6, 0x7c3aed, 0.9);
+    this.cursorRing.strokeRoundedRect(
+      card.container.x - size / 2 - 6,
+      card.container.y - size / 2 - 6,
+      size + 12,
+      size + 12,
+      22
+    );
   }
 
   private createBackground(): void {
@@ -208,7 +273,11 @@ export class MemoryMatchScene extends Phaser.Scene {
         if (!card.revealed && !card.matched) container.setScale(1.06);
       })
       .on('pointerout', () => container.setScale(1))
-      .on('pointerdown', () => this.pick(card, size));
+      .on('pointerdown', () => {
+        const idx = this.cards.findIndex((c) => c.container === container);
+        if (idx >= 0) this.setCursor(idx);
+        this.pick(card, size);
+      });
 
     container.setData('size', size);
     this.boardLayer.add(container);
@@ -251,6 +320,11 @@ export class MemoryMatchScene extends Phaser.Scene {
 
     card.revealed = true;
     card.container.setScale(1);
+    if ((window as any).__kidQuestMemory) {
+      (window as any).__kidQuestMemory.revealedCount = this.cards.filter(
+        (c) => c.revealed || c.matched
+      ).length;
+    }
     this.tweens.add({
       targets: card.container,
       scaleX: 0.05,
