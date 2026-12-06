@@ -17,6 +17,7 @@ spikes/**/*.wav
 
 # 工具状态目录
 .mimosa/
+.superpowers/
 
 # 测试截图（本地证据，不入库）
 **/e2e/screenshots/
