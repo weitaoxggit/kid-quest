@@ -29,6 +29,7 @@ body {
   background: #bce7f8;
 }
 
+#kid-root,
 .quest-root {
   position: fixed;
   inset: 0;

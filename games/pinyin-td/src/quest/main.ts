@@ -37,6 +37,7 @@ export function startQuest(): void {
       <div class="quest-gesture-cursor" aria-hidden="true"></div>
     </div>`;
 
+  const questRoot = root.querySelector<HTMLElement>('.quest-root')!;
   const stageHost = root.querySelector<HTMLElement>('.quest-stage3d')!;
   const uiHost = root.querySelector<HTMLElement>('.quest-ui-host')!;
   const cursorEl = root.querySelector<HTMLElement>('.quest-gesture-cursor')!;
@@ -52,7 +53,7 @@ export function startQuest(): void {
   audio.setSoundOn(save.soundOn);
   audio.setMusicOn(save.musicOn);
 
-  const detachDom = input.attachDom(root);
+  const detachDom = input.attachDom(questRoot);
   const onFirstPointerDown = () => {
     audio.unlock();
     if (save.soundOn && save.musicOn) audio.startBgm();
@@ -187,6 +188,7 @@ export function startQuest(): void {
   (window as unknown as { __questTest?: unknown }).__questTest = {
     feedHandFrame: (f: Parameters<InputRouter['feedHandFrame']>[0]) => {
       handActive = f.present;
+      if (!f.present) cursorEl.classList.remove('is-visible');
       input.feedHandFrame(f);
     },
     getSave: () => loadQuestSave(),
@@ -205,6 +207,10 @@ export function startQuest(): void {
         audio,
         gestureState,
         initialSubject,
+        onSubjectChange: (sub) => {
+          activeSubject = sub;
+          if (route.kind === 'lobby') route = { kind: 'lobby', subject: sub };
+        },
         onToggleGesture: toggleGesture,
         onToggleSound: () => {
           save = updateQuestSave((d) => {

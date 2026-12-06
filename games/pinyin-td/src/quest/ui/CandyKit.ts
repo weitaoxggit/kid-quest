@@ -233,7 +233,12 @@ export function cartoonArt(id: string): string {
   }
 }
 
+function clearExistingModals(host: HTMLElement): void {
+  host.querySelectorAll('.quest-modal-backdrop').forEach((el) => el.remove());
+}
+
 export function openStickerAlbum(host: HTMLElement, save: QuestSave, audio: AudioDirector): void {
+  clearExistingModals(host);
   audio.playSfx('tap');
   const backdrop = document.createElement('div');
   backdrop.className = 'quest-modal-backdrop';
@@ -275,6 +280,7 @@ export function openParentPanel(
   audio: AudioDirector,
   onSaveChanged: (next: QuestSave) => void
 ): void {
+  clearExistingModals(host);
   const a = 3 + Math.floor(Math.random() * 5);
   const b = 2 + Math.floor(Math.random() * 4);
   const backdrop = document.createElement('div');

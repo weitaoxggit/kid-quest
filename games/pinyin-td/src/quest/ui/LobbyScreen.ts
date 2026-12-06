@@ -13,6 +13,7 @@ export interface LobbyOptions {
   onToggleSound: () => void;
   onOpenAlbum: () => void;
   onOpenParent: () => void;
+  onSubjectChange?: (subject: SubjectKey) => void;
   onEnterSubject: (subject: SubjectKey) => void;
   onStartLevel: (level: CurriculumLevel) => void;
 }
@@ -28,7 +29,12 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
   let activeSubject: SubjectKey = opts.initialSubject ?? 'pinyin';
   const wrap = document.createElement('div');
   wrap.className = 'quest-ui-layer quest-lobby';
-  const gestureActive = opts.gestureState === 'ready';
+  const gestureLabel =
+    opts.gestureState === 'ready'
+      ? '✋ 手势已开启'
+      : opts.gestureState === 'loading'
+        ? '⌛ 手势开启中…'
+        : '🖐️ 开启手势';
 
   wrap.innerHTML = `
     <header class="quest-topbar">
@@ -38,7 +44,7 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
       </div>
       <div class="quest-icon-row">
         <button type="button" class="quest-pill-badge" data-gesture title="摄像头手势控制">
-          <span>${gestureActive ? '✋ 手势已开启' : '🖐️ 开启手势'}</span>
+          <span>${gestureLabel}</span>
         </button>
         <button type="button" class="quest-circle-btn ${opts.save.soundOn ? 'is-active' : ''}" data-sound aria-label="声音开关">${opts.save.soundOn ? '🔊' : '🔇'}</button>
         <button type="button" class="quest-circle-btn" data-album aria-label="贴纸图鉴">📖</button>
@@ -99,6 +105,7 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
     btn.addEventListener('click', () => {
       opts.audio.playSfx('tap');
       activeSubject = btn.dataset.subject as SubjectKey;
+      opts.onSubjectChange?.(activeSubject);
       updateSubjectView();
     });
   }

@@ -15,27 +15,33 @@ describe('LobbyScreen & LevelGridScreen', () => {
     const host = document.createElement('div');
     const audio = new AudioDirector('./');
     const onEnterSubject = vi.fn();
+    const onSubjectChange = vi.fn();
     const handle = mountLobby(host, {
       save: defaultQuestSave(),
       audio,
-      gestureState: 'idle',
+      gestureState: 'loading',
       onToggleGesture: vi.fn(),
       onToggleSound: vi.fn(),
       onOpenAlbum: vi.fn(),
       onOpenParent: vi.fn(),
+      onSubjectChange,
       onEnterSubject,
       onStartLevel: vi.fn(),
     });
 
+    expect(host.querySelector('[data-gesture]')?.textContent).toContain('⌛ 手势开启中…');
+
     const hanziTab = host.querySelector<HTMLButtonElement>('[data-subject="hanzi"]')!;
     hanziTab.click();
     expect(hanziTab.classList.contains('is-active')).toBe(true);
+    expect(onSubjectChange).toHaveBeenCalledWith('hanzi');
     // Middle ageBand has 1 hanzi level; english has 2
     expect(host.querySelectorAll('.candy-card').length).toBe(1);
 
     const englishTab = host.querySelector<HTMLButtonElement>('[data-subject="english"]')!;
     englishTab.click();
     expect(englishTab.classList.contains('is-active')).toBe(true);
+    expect(onSubjectChange).toHaveBeenCalledWith('english');
     const cards = host.querySelectorAll('.candy-card');
     expect(cards.length).toBeGreaterThanOrEqual(2);
     const svgs = host.querySelectorAll('.candy-art-box svg');
@@ -139,6 +145,8 @@ describe('LobbyScreen & LevelGridScreen', () => {
     save.dewDrops = 15;
 
     openStickerAlbum(host, save, audio);
+    openStickerAlbum(host, save, audio);
+    expect(host.querySelectorAll('.quest-modal-backdrop').length).toBe(1);
     expect(host.textContent).toContain('贴纸图鉴（1/');
     host.querySelector<HTMLButtonElement>('[data-close]')?.click();
     expect(host.querySelector('.quest-modal-backdrop')).toBeNull();
