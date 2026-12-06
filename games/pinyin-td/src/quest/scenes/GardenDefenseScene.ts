@@ -46,6 +46,7 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
   let activeMonster: MonsterHandle | null = null;
   let monsterLane = 2;
   let raf = 0;
+  let asrSessionId = 0;
   const timers = new Set<number>();
 
   const schedule = (fn: () => void, delayMs: number): number => {
@@ -89,11 +90,14 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
     if (!destroyed && ok) asrBtn.style.display = 'inline-flex';
   });
 
-  const advanceMonster = () => {
+  let lastAt = performance.now();
+  const advanceMonster = (now: number) => {
     if (destroyed) return;
+    const dt = Math.min(0.08, Math.max(0, (now - lastAt) / 1000));
+    lastAt = now;
     raf = requestAnimationFrame(advanceMonster);
     if (activeMonster && !roundLocked) {
-      activeMonster.group.position.x = Math.max(-0.5, activeMonster.group.position.x - 0.008);
+      activeMonster.group.position.x = Math.max(-0.5, activeMonster.group.position.x - dt * 0.48);
     }
   };
   raf = requestAnimationFrame(advanceMonster);
@@ -168,6 +172,8 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
     if (destroyed || roundLocked) return;
     roundLocked = true;
     selectedBtn = null;
+    api.asr.stop();
+    asrBtn.textContent = '🎤 我来大声念出来';
 
     api.audio.playSfx('merge');
     api.stage3d.setDoudouMood('happy', 1.4);
@@ -255,6 +261,8 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
     mistakes = 0;
     selectedBtn = null;
     dragSourceBtn = null;
+    asrSessionId += 1;
+    asrBtn.textContent = '🎤 我来大声念出来';
 
     const item = items[roundIdx];
     monsterLane = (roundIdx * 2 + 1) % 5;
@@ -318,16 +326,23 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
     if (!source || destroyed || roundLocked) return;
     const item = items[roundIdx];
     if (!item || typeof document.elementFromPoint !== 'function') return;
-    const targetBtn = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>('[data-seed]');
-    if (!targetBtn || targetBtn === source) return;
+    const dropSeed = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>('[data-seed]');
+    if (!dropSeed || dropSeed === source) return;
+    if (selectedBtn && selectedBtn !== source && selectedBtn !== dropSeed) {
+      selectedBtn = null;
+    }
     if (selectedBtn !== source) {
       handlePick(source, item);
     }
     if (!roundLocked) {
-      handlePick(targetBtn, item);
+      handlePick(dropSeed, item);
     }
   };
+  const onPointerCancel = () => {
+    dragSourceBtn = null;
+  };
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (destroyed || roundLocked) return;
@@ -346,15 +361,22 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
 
   asrBtn.addEventListener('click', async () => {
     if (destroyed || roundLocked) return;
-    const item = items[roundIdx];
+    const activeRound = roundIdx;
+    const item = items[activeRound];
     if (!item) return;
+    const sessionId = ++asrSessionId;
     asrBtn.textContent = '🎤 请大声读出答案…';
-    const hit = await api.asr.listenForCandidates([item.targetValue]);
-    if (destroyed) return;
-    asrBtn.textContent = '🎤 我来大声念出来';
-    if (hit) {
-      recordSpeakOnce();
-      handleSuccess(item);
+    try {
+      const hit = await api.asr.listenForCandidates([item.targetValue]);
+      if (destroyed || roundLocked || roundIdx !== activeRound || items[roundIdx] !== item) return;
+      if (hit) {
+        recordSpeakOnce();
+        handleSuccess(item);
+      }
+    } finally {
+      if (!destroyed && sessionId === asrSessionId) {
+        asrBtn.textContent = '🎤 我来大声念出来';
+      }
     }
   });
 
@@ -381,6 +403,7 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
       timers.clear();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       api.asr.stop();
       api.stage3d.clearBattleActors();
       wrap.remove();

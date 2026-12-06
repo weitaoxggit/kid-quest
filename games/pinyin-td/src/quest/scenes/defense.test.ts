@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioDirector } from '../audio/AudioDirector';
 import type { CurriculumItem, CurriculumLevel } from '../core/CurriculumRegistry';
-import { defaultQuestSave } from '../core/SaveStore';
+import { defaultQuestSave, loadQuestSave } from '../core/SaveStore';
 import type { SceneApi } from '../core/SceneManager';
 import type { InputRouter } from '../input/InputRouter';
 import type { VoiceAsrBridge } from '../input/VoiceAsrBridge';
@@ -352,6 +352,116 @@ describe('mountGardenDefense runtime flow', () => {
 
     host.querySelector<HTMLButtonElement>('[data-exit]')!.click();
     expect(api.onExit).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
+
+  it('ignores stale ASR resolution from round 0 after round 1 starts', async () => {
+    const host = document.createElement('div');
+    const asr0: { resolve?: (hit: { index: number; transcript: string } | null) => void } = {};
+    const asr = {
+      isAvailable: vi.fn().mockResolvedValue(true),
+      listenForCandidates: vi.fn(
+        () =>
+          new Promise<{ index: number; transcript: string } | null>((resolve) => {
+            asr0.resolve = resolve;
+          })
+      ),
+      stop: vi.fn(),
+    } as unknown as VoiceAsrBridge;
+    const { api } = makeMockApi({ asr });
+    const handle = mountGardenDefense(host, api);
+
+    await vi.advanceTimersByTimeAsync(0);
+    const asrBtn = host.querySelector<HTMLButtonElement>('[data-asr]')!;
+    asrBtn.click();
+    expect(api.asr.listenForCandidates).toHaveBeenCalledWith(['bā']);
+    expect(asrBtn.textContent).toBe('🎤 请大声读出答案…');
+
+    // Complete round 0 via card clicks before ASR resolves
+    const findBtn = (token: string) =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>('[data-seed]')).find((b) => b.dataset.seed === token)!;
+    findBtn('b').click();
+    findBtn('ā').click();
+    expect(api.asr.stop).toHaveBeenCalledTimes(1);
+    expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
+
+    // Advance into round 1
+    vi.advanceTimersByTime(1150);
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('2 / 2');
+    expect(asrBtn.textContent).toBe('🎤 我来大声念出来');
+
+    // Now stale round-0 ASR resolves with a hit
+    asr0.resolve?.({ index: 0, transcript: '八' });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.advanceTimersByTime(1200);
+
+    expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
+    expect(api.onComplete).not.toHaveBeenCalled();
+    expect(loadQuestSave().speakCountToday.count).toBe(0);
+
+    handle.destroy();
+  });
+
+  it('records speak count via recordSpeakOnce when valid ASR hit occurs', async () => {
+    const host = document.createElement('div');
+    const asr = {
+      isAvailable: vi.fn().mockResolvedValue(true),
+      listenForCandidates: vi.fn().mockResolvedValue({ index: 0, transcript: '八' }),
+      stop: vi.fn(),
+    } as unknown as VoiceAsrBridge;
+    const { api } = makeMockApi({ asr });
+    const handle = mountGardenDefense(host, api);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadQuestSave().speakCountToday.count).toBe(0);
+
+    const asrBtn = host.querySelector<HTMLButtonElement>('[data-asr]')!;
+    asrBtn.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(loadQuestSave().speakCountToday.count).toBe(1);
+    expect(asrBtn.textContent).toBe('🎤 我来大声念出来');
+    expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
+
+  it('supports drag-fusion between two seed cards even when a third card was pre-selected', () => {
+    const host = document.createElement('div');
+    const { api } = makeMockApi();
+    const handle = mountGardenDefense(host, api);
+
+    const findBtn = (token: string) =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>('[data-seed]')).find((b) => b.dataset.seed === token)!;
+
+    const pBtn = findBtn('p');
+    const bBtn = findBtn('b');
+    const aBtn = findBtn('ā');
+
+    // Pre-tap a third distractor card C
+    pBtn.click();
+    expect(pBtn.classList.contains('is-selected')).toBe(true);
+
+    const origElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = vi.fn(() => aBtn);
+    try {
+      // Cancelled drag should clear dragSourceBtn before subsequent pointerup
+      bBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      window.dispatchEvent(new Event('pointercancel'));
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 120, clientY: 240 }));
+      expect(api.stage3d.spawnPlant).not.toHaveBeenCalled();
+
+      // Drag A ('b') -> B ('ā')
+      bBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 120, clientY: 240 }));
+
+      expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+      expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
+      expect(pBtn.classList.contains('is-selected')).toBe(false);
+    } finally {
+      document.elementFromPoint = origElementFromPoint;
+    }
 
     handle.destroy();
   });
