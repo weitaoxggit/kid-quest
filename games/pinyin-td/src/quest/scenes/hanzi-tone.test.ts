@@ -1,0 +1,390 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AudioDirector } from '../audio/AudioDirector';
+import type { CurriculumLevel } from '../core/CurriculumRegistry';
+import { defaultQuestSave } from '../core/SaveStore';
+import type { SceneApi } from '../core/SceneManager';
+import { InputRouter } from '../input/InputRouter';
+import type { VoiceAsrBridge } from '../input/VoiceAsrBridge';
+import type { GardenStage } from '../world3d/GardenStage';
+import { matchHanziTraceStroke, mountHanziMagic } from './HanziMagicScene';
+import { advanceToneOrCountMatch, mountTonePose } from './TonePoseScene';
+
+function makeHanziLevel(overrides: Partial<CurriculumLevel> = {}): CurriculumLevel {
+  return {
+    id: 'test-hz-1',
+    subject: 'hanzi',
+    scene: 'hanzi',
+    order: 1,
+    minAge: 'senior',
+    title: '汉字偏旁测试',
+    badgeText: '日 + 月 = 明',
+    tagText: '组字+笔顺',
+    rewardSticker: 'sticker_magic_pot',
+    items: [
+      {
+        id: 'hz3-ming',
+        kind: 'hanzi',
+        promptText: '变出并描红：明',
+        promptAudioId: 'guide_trace',
+        targetAudioId: 'phonics_hz_ming',
+        targetValue: '明',
+        hanzi: {
+          char: '明',
+          pinyin: 'míng',
+          radicals: ['日', '月'],
+          mnemonic: '太阳和月亮一起照，变成明亮的明',
+        },
+        illustrationId: 'sun',
+      },
+      {
+        id: 'hz1-sun',
+        kind: 'hanzi',
+        promptText: '写一写：日',
+        promptAudioId: 'guide_trace',
+        targetAudioId: 'phonics_hz_ri',
+        targetValue: '日',
+        hanzi: {
+          char: '日',
+          pinyin: 'rì',
+          mnemonic: '圆圆红太阳，中间一横亮堂堂',
+        },
+        illustrationId: 'sun',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeToneCountLevel(overrides: Partial<CurriculumLevel> = {}): CurriculumLevel {
+  return {
+    id: 'test-tone-1',
+    subject: 'arcade',
+    scene: 'tone',
+    order: 1,
+    minAge: 'senior',
+    title: '手指与声调测试',
+    badgeText: '3 · á',
+    tagText: '体感识别',
+    rewardSticker: 'sticker_hand_gem',
+    items: [
+      {
+        id: 'arc1-3',
+        kind: 'count',
+        promptText: '伸出 3 根手指（Three）',
+        promptAudioId: 'guide_fingers',
+        targetAudioId: 'phonics_en_three',
+        targetValue: '3',
+        count: 3,
+        illustrationId: 'cat',
+      },
+      {
+        id: 'pyt-2',
+        kind: 'tone',
+        promptText: '二声 á 往上爬',
+        promptAudioId: 'guide_tone',
+        targetAudioId: 'phonics_py_a2',
+        targetValue: 'á',
+        tone: 2,
+        illustrationId: 'mountain',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeMockApi(level: CurriculumLevel, overrides: Partial<SceneApi> = {}) {
+  const input = new InputRouter({ width: 1024, height: 768 });
+
+  const stage3d = {
+    setMode: vi.fn(),
+    clearBattleActors: vi.fn(),
+    setDoudouMood: vi.fn(),
+  } as unknown as GardenStage;
+
+  const audio = {
+    playSfx: vi.fn(),
+    playVoice: vi.fn(),
+    playTarget: vi.fn(),
+  } as unknown as AudioDirector;
+
+  const asr = {
+    isAvailable: vi.fn().mockResolvedValue(false),
+    listenForCandidates: vi.fn().mockResolvedValue(null),
+    stop: vi.fn(),
+  } as unknown as VoiceAsrBridge;
+
+  const api: SceneApi = {
+    level,
+    save: { ...defaultQuestSave(), ageBand: 'senior' },
+    audio,
+    input,
+    asr,
+    stage3d,
+    overlayRoot: document.createElement('div'),
+    onComplete: vi.fn(),
+    onExit: vi.fn(),
+    ...overrides,
+  };
+
+  return { api, input };
+}
+
+function makeOpenHandLandmarks(fingerCount: 1 | 2 | 3 | 4 | 5 = 3) {
+  const pts = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.7 }));
+  pts[0] = { x: 0.5, y: 0.85 };
+  pts[17] = { x: 0.62, y: 0.72 };
+  // Thumb (4 vs 3 relative to 17)
+  pts[3] = { x: 0.45, y: 0.72 };
+  pts[4] = fingerCount >= 5 ? { x: 0.25, y: 0.68 } : { x: 0.52, y: 0.72 };
+  // Fingers [tip, pip]
+  const pairs: Array<[number, number, number]> = [
+    [8, 6, 0.4],
+    [12, 10, 0.48],
+    [16, 14, 0.56],
+    [20, 18, 0.64],
+  ];
+  pairs.forEach(([tip, pip, x], idx) => {
+    pts[pip] = { x, y: 0.65 };
+    pts[tip] = idx < fingerCount ? { x, y: 0.35 } : { x, y: 0.72 };
+  });
+  return pts;
+}
+
+describe('HanziMagic & TonePose pure helpers', () => {
+  it('matches tolerant trace stroke segment against local stroke points', () => {
+    const strokeMedian: Array<[number, number]> = [
+      [100, 100],
+      [300, 100],
+    ];
+    const userPts = [
+      { x: 108, y: 112 },
+      { x: 205, y: 95 },
+      { x: 292, y: 105 },
+    ];
+    expect(matchHanziTraceStroke(userPts, strokeMedian)).toBe(true);
+    expect(matchHanziTraceStroke(userPts.slice().reverse(), strokeMedian)).toBe(false);
+    expect(matchHanziTraceStroke(userPts, [[100, 100]])).toBe(false);
+    expect(matchHanziTraceStroke([{ x: 100, y: 100 }], strokeMedian)).toBe(false);
+  });
+
+  it('matches finger count and Mandarin tone pose accurately', () => {
+    expect(advanceToneOrCountMatch({ kind: 'count', count: 3 }, 'fingers_3')).toBe(true);
+    expect(advanceToneOrCountMatch({ kind: 'count', count: 3 }, 'fingers_2')).toBe(false);
+    expect(advanceToneOrCountMatch({ kind: 'count', count: 3 }, 'tone_3')).toBe(false);
+    expect(advanceToneOrCountMatch({ kind: 'tone', tone: 2 }, 'tone_2')).toBe(true);
+    expect(advanceToneOrCountMatch({ kind: 'tone', tone: 4 }, 'tone_1')).toBe(false);
+    expect(advanceToneOrCountMatch({ kind: 'tone', tone: 2 }, 'fingers_2')).toBe(false);
+    expect(advanceToneOrCountMatch({ kind: 'hanzi' }, 'fingers_1')).toBe(false);
+  });
+});
+
+describe('mountHanziMagic runtime behavior', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('renders Tianzige guide, interactive radical merge, and fallback progression with safe null 2d context', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline missing json')));
+    const host = document.createElement('div');
+    const { api } = makeMockApi(makeHanziLevel());
+    const handle = mountHanziMagic(host, api);
+
+    // Wait for async fetch rejection fallback to render
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-fallback-next]')).not.toBeNull();
+    });
+
+    expect(api.stage3d.setMode).toHaveBeenCalledWith('backdrop');
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('1 / 2');
+    expect(host.querySelector('[data-prompt]')?.textContent).toContain('明');
+    expect(host.querySelector('[data-tianzige]')).not.toBeNull();
+
+    // Radical puzzle: 日 + 月 = ? -> click merges with sparkle
+    const radicalResult = host.querySelector('[data-radical-result]');
+    expect(radicalResult?.textContent).toBe('?');
+    host.querySelector<HTMLButtonElement>('[data-radical-left]')?.click();
+    expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
+    expect(radicalResult?.textContent).toBe('明');
+
+    // Click fallback button to complete round 1; second click during lock must not double-advance
+    const fallbackBtn = host.querySelector<HTMLButtonElement>('[data-fallback-next]')!;
+    fallbackBtn.click();
+    fallbackBtn.click();
+    expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+    expect(api.onComplete).not.toHaveBeenCalled();
+
+    // Advance into round 2 (日 - no radicals)
+    await vi.advanceTimersByTimeAsync(950);
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-progress]')?.textContent).toBe('2 / 2');
+      expect(host.querySelector('[data-fallback-next]')).not.toBeNull();
+    });
+    expect(host.querySelector<HTMLElement>('[data-radicals]')?.style.display).toBe('none');
+
+    // Complete round 2
+    host.querySelector<HTMLButtonElement>('[data-fallback-next]')!.click();
+    await vi.advanceTimersByTimeAsync(950);
+    expect(api.onComplete).toHaveBeenCalledWith(3, 'sticker_magic_pot');
+
+    handle.destroy();
+  });
+
+  it('maps medians with padding:16 and advances strokes on trace events even when 2d context is null', async () => {
+    const sampleData = {
+      strokes: ['M 100 700 L 900 700'],
+      // mx=100 -> 16 + (100/1024)*288 = 44.125; my=700 -> 16 + (200/1024)*288 = 72.25
+      // mx=900 -> 16 + (900/1024)*288 = 269.125; my=700 -> 72.25
+      medians: [
+        [
+          [100, 700],
+          [900, 700],
+        ],
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => sampleData,
+      })
+    );
+
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeHanziLevel());
+    const handle = mountHanziMagic(host, api);
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-writer]')?.children.length).toBeGreaterThan(0);
+    });
+    expect(host.querySelector('[data-writer] svg')).not.toBeNull();
+
+    const canvas = host.querySelector<HTMLCanvasElement>('[data-trace]')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 320,
+      bottom: 320,
+      width: 320,
+      height: 320,
+      toJSON: () => ({}),
+    });
+
+    // Trace directly along mapped median without clicking radical card first
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 160, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+
+    expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
+    expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+    expect(host.querySelector('[data-radical-result]')?.textContent).toBe('明');
+
+    // Extra trace during lock must not double-advance
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+    expect(api.onComplete).not.toHaveBeenCalled();
+
+    handle.destroy();
+    expect(host.children.length).toBe(0);
+
+    // Pending 950ms timer must have been cleared by destroy()
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(api.onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe('mountTonePose runtime behavior', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('renders live hand mirror safely, handles pose events with roundLocked guard, and completes', () => {
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeToneCountLevel());
+    const handle = mountTonePose(host, api);
+
+    expect(api.stage3d.setMode).toHaveBeenCalledWith('backdrop');
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('1 / 2');
+    expect(host.querySelector('[data-hand-mirror]')).not.toBeNull();
+    // Initially getLatestLandmarks() is null -> zero landmark dots, no crash
+    expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(0);
+
+    // Feed a 21-landmark hand frame -> hand mirror draws dots and wrong pose triggers bounce
+    input.feedHandFrame({
+      present: true,
+      palm: { x: 0.5, y: 0.6 },
+      pointer: { x: 0.4, y: 0.4 },
+      pinch: false,
+      pinchRatio: 1,
+      fist: false,
+      open: false,
+      velocity: { x: 0, y: 0 },
+      scale: 0.25,
+      landmarks: makeOpenHandLandmarks(2),
+    });
+    expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(21);
+    expect(api.audio.playSfx).toHaveBeenCalledWith('bounce');
+
+    // Matching pose completes round 1; duplicate pose during lock must not double-advance
+    input.emit('pose', { kind: 'fingers_3', confidence: 0.9 });
+    input.emit('pose', { kind: 'fingers_3', confidence: 0.9 });
+    expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
+    expect(api.onComplete).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(750);
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('2 / 2');
+    expect(host.querySelectorAll('svg path').length).toBeGreaterThan(0);
+
+    // Matching tone pose completes round 2
+    input.emit('pose', { kind: 'tone_2', confidence: 0.85 });
+    vi.advanceTimersByTime(750);
+    expect(api.onComplete).toHaveBeenCalledWith(3, 'sticker_hand_gem');
+
+    handle.destroy();
+  });
+
+  it('supports jelly fallback buttons, keyboard 1-5/1-4 shortcuts, and cleans up timers on destroy()', () => {
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeToneCountLevel());
+    const handle = mountTonePose(host, api);
+
+    // Keyboard key '3' completes count=3 round
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+    expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
+
+    vi.advanceTimersByTime(750);
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('2 / 2');
+
+    // Button fallback completes tone=2 round, then destroy before timer fires
+    const toneBtn = host.querySelector<HTMLButtonElement>('[data-pick="tone_2"]')!;
+    toneBtn.click();
+    expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
+
+    const targetCalls = (api.audio.playTarget as ReturnType<typeof vi.fn>).mock.calls.length;
+    handle.destroy();
+    expect(host.children.length).toBe(0);
+
+    // Timers and listeners must be dead after destroy
+    vi.advanceTimersByTime(2000);
+    expect(api.onComplete).not.toHaveBeenCalled();
+    expect((api.audio.playTarget as ReturnType<typeof vi.fn>).mock.calls.length).toBe(targetCalls);
+
+    input.emit('pose', { kind: 'tone_2', confidence: 0.9 });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+    expect(api.onComplete).not.toHaveBeenCalled();
+  });
+});
