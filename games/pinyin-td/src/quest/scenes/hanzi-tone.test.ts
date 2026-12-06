@@ -1,3 +1,4 @@
+import HanziWriter from 'hanzi-writer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioDirector } from '../audio/AudioDirector';
 import type { CurriculumLevel } from '../core/CurriculumRegistry';
@@ -299,6 +300,95 @@ describe('mountHanziMagic runtime behavior', () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(api.onComplete).not.toHaveBeenCalled();
   });
+
+  it('skips air-trace matching while pointerdown is active on [data-writer] and syncs stroke index with quiz onCorrectStroke', async () => {
+    const sampleData = {
+      strokes: ['M 100 700 L 900 700', 'M 500 800 L 500 200'],
+      medians: [
+        [
+          [100, 700],
+          [900, 700],
+        ],
+        [
+          [500, 800],
+          [500, 200],
+        ],
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => sampleData,
+      })
+    );
+
+    const quizSpy = vi.spyOn(HanziWriter.prototype, 'quiz');
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeHanziLevel());
+    const handle = mountHanziMagic(host, api);
+
+    await vi.waitFor(() => {
+      expect(quizSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const canvas = host.querySelector<HTMLCanvasElement>('[data-trace]')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 320,
+      bottom: 320,
+      width: 320,
+      height: 320,
+      toJSON: () => ({}),
+    });
+
+    const writerBox = host.querySelector<HTMLElement>('[data-writer]')!;
+    writerBox.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+    // Trace events while pointer is down on [data-writer] must be ignored by air-trace handler
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 160, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+    expect(api.audio.playSfx).not.toHaveBeenCalledWith('sparkle');
+
+    // Simulate HanziWriter.quiz completing stroke 0 -> fires sparkle once and syncs activeStrokeIdx to 1
+    const quizOpts = quizSpy.mock.calls[0]?.[0];
+    quizOpts?.onCorrectStroke?.({
+      character: '明',
+      strokeNum: 0,
+      mistakesOnStroke: 0,
+      totalMistakes: 0,
+      strokesRemaining: 1,
+      drawnPath: { pathString: '', points: [] },
+      isBackwards: false,
+    });
+    expect(
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'sparkle')
+    ).toHaveLength(1);
+
+    window.dispatchEvent(new Event('pointerup'));
+
+    // Repeating stroke 0 after pointerup must NOT advance stroke 1
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: false });
+    expect(
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'sparkle')
+    ).toHaveLength(1);
+
+    // Tracing stroke 1 (x=156.6, y=44 -> y=213) via air-trace completes the round
+    input.emit('trace', { x: 157, y: 44, active: true });
+    input.emit('trace', { x: 157, y: 213, active: true });
+    expect(
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'sparkle')
+    ).toHaveLength(2);
+    expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+
+    handle.destroy();
+  });
 });
 
 describe('mountTonePose runtime behavior', () => {
@@ -386,5 +476,77 @@ describe('mountTonePose runtime behavior', () => {
     input.emit('pose', { kind: 'tone_2', confidence: 0.9 });
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
     expect(api.onComplete).not.toHaveBeenCalled();
+  });
+
+  it('gates mismatch bounce SFX by item.kind, throttles repeated bounces >= 700ms, and clears mirror when hand leaves frame', () => {
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeToneCountLevel());
+    const handle = mountTonePose(host, api);
+
+    const bounceCount = () =>
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'bounce')
+        .length;
+
+    // Round 1 is count=3: cross-family tone pose must NOT play bounce
+    input.emit('pose', { kind: 'tone_1', confidence: 0.9 });
+    expect(bounceCount()).toBe(0);
+
+    // Wrong finger count plays bounce once, then throttles within 700ms
+    input.emit('pose', { kind: 'fingers_1', confidence: 0.9 });
+    expect(bounceCount()).toBe(1);
+
+    vi.advanceTimersByTime(300);
+    input.emit('pose', { kind: 'fingers_1', confidence: 0.9 });
+    expect(bounceCount()).toBe(1);
+
+    // After >= 700ms cooldown, wrong finger count plays bounce again
+    vi.advanceTimersByTime(450);
+    input.emit('pose', { kind: 'fingers_1', confidence: 0.9 });
+    expect(bounceCount()).toBe(2);
+
+    // Advance to Round 2 (tone=2)
+    input.emit('pose', { kind: 'fingers_3', confidence: 0.9 });
+    vi.advanceTimersByTime(750);
+    expect(host.querySelector('[data-progress]')?.textContent).toBe('2 / 2');
+
+    // Cross-family fingers_5 during tone round must NOT play bounce
+    input.emit('pose', { kind: 'fingers_5', confidence: 0.9 });
+    expect(bounceCount()).toBe(2);
+
+    // Same-family wrong tone plays bounce (after cooldown)
+    vi.advanceTimersByTime(700);
+    input.emit('pose', { kind: 'tone_4', confidence: 0.9 });
+    expect(bounceCount()).toBe(3);
+
+    // Hand enters then leaves frame -> mirror clears within 250ms
+    input.feedHandFrame({
+      present: true,
+      palm: { x: 0.5, y: 0.6 },
+      pointer: { x: 0.4, y: 0.4 },
+      pinch: false,
+      pinchRatio: 1,
+      fist: false,
+      open: false,
+      velocity: { x: 0, y: 0 },
+      scale: 0.25,
+      landmarks: makeOpenHandLandmarks(2),
+    });
+    expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(21);
+
+    input.feedHandFrame({
+      present: false,
+      palm: null,
+      pointer: null,
+      pinch: false,
+      pinchRatio: 1,
+      fist: false,
+      open: false,
+      velocity: { x: 0, y: 0 },
+      scale: 0,
+    });
+    vi.advanceTimersByTime(250);
+    expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(0);
+
+    handle.destroy();
   });
 });

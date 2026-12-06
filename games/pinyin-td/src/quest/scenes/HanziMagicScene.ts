@@ -40,6 +40,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
   let activeRound = 0;
   let destroyed = false;
   let roundCompleted = false;
+  let pointerDownOnBoard = false;
   let writer: HanziWriter | null = null;
   let strokePts: Point2D[] = [];
   let activeStrokeIdx = 0;
@@ -239,6 +240,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
       currentMedians = data.medians.map((stroke) =>
         stroke.map(([mx, my]) => mapMedianToBoard(mx, my))
       );
+      strokePts = [];
 
       writer = HanziWriter.create(writerBox, hz.char, {
         width: BOARD_SIZE,
@@ -254,7 +256,12 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
         showHintAfterMisses: 1,
         onCorrectStroke: (strokeData) => {
           if (destroyed || roundCompleted || roundToken !== activeRound) return;
-          activeStrokeIdx = Math.max(activeStrokeIdx, strokeData.strokeNum + 1);
+          strokePts = [];
+          traceCtx?.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
+          activeStrokeIdx = Math.max(
+            activeStrokeIdx,
+            (strokeData.strokeNum ?? activeStrokeIdx) + 1
+          );
           revealRadicals?.(false);
           api.audio.playSfx('sparkle');
         },
@@ -266,9 +273,19 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
     }
   };
 
+  const onBoardPointerDown = () => {
+    pointerDownOnBoard = true;
+  };
+  const onWindowPointerEnd = () => {
+    pointerDownOnBoard = false;
+  };
+  writerBox.addEventListener('pointerdown', onBoardPointerDown);
+  window.addEventListener('pointerup', onWindowPointerEnd);
+  window.addEventListener('pointercancel', onWindowPointerEnd);
+
   // Finger air-tracing / pointer trace mapped to the 320x320 board
   const unsubTrace = api.input.on('trace', ({ x, y, active }) => {
-    if (destroyed || roundCompleted) return;
+    if (destroyed || roundCompleted || pointerDownOnBoard) return;
     const roundToken = activeRound;
     const rect = traceCanvas.getBoundingClientRect();
     const rw = rect.width > 0 ? rect.width : BOARD_SIZE;
@@ -298,6 +315,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
         api.audio.playSfx('sparkle');
         activeStrokeIdx += 1;
         strokePts = [];
+        traceCtx?.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
         if (activeStrokeIdx >= currentMedians.length) {
           const item = items[idx];
           finishRound(roundToken, item?.hanzi?.char ?? item?.targetValue ?? '');
@@ -323,6 +341,9 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       unsubTrace();
+      writerBox.removeEventListener('pointerdown', onBoardPointerDown);
+      window.removeEventListener('pointerup', onWindowPointerEnd);
+      window.removeEventListener('pointercancel', onWindowPointerEnd);
       cancelActiveWriter();
       wrap.remove();
     },

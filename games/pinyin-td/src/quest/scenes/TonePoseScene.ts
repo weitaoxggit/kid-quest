@@ -46,6 +46,7 @@ export function mountTonePose(host: HTMLElement, api: SceneApi): QuestSceneHandl
   let idx = 0;
   let destroyed = false;
   let roundLocked = false;
+  let lastBounceAt = -Infinity;
   const timers = new Set<number>();
 
   const schedule = (fn: () => void, delayMs: number): number => {
@@ -144,6 +145,7 @@ export function mountTonePose(host: HTMLElement, api: SceneApi): QuestSceneHandl
     }
 
     roundLocked = false;
+    lastBounceAt = -Infinity;
     const item = items[idx];
     promptEl.textContent = item.promptText;
     progressEl.textContent = `${idx + 1} / ${items.length}`;
@@ -201,8 +203,17 @@ export function mountTonePose(host: HTMLElement, api: SceneApi): QuestSceneHandl
       api.audio.playTarget(item.targetAudioId, item.targetValue);
       idx += 1;
       schedule(renderRound, 750);
-    } else if (kind.startsWith('fingers_') || kind.startsWith('tone_')) {
-      api.audio.playSfx('bounce');
+    } else {
+      const isMatchingFamily =
+        (item.kind === 'count' && kind.startsWith('fingers_')) ||
+        (item.kind === 'tone' && kind.startsWith('tone_'));
+      if (isMatchingFamily) {
+        const now = Date.now();
+        if (now - lastBounceAt >= 700) {
+          lastBounceAt = now;
+          api.audio.playSfx('bounce');
+        }
+      }
     }
   };
 
@@ -222,6 +233,9 @@ export function mountTonePose(host: HTMLElement, api: SceneApi): QuestSceneHandl
     handlePose(kind);
   });
   const unsubPointer = api.input.on('pointerMove', renderHandMirror);
+  const mirrorTimer = window.setInterval(() => {
+    if (!destroyed) renderHandMirror();
+  }, 250);
   window.addEventListener('keydown', onKeyDown);
 
   wrap.querySelector('[data-exit]')?.addEventListener('click', () => api.onExit());
@@ -236,6 +250,7 @@ export function mountTonePose(host: HTMLElement, api: SceneApi): QuestSceneHandl
   return {
     destroy() {
       destroyed = true;
+      window.clearInterval(mirrorTimer);
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       unsubPose();
