@@ -3,7 +3,9 @@ import {
   DoudouRig,
   MonsterRig,
   PlantRig,
+  attachBlobShadow,
   disposeObjectTree,
+  setCastShadow,
   toonMat,
   type MascotMood,
   type MonsterVariant,
@@ -34,6 +36,8 @@ export class GardenStage {
   private mode: StageMode = 'lobby';
   private fallbackEl: HTMLDivElement | null = null;
   private destroyed = false;
+  private viewWidth = 1280;
+  private viewHeight = 720;
   private readonly onContextLost = (e: Event): void => {
     e.preventDefault();
     this.activate2dFallback();
@@ -42,7 +46,9 @@ export class GardenStage {
   constructor(private readonly host: HTMLElement, private quality: QualityConfig) {
     this.initScene();
     this.mountRenderer();
-    this.loop();
+    if (!this.fallbackEl) {
+      this.loop();
+    }
   }
 
   private initScene(): void {
@@ -53,6 +59,16 @@ export class GardenStage {
     const dir = new THREE.DirectionalLight(0xfff3d4, 1.15);
     dir.position.set(10, 16, 10);
     dir.castShadow = this.quality.shadows;
+    if (this.quality.shadows) {
+      dir.shadow.mapSize.set(1024, 1024);
+      dir.shadow.camera.left = -14;
+      dir.shadow.camera.right = 14;
+      dir.shadow.camera.top = 12;
+      dir.shadow.camera.bottom = -12;
+      dir.shadow.camera.near = 1;
+      dir.shadow.camera.far = 45;
+      dir.shadow.camera.updateProjectionMatrix();
+    }
     this.scene.add(hemi, dir);
 
     // Sunny lawn plane + 5x7 defense grid tiles
@@ -88,6 +104,7 @@ export class GardenStage {
     const cottage = this.buildCottage();
     cottage.position.set(-9.5, 0, -4.6);
     cottage.rotation.y = 0.25;
+    setCastShadow(cottage, this.quality.shadows);
     this.scene.add(cottage);
 
     // Lawn flower tufts scattered outside the defense grid
@@ -117,6 +134,7 @@ export class GardenStage {
     for (const [x, y, z] of treePositions) {
       const tree = this.buildFluffyTree();
       tree.position.set(x, y, z);
+      setCastShadow(tree, this.quality.shadows);
       this.trees.push(tree);
       this.scene.add(tree);
     }
@@ -145,6 +163,7 @@ export class GardenStage {
 
     this.doudou.group.position.set(-6.0, 0, 1.8);
     this.doudou.group.rotation.y = 0.45;
+    this.applyCharacterShadow(this.doudou.group, 0.5);
     this.scene.add(this.doudou.group);
     this.scene.add(this.battleGroup);
     this.applyCameraForMode();
@@ -221,7 +240,20 @@ export class GardenStage {
     return g;
   }
 
+  private applyCharacterShadow(group: THREE.Group, blobRadius: number): void {
+    setCastShadow(group, this.quality.shadows);
+    if (!this.quality.shadows) {
+      attachBlobShadow(group, blobRadius);
+    }
+  }
+
   private mountRenderer(): void {
+    this.viewWidth = this.host.clientWidth || 1280;
+    this.viewHeight = this.host.clientHeight || 720;
+    this.camera.aspect = Math.max(0.5, this.viewWidth / Math.max(1, this.viewHeight));
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+
     try {
       const r = new THREE.WebGLRenderer({
         antialias: this.quality.tier === 'high',
@@ -230,7 +262,7 @@ export class GardenStage {
       });
       r.shadowMap.enabled = this.quality.shadows;
       r.setPixelRatio(this.quality.dpr);
-      r.setSize(this.host.clientWidth || 1280, this.host.clientHeight || 720);
+      r.setSize(this.viewWidth, this.viewHeight);
       r.domElement.className = 'quest-webgl-canvas';
       r.domElement.addEventListener('webglcontextlost', this.onContextLost);
       this.host.appendChild(r.domElement);
@@ -241,6 +273,8 @@ export class GardenStage {
   }
 
   private activate2dFallback(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
     if (this.renderer) {
       this.renderer.domElement.style.display = 'none';
     }
@@ -284,11 +318,9 @@ export class GardenStage {
 
   projectToScreen(worldPos: { x: number; y: number; z: number }): Point2D {
     const v = new THREE.Vector3(worldPos.x, worldPos.y, worldPos.z).project(this.camera);
-    const w = this.host.clientWidth || 1920;
-    const h = this.host.clientHeight || 1080;
     return {
-      x: ((v.x + 1) / 2) * w,
-      y: ((1 - v.y) / 2) * h,
+      x: ((v.x + 1) / 2) * this.viewWidth,
+      y: ((1 - v.y) / 2) * this.viewHeight,
     };
   }
 
@@ -296,6 +328,7 @@ export class GardenStage {
     const p = new PlantRig(variant);
     const pos = this.getDefenseGridCoords(lane, col);
     p.group.position.set(pos.x, pos.y, pos.z);
+    this.applyCharacterShadow(p.group, 0.44);
     this.battleGroup.add(p.group);
     this.plants.push(p);
     return p;
@@ -305,6 +338,7 @@ export class GardenStage {
     const m = new MonsterRig(variant);
     const pos = this.getDefenseGridCoords(lane, 6);
     m.group.position.set(pos.x + 1.6, pos.y, pos.z);
+    this.applyCharacterShadow(m.group, 0.48);
     this.battleGroup.add(m.group);
     this.monsters.push(m);
     return m;
@@ -327,14 +361,16 @@ export class GardenStage {
   }
 
   resize(w: number, h: number): void {
-    this.camera.aspect = Math.max(0.5, w / Math.max(1, h));
+    this.viewWidth = Math.max(1, w);
+    this.viewHeight = Math.max(1, h);
+    this.camera.aspect = Math.max(0.5, this.viewWidth / this.viewHeight);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
-    this.renderer?.setSize(w, h);
+    this.renderer?.setSize(this.viewWidth, this.viewHeight);
   }
 
   private loop = (): void => {
-    if (this.destroyed) return;
+    if (this.destroyed || this.fallbackEl) return;
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
     const dt = Math.min(0.08, (now - this.lastAt) / 1000);

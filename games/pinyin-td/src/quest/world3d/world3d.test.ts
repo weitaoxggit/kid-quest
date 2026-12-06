@@ -67,6 +67,12 @@ describe('3D CharacterRigs', () => {
     doudou.update(1.5, 0);
     expect(doudou.group.position.y).toBeCloseTo(0);
 
+    // Talk mood produces lively bounce and head nod
+    doudou.setMood('talk', 1.0);
+    doudou.update(0.016, Math.PI / 24);
+    expect(doudou.group.position.y).toBeGreaterThan(0);
+    expect(Math.abs((doudou.group.children.find((c) => c.type === 'Group') as THREE.Group).rotation.x)).toBeGreaterThan(0.05);
+
     const variants: Array<'pea' | 'sun' | 'cat' | 'splash'> = ['pea', 'sun', 'cat', 'splash'];
     for (const variant of variants) {
       const plant = new PlantRig(variant);
@@ -121,13 +127,15 @@ describe('GardenStage', () => {
     Object.defineProperty(host, 'clientHeight', { value: 720, configurable: true });
     document.body.appendChild(host);
 
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
     const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
     const quality = resolveQualityProfile('tv', { isCapacitor: true });
     const stage = new GardenStage(host, quality);
     stages.push(stage);
 
-    // WebGLRenderer fails in jsdom -> 2D fallback element mounted
+    // WebGLRenderer fails in jsdom -> 2D fallback element mounted and no active 60fps loop
     expect(host.querySelector('.quest-2d-fallback')).not.toBeNull();
+    expect(rafSpy).not.toHaveBeenCalled();
 
     stage.setMode('defense');
     stage.setDoudouMood('celebrate', 1.5);
@@ -136,14 +144,29 @@ describe('GardenStage', () => {
 
     const gridPos = stage.getDefenseGridCoords(2, 3);
     expect(gridPos.y).toBeCloseTo(0.15);
-    const screen = stage.projectToScreen(gridPos);
-    expect(Number.isFinite(screen.x)).toBe(true);
-    expect(Number.isFinite(screen.y)).toBe(true);
+    const screen1080 = stage.projectToScreen(gridPos);
+    expect(Number.isFinite(screen1080.x)).toBe(true);
+    expect(Number.isFinite(screen1080.y)).toBe(true);
+    // Changing resize dimensions updates projectToScreen output even if host.clientWidth is fixed
+    stage.resize(800, 600);
+    const screen600 = stage.projectToScreen(gridPos);
+    expect(screen600.x).not.toBeCloseTo(screen1080.x);
 
     const plant = stage.spawnPlant(1, 2, 'sun');
     const monster = stage.spawnMonster(1, 'bucket');
     expect(plant.group.parent).not.toBeNull();
     expect(monster.group.parent).not.toBeNull();
+    // TV tier disables castShadow and attaches grounded blob-shadow discs
+    for (const rigGroup of [plant.group, monster.group]) {
+      let hasBlobShadow = false;
+      rigGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.castShadow).toBe(false);
+          if (obj.geometry instanceof THREE.CircleGeometry) hasBlobShadow = true;
+        }
+      });
+      expect(hasBlobShadow).toBe(true);
+    }
 
     stage.removeMonster(monster);
     expect(monster.group.parent).toBeNull();
@@ -156,11 +179,69 @@ describe('GardenStage', () => {
     const matDisposeSpy = vi.spyOn(THREE.Material.prototype, 'dispose');
     stage.destroy();
     stage.destroy(); // idempotent
-    expect(cancelSpy).toHaveBeenCalledTimes(1);
     expect(geoDisposeSpy).toHaveBeenCalled();
     expect(matDisposeSpy).toHaveBeenCalled();
     expect(host.querySelector('.quest-2d-fallback')).toBeNull();
 
+    host.remove();
+  });
+
+  it('configures shadow map frustum and castShadow on high tier, and stops RAF on webglcontextlost', () => {
+    const host = document.createElement('div');
+    Object.defineProperty(host, 'clientWidth', { value: 1920, configurable: true });
+    Object.defineProperty(host, 'clientHeight', { value: 1080, configurable: true });
+    document.body.appendChild(host);
+
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 42);
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
+    const highQuality = resolveQualityProfile('high', { isCapacitor: false, devicePixelRatio: 2 });
+    const stage = new GardenStage(host, highQuality);
+    stages.push(stage);
+
+    const plant = stage.spawnPlant(0, 0, 'pea');
+    const monster = stage.spawnMonster(0, 'melon');
+    let plantCastsShadow = false;
+    plant.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.castShadow) plantCastsShadow = true;
+    });
+    let monsterCastsShadow = false;
+    monster.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.castShadow) monsterCastsShadow = true;
+    });
+    expect(plantCastsShadow).toBe(true);
+    expect(monsterCastsShadow).toBe(true);
+
+    // Inspect internal scene DirectionalLight shadow frustum & Doudou/props castShadow
+    const internalScene = (stage as unknown as { scene: THREE.Scene }).scene;
+    let dirLight: THREE.DirectionalLight | null = null;
+    let castShadowMeshCount = 0;
+    internalScene.traverse((obj) => {
+      if (obj instanceof THREE.DirectionalLight) dirLight = obj;
+      if (obj instanceof THREE.Mesh && obj.castShadow) castShadowMeshCount += 1;
+    });
+    expect(castShadowMeshCount).toBeGreaterThan(20);
+    expect(dirLight).not.toBeNull();
+    expect(dirLight!.castShadow).toBe(true);
+    expect(dirLight!.shadow.mapSize.x).toBe(1024);
+    expect(dirLight!.shadow.mapSize.y).toBe(1024);
+    expect(dirLight!.shadow.camera.left).toBe(-14);
+    expect(dirLight!.shadow.camera.right).toBe(14);
+    expect(dirLight!.shadow.camera.top).toBe(12);
+    expect(dirLight!.shadow.camera.bottom).toBe(-12);
+    expect(dirLight!.shadow.camera.near).toBe(1);
+    expect(dirLight!.shadow.camera.far).toBe(45);
+
+    // Simulate active RAF + webglcontextlost cancellation path
+    (stage as unknown as { raf: number }).raf = 42;
+    (stage as unknown as { onContextLost: (e: Event) => void }).onContextLost(new Event('webglcontextlost'));
+    expect(cancelSpy).toHaveBeenCalledWith(42);
+    expect((stage as unknown as { raf: number }).raf).toBe(0);
+    // Calling loop() after fallback does not schedule another RAF
+    const callsBefore = rafSpy.mock.calls.length;
+    (stage as unknown as { loop: () => void }).loop();
+    expect(rafSpy.mock.calls.length).toBe(callsBefore);
+
+    stage.destroy();
     host.remove();
   });
 });

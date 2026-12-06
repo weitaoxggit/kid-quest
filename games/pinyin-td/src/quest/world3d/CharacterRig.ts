@@ -44,6 +44,38 @@ export function disposeObjectTree(root: THREE.Object3D): void {
   });
 }
 
+/**
+ * Enable or disable castShadow on all Mesh descendants in a subtree.
+ */
+export function setCastShadow(root: THREE.Object3D, castShadow: boolean): void {
+  root.traverse((node) => {
+    if (node instanceof THREE.Mesh) {
+      node.castShadow = castShadow;
+    }
+  });
+}
+
+/**
+ * Attach a lightweight grounded blob-shadow disc for low-power / TV tiers without shadow maps.
+ */
+export function attachBlobShadow(root: THREE.Group, radius = 0.45): THREE.Mesh {
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0x2c6e24,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.015;
+  shadow.castShadow = false;
+  shadow.receiveShadow = false;
+  root.add(shadow);
+  return shadow;
+}
+
 function createCartoonEye(
   radius: number,
   irisMat: THREE.Material,
@@ -70,6 +102,8 @@ export class DoudouRig {
   private eyeR: THREE.Group;
   private mood: MascotMood = 'idle';
   private moodRemaining = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
 
   constructor() {
     const orange = toonMat(0xf58a42);
@@ -167,8 +201,10 @@ export class DoudouRig {
   }
 
   lookAt(nx: number, ny: number): void {
-    this.head.rotation.y = THREE.MathUtils.lerp(this.head.rotation.y, (nx - 0.5) * 0.42, 0.16);
-    this.head.rotation.x = THREE.MathUtils.lerp(this.head.rotation.x, (ny - 0.5) * 0.22, 0.16);
+    this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, (nx - 0.5) * 0.42, 0.16);
+    this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, (ny - 0.5) * 0.22, 0.16);
+    this.head.rotation.y = this.lookYaw;
+    this.head.rotation.x = this.lookPitch;
   }
 
   update(dt: number, elapsed: number): void {
@@ -181,17 +217,24 @@ export class DoudouRig {
     this.group.position.y =
       this.mood === 'celebrate' || this.mood === 'happy'
         ? Math.abs(Math.sin(elapsed * 7)) * 0.26
-        : breathe;
+        : this.mood === 'talk'
+          ? Math.abs(Math.sin(elapsed * 9)) * 0.09
+          : breathe;
 
     this.tailGroup.rotation.z = 0.65 + Math.sin(elapsed * 4.5) * 0.22;
     this.armR.rotation.z =
       this.mood === 'happy' || this.mood === 'celebrate'
         ? -1.4 + Math.sin(elapsed * 10) * 0.35
-        : -0.5 + Math.sin(elapsed * 2.3) * 0.08;
+        : this.mood === 'talk'
+          ? -0.75 + Math.sin(elapsed * 8) * 0.18
+          : -0.5 + Math.sin(elapsed * 2.3) * 0.08;
 
     const blink = Math.sin(elapsed * 1.4) > 0.96 ? 0.15 : 1;
     this.eyeL.scale.y = blink;
     this.eyeR.scale.y = blink;
+    const talkNod = this.mood === 'talk' ? Math.sin(elapsed * 12) * 0.11 : 0;
+    this.head.rotation.y = this.lookYaw;
+    this.head.rotation.x = this.lookPitch + talkNod;
     this.head.rotation.z = this.mood === 'curious' ? 0.22 : Math.sin(elapsed * 1.5) * 0.04;
   }
 }
