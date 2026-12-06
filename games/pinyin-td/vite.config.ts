@@ -26,10 +26,10 @@ export default defineConfig({
         // 手动分包逻辑
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
-            if (id.includes('phaser')) {
-              return 'phaser'; // Phaser 独立打包，因为它很大
-            }
-            return 'vendor'; // 其他第三方库打包到 vendor
+            if (id.includes('phaser')) return 'phaser';
+            if (id.includes('three')) return 'three';
+            if (id.includes('hanzi-writer')) return 'hanzi';
+            return 'vendor';
           }
         },
         // 资源文件名优化

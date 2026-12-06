@@ -15,7 +15,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "postinstall": "node scripts/copy-mediapipe.mjs && node scripts/copy-hanzi-data.mjs",
     "build": "tsc && vite build",
+    "prebuild": "node scripts/copy-mediapipe.mjs && node scripts/copy-hanzi-data.mjs",
     "build:desktop": "tsc && vite build --base=./",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
@@ -28,7 +30,9 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css,json}\"",
     "type-check": "tsc --noEmit",
     "assets:generate": "node scripts/generate_assets.js && node scripts/generate_more_assets.js",
-    "levels:compile": "tsx scripts/compile_levels.ts"
+    "levels:compile": "tsx scripts/compile_levels.ts",
+    "tts:gen": "node ../../tools/tts/edge-tts.mjs --manifest ../../tools/tts/manifest-v2.csv --outdir public/audio/tts-v2",
+    "tts:lines": "node ../../tools/tts/gen-lines.mjs"
   },
   "keywords": [
     "game",
@@ -40,14 +44,19 @@
   ],
   "dependencies": {
     "@esotericsoftware/spine-phaser": "4.1",
+    "@mediapipe/tasks-vision": "^0.10.21",
     "@types/yaml": "^1.9.6",
+    "hanzi-writer": "^3.7.3",
+    "hanzi-writer-data": "^2.0.1",
     "phaser": "^3.70.0",
+    "three": "^0.187.0",
     "yaml": "^2.8.2",
     "zustand": "^4.4.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.53.1",
     "@types/node": "^20.0.0",
+    "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.33.1",
     "@typescript-eslint/parser": "^8.33.1",
     "eslint": "^9.28.0",
