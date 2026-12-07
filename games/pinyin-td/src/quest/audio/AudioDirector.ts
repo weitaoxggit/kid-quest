@@ -1,17 +1,12 @@
+import { AUDIO_MANIFEST } from './audio-manifest';
+
 export type SfxName = 'tap' | 'merge' | 'pop' | 'slice' | 'sparkle' | 'chew' | 'bounce' | 'win';
 
-/** Resolve candidate audio file paths in fallback order for a given audio id. */
+/** Resolve verified existing audio file path without speculative 404 probes. */
 export function resolveAudioPaths(baseUrl: string, id: string): string[] {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  if (id.startsWith('phonics_')) {
-    const clean = id.slice('phonics_'.length);
-    return [`${base}audio/phonics/${clean}.mp3`, `${base}audio/tts-quest/${id}.mp3`];
-  }
-  return [
-    `${base}audio/tts-quest/${id}.mp3`,
-    `${base}audio/tts-v3/${id}.mp3`,
-    `${base}audio/tts-v2/${id}.mp3`,
-  ];
+  const mapped = AUDIO_MANIFEST[id];
+  return mapped ? [`${base}${mapped}`] : [];
 }
 
 /** Three-channel audio coordinator (BGM, synthesized SFX, and pre-recorded/TTS voice with ducking). */
@@ -22,6 +17,7 @@ export class AudioDirector {
   private bgmTimer: number | null = null;
   private bgmGain: GainNode | null = null;
   private currentVoice: HTMLAudioElement | null = null;
+  private currentUtterance: SpeechSynthesisUtterance | null = null;
   private activeVoiceId: string | null = null;
   private listeners = new Set<(kind: 'start' | 'end', id: string) => void>();
 
@@ -181,6 +177,7 @@ export class AudioDirector {
         /* ignore */
       }
     }
+    this.currentUtterance = null;
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -265,13 +262,15 @@ export class AudioDirector {
       u.lang = /^[a-zA-Z0-9\s]+$/.test(text) ? 'en-US' : 'zh-CN';
       u.rate = 0.92;
       u.pitch = 1.15;
+      this.currentUtterance = u;
       this.activeVoiceId = id;
       if (!alreadyStarted) {
         this.setDuck(true);
         this.emitVoice('start', id);
       }
       const finish = () => {
-        if (this.activeVoiceId !== id) return;
+        if (this.currentUtterance !== u || this.activeVoiceId !== id) return;
+        this.currentUtterance = null;
         this.activeVoiceId = null;
         this.setDuck(false);
         this.emitVoice('end', id);
@@ -290,6 +289,7 @@ export class AudioDirector {
     if (!this.soundOn || !this.musicOn || this.bgmTimer !== null) return;
     const ctx = this.ensureCtx();
     if (!ctx || !this.bgmGain) return;
+    if (this.activeVoiceId !== null) this.setDuck(true);
     const scale = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3];
     let step = 0;
     this.bgmTimer = window.setInterval(() => {
@@ -320,6 +320,7 @@ export class AudioDirector {
     this.stopVoice();
     this.stopBgm();
     this.listeners.clear();
+    this.bgmGain = null;
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;

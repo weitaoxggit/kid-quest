@@ -17,7 +17,7 @@
     "dev": "vite",
     "postinstall": "node scripts/copy-mediapipe.mjs && node scripts/copy-hanzi-data.mjs",
     "build": "tsc && vite build",
-    "prebuild": "node scripts/copy-mediapipe.mjs && node scripts/copy-hanzi-data.mjs",
+    "prebuild": "node scripts/copy-mediapipe.mjs && node scripts/copy-hanzi-data.mjs && node scripts/prepare-phonics-audio.mjs",
     "build:desktop": "tsc && vite build --base=./",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",

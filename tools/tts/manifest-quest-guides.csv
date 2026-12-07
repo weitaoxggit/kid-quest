@@ -1,0 +1,9 @@
+id,text,voice,rate,pitch
+guide_fusion_pinyin,拼一拼！把两张种子合在一起！,zh-CN-YunxiaNeural,+4%,+18Hz
+guide_fusion_hanzi,找偏旁，变出新汉字！,zh-CN-YunxiaNeural,+4%,+18Hz
+guide_fusion_en,拼出英文单词吧！,zh-CN-YunxiaNeural,+4%,+16Hz
+guide_slice,小手挥起来，切中目标水果！,zh-CN-YunxiaNeural,+6%,+22Hz
+guide_trace,伸出小食指，跟着亮光写一写！,zh-CN-YunxiaNeural,+2%,+16Hz
+guide_catch,移动小手，接住对的云朵糖果！,zh-CN-YunxiaNeural,+4%,+18Hz
+guide_tone,比比手指，或者划出声调小山坡！,zh-CN-YunxiaNeural,+4%,+18Hz
+guide_fingers,看清有几个，对着镜头比出手指！,zh-CN-YunxiaNeural,+4%,+18Hz

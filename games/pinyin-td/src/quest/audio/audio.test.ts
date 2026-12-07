@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { CURRICULUM_LEVELS } from '../core/CurriculumRegistry';
 import { AudioDirector, resolveAudioPaths } from './AudioDirector';
+import { AUDIO_MANIFEST } from './audio-manifest';
 import { VoiceAsrBridge, matchSpokenText } from '../input/VoiceAsrBridge';
 
 describe('matchSpokenText', () => {
@@ -18,14 +22,28 @@ describe('matchSpokenText', () => {
 });
 
 describe('AudioDirector path resolution & controls', () => {
-  it('resolves phonics, quest-tts, and tts-v3 fallback order cleanly', () => {
-    expect(resolveAudioPaths('./', 'phonics_py_ma1')[0]).toBe('./audio/phonics/py_ma1.mp3');
-    expect(resolveAudioPaths('/app', 'phonics_en_cat')).toEqual([
-      '/app/audio/phonics/en_cat.mp3',
-      '/app/audio/tts-quest/phonics_en_cat.mp3',
-    ]);
-    expect(resolveAudioPaths('./', 'guide_slice')).toContain('./audio/tts-quest/guide_slice.mp3');
-    expect(resolveAudioPaths('./', 'q_name_cat')).toContain('./audio/tts-v3/q_name_cat.mp3');
+  it('resolves phonics, quest-tts, and tts-v3 via zero-404 manifest', () => {
+    expect(resolveAudioPaths('./', 'phonics_py_ma1')).toEqual(['./audio/phonics/py_ma1.mp3']);
+    expect(resolveAudioPaths('/app', 'phonics_en_cat')).toEqual(['/app/audio/phonics/en_cat.mp3']);
+    expect(resolveAudioPaths('./', 'guide_slice')).toEqual(['./audio/tts-quest/guide_slice.mp3']);
+    expect(resolveAudioPaths('./', 'q_name_cat')).toEqual(['./audio/tts-v3/q_name_cat.mp3']);
+    expect(resolveAudioPaths('./', 'non_existent_id')).toEqual([]);
+  });
+
+  it('has every curriculum and core UI audio file present on disk', () => {
+    const required = new Set<string>(['hi', 'pick', 'yay', 'oops']);
+    for (const lvl of CURRICULUM_LEVELS) {
+      for (const item of lvl.items) {
+        required.add(item.promptAudioId);
+        required.add(item.targetAudioId);
+      }
+    }
+    const pubDir = resolve(process.cwd(), 'public');
+    for (const id of required) {
+      const rel = AUDIO_MANIFEST[id];
+      expect(rel, `missing manifest entry for ${id}`).toBeTruthy();
+      expect(existsSync(resolve(pubDir, rel)), `missing audio file on disk: ${rel}`).toBe(true);
+    }
   });
 
   it('respects soundOn=false without throwing when WebAudio is absent', () => {
