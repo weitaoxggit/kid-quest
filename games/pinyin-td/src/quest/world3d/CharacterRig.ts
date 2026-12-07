@@ -94,6 +94,7 @@ function createCartoonEye(
  */
 export class DoudouRig {
   readonly group = new THREE.Group();
+  private visualRoot = new THREE.Group();
   private head = new THREE.Group();
   private tailGroup = new THREE.Group();
   private armL: THREE.Mesh;
@@ -114,12 +115,12 @@ export class DoudouRig {
 
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.44, 6, 14), orange);
     body.position.y = 0.65;
-    this.group.add(body);
+    this.visualRoot.add(body);
 
     const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), cream);
     belly.scale.set(0.95, 1.15, 0.6);
     belly.position.set(0, 0.65, 0.25);
-    this.group.add(belly);
+    this.visualRoot.add(belly);
 
     // Cute rounded paws
     const pawGeo = new THREE.SphereGeometry(0.14, 10, 8);
@@ -128,7 +129,7 @@ export class DoudouRig {
     pawL.position.set(-0.2, 0.11, 0.14);
     const pawR = pawL.clone();
     pawR.position.x = 0.2;
-    this.group.add(pawL, pawR);
+    this.visualRoot.add(pawL, pawR);
 
     // Head, ears, cheeks, eyes & shine dots
     this.head.position.set(0, 1.38, 0);
@@ -174,7 +175,7 @@ export class DoudouRig {
     bR.position.x = 0.32;
 
     this.head.add(this.eyeL, this.eyeR, nose, bL, bR);
-    this.group.add(this.head);
+    this.visualRoot.add(this.head);
 
     const armGeo = new THREE.CapsuleGeometry(0.11, 0.28, 4, 8);
     this.armL = new THREE.Mesh(armGeo, orange);
@@ -183,7 +184,7 @@ export class DoudouRig {
     this.armR = new THREE.Mesh(armGeo, orange);
     this.armR.position.set(0.48, 0.78, 0.08);
     this.armR.rotation.z = -0.5;
-    this.group.add(this.armL, this.armR);
+    this.visualRoot.add(this.armL, this.armR);
 
     // Fluffy fox tail with cream tip
     const tailBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.46, 5, 10), orange);
@@ -192,7 +193,8 @@ export class DoudouRig {
     this.tailGroup.add(tailBody, tailTip);
     this.tailGroup.position.set(-0.38, 0.48, -0.34);
     this.tailGroup.rotation.set(-0.5, 0, 0.65);
-    this.group.add(this.tailGroup);
+    this.visualRoot.add(this.tailGroup);
+    this.group.add(this.visualRoot);
   }
 
   setMood(mood: MascotMood, durationSec = 1.6): void {
@@ -214,7 +216,7 @@ export class DoudouRig {
     }
 
     const breathe = Math.sin(elapsed * 2.3) * 0.04;
-    this.group.position.y =
+    this.visualRoot.position.y =
       this.mood === 'celebrate' || this.mood === 'happy'
         ? Math.abs(Math.sin(elapsed * 7)) * 0.26
         : this.mood === 'talk'

@@ -198,6 +198,9 @@ await page.screenshot({ path: `${OUT}/08-lobby-720p-tv.png` });
 console.log(JSON.stringify({ defProgress, toneProgress, errors, http404 }, null, 2));
 await browser.close();
 
+if (defProgress !== '2 / 4' || toneProgress !== '2 / 4') {
+  throw new Error(`Unexpected quest progression: defProgress=${defProgress}, toneProgress=${toneProgress}`);
+}
 if (errors.length || http404.length) {
   process.exitCode = 1;
 }

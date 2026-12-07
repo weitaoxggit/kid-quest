@@ -441,4 +441,37 @@ describe('mountCloudCatch runtime behavior', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     input.emit('steer', { normalizedX: 0.8 });
   });
+
+  it('keeps falling cloud drops aligned via normX when arena width resizes mid-round', () => {
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeCatchLevel());
+    const handle = mountCloudCatch(host, api);
+
+    const arena = host.querySelector<HTMLElement>('[data-arena]')!;
+    let arenaWidth = 1280;
+    Object.defineProperty(arena, 'clientWidth', {
+      get: () => arenaWidth,
+      configurable: true,
+    });
+
+    // Resize mid-round from 1280 to 800
+    arenaWidth = 800;
+    vi.advanceTimersByTime(16);
+
+    const drops = Array.from(host.querySelectorAll<HTMLElement>('[data-clouds] > div'));
+    expect(drops[0].style.left).toBe(`${0.22 * 800 - 77}px`);
+    expect(drops[1].style.left).toBe(`${0.78 * 800 - 77}px`);
+
+    // Steer cart to target drop normX=0.22 -> cartNormX=0.15, verify catch succeeds at resized 800px width
+    input.emit('steer', { normalizedX: 0.15 });
+    for (let i = 0; i < 320; i += 1) {
+      vi.advanceTimersByTime(16);
+      if ((api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.some((c) => c[0] === 'chew')) {
+        break;
+      }
+    }
+    expect(api.audio.playSfx).toHaveBeenCalledWith('chew');
+
+    handle.destroy();
+  });
 });

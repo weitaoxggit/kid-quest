@@ -69,4 +69,97 @@ describe('AudioDirector path resolution & controls', () => {
       vi.stubGlobal('WebSocket', origWs);
     }
   });
+
+  it('releases mic and AudioContext immediately on sock.onclose without waiting for timeout', async () => {
+    vi.useFakeTimers();
+    const instances: Array<{
+      onopen: (() => void) | null;
+      onerror: (() => void) | null;
+      onclose: (() => void) | null;
+      onmessage: ((ev: { data: string }) => void) | null;
+      close: ReturnType<typeof vi.fn>;
+      send: ReturnType<typeof vi.fn>;
+      readyState: number;
+    }> = [];
+
+    class FakeWebSocket {
+      static OPEN = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      readyState = 1;
+      close = vi.fn();
+      send = vi.fn();
+      constructor(_url: string) {
+        instances.push(this);
+      }
+    }
+
+    const trackStop = vi.fn();
+    const ctxClose = vi.fn().mockResolvedValue(undefined);
+    const procDisconnect = vi.fn();
+    const origWs = globalThis.WebSocket;
+    const origCtx = globalThis.AudioContext;
+    const origMediaDevices = navigator.mediaDevices;
+
+    vi.stubGlobal('WebSocket', FakeWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal(
+      'AudioContext',
+      vi.fn(() => ({
+        destination: {},
+        createMediaStreamSource: () => ({ connect: vi.fn() }),
+        createScriptProcessor: () => ({ onaudioprocess: null, connect: vi.fn(), disconnect: procDisconnect }),
+        close: ctxClose,
+      })) as unknown as typeof AudioContext
+    );
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: trackStop }],
+        }),
+      },
+    });
+
+    try {
+      const bridge = new VoiceAsrBridge();
+
+      // 1. isAvailable() resolves false immediately on onclose without waiting 5000ms
+      let availResolved: boolean | undefined;
+      const availPromise = bridge.isAvailable(5000).then((v) => {
+        availResolved = v;
+        return v;
+      });
+      instances[0].onclose?.();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(availResolved).toBe(false);
+      await expect(availPromise).resolves.toBe(false);
+
+      // 2. listenForCandidates() cleans up mic & AudioContext immediately on onclose without waiting 5500ms
+      let listenSettled = false;
+      const listenPromise = bridge.listenForCandidates(['cat'], 5500).then((res) => {
+        listenSettled = true;
+        return res;
+      });
+      await instances[1].onopen?.();
+      expect(listenSettled).toBe(false);
+
+      instances[1].onclose?.();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listenSettled).toBe(true);
+      await expect(listenPromise).resolves.toBeNull();
+      expect(trackStop).toHaveBeenCalledTimes(1);
+      expect(ctxClose).toHaveBeenCalledTimes(1);
+      expect(procDisconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.stubGlobal('WebSocket', origWs);
+      vi.stubGlobal('AudioContext', origCtx);
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: origMediaDevices,
+      });
+    }
+  });
 });

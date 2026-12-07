@@ -465,4 +465,44 @@ describe('mountGardenDefense runtime flow', () => {
 
     handle.destroy();
   });
+
+  it('ignores superseded ASR resolution from an earlier click in the same round', async () => {
+    const host = document.createElement('div');
+    const resolvers: Array<(hit: { index: number; transcript: string } | null) => void> = [];
+    const asr = {
+      isAvailable: vi.fn().mockResolvedValue(true),
+      listenForCandidates: vi.fn(
+        () =>
+          new Promise<{ index: number; transcript: string } | null>((resolve) => {
+            resolvers.push(resolve);
+          })
+      ),
+      stop: vi.fn(),
+    } as unknown as VoiceAsrBridge;
+    const { api } = makeMockApi({ asr });
+    const handle = mountGardenDefense(host, api);
+
+    await vi.advanceTimersByTimeAsync(0);
+    const asrBtn = host.querySelector<HTMLButtonElement>('[data-asr]')!;
+
+    // Two ASR clicks in the same round -> session 1 is superseded by session 2
+    asrBtn.click();
+    asrBtn.click();
+    expect(resolvers).toHaveLength(2);
+
+    // Stale session 1 resolves first -> must NOT complete round or reset button text while session 2 is active
+    resolvers[0]({ index: 0, transcript: '八' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.stage3d.spawnPlant).not.toHaveBeenCalled();
+    expect(loadQuestSave().speakCountToday.count).toBe(0);
+    expect(asrBtn.textContent).toBe('🎤 请大声读出答案…');
+
+    // Active session 2 resolves -> succeeds cleanly
+    resolvers[1]({ index: 0, transcript: '八' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
+    expect(loadQuestSave().speakCountToday.count).toBe(1);
+
+    handle.destroy();
+  });
 });

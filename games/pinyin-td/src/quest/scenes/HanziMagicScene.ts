@@ -67,7 +67,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
     </div>
     <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px">
       <div data-radicals style="display:none;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center"></div>
-      <div style="position:relative;width:360px;height:360px;background:#fffdf7;border:5px solid #4a342a;border-radius:32px;box-shadow:0 10px 0 #dfd6c3;display:grid;place-items:center">
+      <div data-board-frame style="position:relative;width:360px;height:360px;background:#fffdf7;border:5px solid #4a342a;border-radius:32px;box-shadow:0 10px 0 #dfd6c3;display:grid;place-items:center">
         <div style="position:relative;width:320px;height:320px">
           <svg data-tianzige viewBox="0 0 320 320" width="320" height="320" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none">
             <rect x="4" y="4" width="312" height="312" rx="18" fill="none" stroke="#e4d8c1" stroke-width="3" stroke-dasharray="10 8"/>
@@ -88,6 +88,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
   const promptEl = wrap.querySelector<HTMLElement>('[data-prompt]')!;
   const progressEl = wrap.querySelector<HTMLElement>('[data-progress]')!;
   const radicalsEl = wrap.querySelector<HTMLElement>('[data-radicals]')!;
+  const boardFrame = wrap.querySelector<HTMLElement>('[data-board-frame]')!;
   const writerBox = wrap.querySelector<HTMLElement>('[data-writer]')!;
   const traceCanvas = wrap.querySelector<HTMLCanvasElement>('[data-trace]')!;
   const traceCtx = traceCanvas.getContext('2d');
@@ -279,7 +280,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
   const onWindowPointerEnd = () => {
     pointerDownOnBoard = false;
   };
-  writerBox.addEventListener('pointerdown', onBoardPointerDown);
+  boardFrame.addEventListener('pointerdown', onBoardPointerDown);
   window.addEventListener('pointerup', onWindowPointerEnd);
   window.addEventListener('pointercancel', onWindowPointerEnd);
 
@@ -299,7 +300,18 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
 
     if (active) {
       revealRadicals?.(false);
-      strokePts.push({ x: lx, y: ly });
+      const targetMedian = currentMedians[activeStrokeIdx];
+      if (
+        targetMedian &&
+        targetMedian.length > 0 &&
+        strokePts.length > 0 &&
+        Math.hypot(strokePts[0].x - targetMedian[0][0], strokePts[0].y - targetMedian[0][1]) > 68
+      ) {
+        strokePts = [{ x: lx, y: ly }];
+        traceCtx?.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
+      } else {
+        strokePts.push({ x: lx, y: ly });
+      }
       if (traceCtx && strokePts.length > 1) {
         const pPrev = strokePts[strokePts.length - 2];
         traceCtx.strokeStyle = '#ffb938';
@@ -310,7 +322,6 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
         traceCtx.lineTo(lx, ly);
         traceCtx.stroke();
       }
-      const targetMedian = currentMedians[activeStrokeIdx];
       if (targetMedian && matchHanziTraceStroke(strokePts, targetMedian)) {
         api.audio.playSfx('sparkle');
         activeStrokeIdx += 1;
@@ -341,7 +352,7 @@ export function mountHanziMagic(host: HTMLElement, api: SceneApi): QuestSceneHan
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       unsubTrace();
-      writerBox.removeEventListener('pointerdown', onBoardPointerDown);
+      boardFrame.removeEventListener('pointerdown', onBoardPointerDown);
       window.removeEventListener('pointerup', onWindowPointerEnd);
       window.removeEventListener('pointercancel', onWindowPointerEnd);
       cancelActiveWriter();

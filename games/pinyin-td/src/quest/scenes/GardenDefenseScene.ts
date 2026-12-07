@@ -368,7 +368,15 @@ export function mountGardenDefense(host: HTMLElement, api: SceneApi): QuestScene
     asrBtn.textContent = '🎤 请大声读出答案…';
     try {
       const hit = await api.asr.listenForCandidates([item.targetValue]);
-      if (destroyed || roundLocked || roundIdx !== activeRound || items[roundIdx] !== item) return;
+      if (
+        destroyed ||
+        roundLocked ||
+        sessionId !== asrSessionId ||
+        roundIdx !== activeRound ||
+        items[roundIdx] !== item
+      ) {
+        return;
+      }
       if (hit) {
         recordSpeakOnce();
         handleSuccess(item);

@@ -24,7 +24,8 @@ type Handler<T> = (payload: T) => void;
 /** 统一输入路由器：整合手势帧与 DOM 指针事件，分发为标准化玩法输入事件 */
 export class InputRouter {
   private listeners = new Map<keyof InputEventMap, Set<Handler<never>>>();
-  private prevPointer: Point2D | null = null;
+  private prevHandPointer: Point2D | null = null;
+  private prevDomPointer: Point2D | null = null;
   private wasPinch = false;
   private fistSince: number | null = null;
   private fistFired = false;
@@ -79,7 +80,8 @@ export class InputRouter {
   feedHandFrame(frame: HandFrame): void {
     const now = performance.now();
     if (!frame.present || !frame.palm) {
-      this.prevPointer = null;
+      this.prevHandPointer = null;
+      this.toneSamples = [];
       this.latestLandmarks = null;
       this.fistSince = null;
       this.fistFired = false;
@@ -98,20 +100,20 @@ export class InputRouter {
     this.emit('steer', { normalizedX: Math.max(0, Math.min(1, (frame.palm.x - 0.5) * 1.5 + 0.5)) });
     this.emit('trace', { x: pt.x, y: pt.y, active: !frame.fist });
 
-    if (this.prevPointer) {
-      const dist = Math.hypot(pt.x - this.prevPointer.x, pt.y - this.prevPointer.y);
+    if (this.prevHandPointer) {
+      const dist = Math.hypot(pt.x - this.prevHandPointer.x, pt.y - this.prevHandPointer.y);
       const speed = Math.hypot(frame.velocity.x, frame.velocity.y);
       if (dist > 14 && (speed > 0.32 || dist > 38)) {
         this.emit('slice', {
-          x1: this.prevPointer.x,
-          y1: this.prevPointer.y,
+          x1: this.prevHandPointer.x,
+          y1: this.prevHandPointer.y,
           x2: pt.x,
           y2: pt.y,
           speed: Math.max(speed, dist / 24),
         });
       }
     }
-    this.prevPointer = pt;
+    this.prevHandPointer = pt;
 
     if (frame.pinch && !this.wasPinch) {
       this.wasPinch = true;
@@ -173,12 +175,12 @@ export class InputRouter {
       this.emit('steer', { normalizedX: Math.max(0, Math.min(1, pt.x / this.stageSize.width)) });
       if (this.pointerDown) {
         this.emit('trace', { x: pt.x, y: pt.y, active: true });
-        if (this.prevPointer) {
-          const dist = Math.hypot(pt.x - this.prevPointer.x, pt.y - this.prevPointer.y);
+        if (this.prevDomPointer) {
+          const dist = Math.hypot(pt.x - this.prevDomPointer.x, pt.y - this.prevDomPointer.y);
           if (dist > 6) {
             this.emit('slice', {
-              x1: this.prevPointer.x,
-              y1: this.prevPointer.y,
+              x1: this.prevDomPointer.x,
+              y1: this.prevDomPointer.y,
               x2: pt.x,
               y2: pt.y,
               speed: Math.min(3, dist / 20),
@@ -186,21 +188,29 @@ export class InputRouter {
           }
         }
       }
-      this.prevPointer = pt;
+      this.prevDomPointer = pt;
     };
 
     const onDown = (e: PointerEvent) => {
       this.pointerDown = true;
       const pt = toStage(e.clientX, e.clientY);
-      this.prevPointer = pt;
+      this.prevDomPointer = pt;
       this.emit('pinchStart', pt);
       this.emit('trace', { x: pt.x, y: pt.y, active: true });
     };
 
-    const onUp = (e: PointerEvent) => {
+    const onUp = (e: PointerEvent | Event) => {
       if (!this.pointerDown) return;
       this.pointerDown = false;
-      const pt = toStage(e.clientX, e.clientY);
+      const pe = e as Partial<PointerEvent>;
+      const pt =
+        typeof pe.clientX === 'number' &&
+        Number.isFinite(pe.clientX) &&
+        typeof pe.clientY === 'number' &&
+        Number.isFinite(pe.clientY)
+          ? toStage(pe.clientX, pe.clientY)
+          : (this.prevDomPointer ?? { x: this.stageSize.width / 2, y: this.stageSize.height / 2 });
+      this.prevDomPointer = null;
       this.emit('pinchEnd', pt);
       this.emit('trace', { x: pt.x, y: pt.y, active: false });
     };
@@ -208,13 +218,15 @@ export class InputRouter {
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
     return () => {
       this.pointerDown = false;
-      this.prevPointer = null;
+      this.prevDomPointer = null;
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }
 }

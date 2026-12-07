@@ -44,9 +44,40 @@ function wrapSvg(body: string): string {
   </svg>`;
 }
 
+const ART_ALIASES: Record<string, string> = {
+  小猫: 'cat',
+  猫: 'cat',
+  小狗: 'dog',
+  狗: 'dog',
+  小鸭: 'duck',
+  鸭: 'duck',
+  青蛙: 'frog',
+  小兔: 'rabbit',
+  兔子: 'rabbit',
+  小鱼: 'fish',
+  鱼: 'fish',
+  小熊: 'bear',
+  熊: 'bear',
+  小猪: 'pig',
+  猪: 'pig',
+  苹果: 'apple',
+  香蕉: 'banana',
+  橘子: 'orange',
+  西瓜: 'watermelon',
+  草莓: 'strawberry',
+  太阳: 'sun',
+  月亮: 'moon',
+  水: 'water',
+  山: 'mountain',
+  树: 'tree',
+  花: 'flower',
+  星星: 'star',
+};
+
 /** Generate crisp Q-version candy vector SVG artwork for curriculum cards and stickers. */
 export function cartoonArt(id: string): string {
-  switch (id) {
+  const key = ART_ALIASES[id] ?? id;
+  switch (key) {
     case 'pea':
       return wrapSvg(`
         <path d="M40 24 Q55 8 69 20 Q56 30 40 24 Z" fill="#8ee879" stroke="${INK}" stroke-width="3.2" stroke-linejoin="round"/>
@@ -174,9 +205,19 @@ export function cartoonArt(id: string): string {
     case 'duck':
     case 'goose':
       return wrapSvg(`
-        <circle cx="55" cy="49" r="24" fill="${id === 'goose' ? '#fffdf7' : '#ffe066'}" stroke="${INK}" stroke-width="3.6"/>
+        <circle cx="55" cy="49" r="24" fill="${key === 'goose' ? '#fffdf7' : '#ffe066'}" stroke="${INK}" stroke-width="3.6"/>
         <ellipse cx="55" cy="57" rx="10" ry="5.5" fill="#ff9f43" stroke="${INK}" stroke-width="2.8"/>
         ${cuteFace(55, 46, 0.88)}
+      `);
+    case 'pig':
+      return wrapSvg(`
+        <polygon points="31,37 28,18 46,27" fill="#ff9eb5" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
+        <polygon points="79,37 82,18 64,27" fill="#ff9eb5" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
+        <ellipse cx="55" cy="52" rx="26" ry="23" fill="#ffb6c8" stroke="${INK}" stroke-width="3.6"/>
+        ${cuteFace(55, 43, 0.86)}
+        <ellipse cx="55" cy="59" rx="10" ry="6.8" fill="#ff8aa8" stroke="${INK}" stroke-width="2.8"/>
+        <circle cx="51.5" cy="59" r="1.9" fill="${INK}"/>
+        <circle cx="58.5" cy="59" r="1.9" fill="${INK}"/>
       `);
     case 'frog':
       return wrapSvg(`
@@ -202,7 +243,7 @@ export function cartoonArt(id: string): string {
     case 'mom':
     case 'girl':
     case 'boy': {
-      const hair = id === 'mom' ? '#6a4636' : id === 'girl' ? '#f28b50' : '#584035';
+      const hair = key === 'mom' ? '#6a4636' : key === 'girl' ? '#f28b50' : '#584035';
       return wrapSvg(`
         <circle cx="55" cy="48" r="24" fill="${hair}" stroke="${INK}" stroke-width="3.4"/>
         <circle cx="55" cy="52" r="20" fill="#ffe1c6" stroke="${INK}" stroke-width="3.4"/>
@@ -368,6 +409,7 @@ export function showWinCelebration(
   host: HTMLElement,
   opts: { title: string; stickerId?: string; audio: AudioDirector; onReplay: () => void; onHome: () => void }
 ): void {
+  clearExistingModals(host);
   opts.audio.playSfx('win');
   opts.audio.playVoice('yay', '哇！你太棒啦！');
   const meta = opts.stickerId ? STICKER_META[opts.stickerId] : undefined;

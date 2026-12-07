@@ -71,14 +71,16 @@ export class VoiceAsrBridge {
     if (typeof WebSocket === 'undefined') return false;
     return new Promise((resolve) => {
       let done = false;
+      let timer = 0;
       const finish = (ok: boolean) => {
         if (done) return;
         done = true;
+        clearTimeout(timer);
         resolve(ok);
       };
       try {
         const sock = new WebSocket(WS_URL);
-        const timer = window.setTimeout(() => {
+        timer = window.setTimeout(() => {
           try {
             sock.close();
           } catch {
@@ -87,7 +89,6 @@ export class VoiceAsrBridge {
           finish(false);
         }, timeoutMs);
         sock.onopen = () => {
-          clearTimeout(timer);
           try {
             sock.close();
           } catch {
@@ -96,7 +97,9 @@ export class VoiceAsrBridge {
           finish(true);
         };
         sock.onerror = () => {
-          clearTimeout(timer);
+          finish(false);
+        };
+        sock.onclose = () => {
           finish(false);
         };
       } catch {
@@ -162,6 +165,7 @@ export class VoiceAsrBridge {
       }
 
       sock.onerror = () => cleanup(null);
+      sock.onclose = () => cleanup(null);
       sock.onmessage = (ev) => {
         try {
           const msg = JSON.parse(String(ev.data)) as { text?: string };

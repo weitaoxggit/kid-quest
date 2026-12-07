@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioDirector } from '../audio/AudioDirector';
 import { defaultQuestSave, loadQuestSave } from '../core/SaveStore';
 import { SceneManager } from '../core/SceneManager';
-import { openParentPanel, openStickerAlbum, showWinCelebration } from './CandyKit';
+import { cartoonArt, openParentPanel, openStickerAlbum, showWinCelebration } from './CandyKit';
 import { mountLevelGrid } from './LevelGridScreen';
 import { mountLobby } from './LobbyScreen';
 
@@ -160,6 +160,14 @@ describe('LobbyScreen & LevelGridScreen', () => {
       onReplay,
       onHome,
     });
+    showWinCelebration(host, {
+      title: '通关啦',
+      stickerId: 'sticker_pea_hero',
+      audio,
+      onReplay,
+      onHome,
+    });
+    expect(host.querySelectorAll('.quest-modal-backdrop').length).toBe(1);
     expect(voiceSpy).toHaveBeenCalledWith('yay', '哇！你太棒啦！');
     expect(host.textContent).toContain('豌豆小卫士');
     host.querySelector<HTMLButtonElement>('[data-replay]')?.click();
@@ -167,6 +175,17 @@ describe('LobbyScreen & LevelGridScreen', () => {
     expect(host.querySelector('.quest-modal-backdrop')).toBeNull();
 
     audio.destroy();
+  });
+
+  it('renders Q-version SVG illustrations for pig and Chinese animal/fruit aliases instead of star fallback', () => {
+    const starSvg = cartoonArt('star');
+    expect(cartoonArt('pig')).not.toBe(starSvg);
+    expect(cartoonArt('小猪')).toBe(cartoonArt('pig'));
+    expect(cartoonArt('小猫')).toBe(cartoonArt('cat'));
+
+    for (const label of ['小猫', '小狗', '小鸭', '青蛙', '小兔', '小鱼', '小熊', '小猪', '苹果', '香蕉']) {
+      expect(cartoonArt(label), `expected real artwork for ${label}`).not.toBe(starSvg);
+    }
   });
 
   it('SceneManager destroys previous scene before mounting next scene', () => {

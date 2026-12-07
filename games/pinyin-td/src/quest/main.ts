@@ -52,6 +52,9 @@ export function startQuest(): void {
 
   audio.setSoundOn(save.soundOn);
   audio.setMusicOn(save.musicOn);
+  const unsubVoice = audio.onVoiceEvent((kind) => {
+    if (kind === 'start') stage3d.setDoudouMood('talk', 2.0);
+  });
 
   const detachDom = input.attachDom(questRoot);
   const onFirstPointerDown = () => {
@@ -179,7 +182,7 @@ export function startQuest(): void {
           if (route.kind === 'lobby') showLobby(activeSubject);
         },
       },
-      { lowPower: quality.lowPowerCam }
+      { lowPower: quality.lowPowerCam, fpsCap: quality.cameraFps }
     );
     void tracker.start();
   };
@@ -303,6 +306,7 @@ export function startQuest(): void {
     unsubPinchStart();
     unsubPinchEnd();
     unsubBack();
+    unsubVoice();
     tracker?.stop();
     detachDom();
     scenes.destroy();

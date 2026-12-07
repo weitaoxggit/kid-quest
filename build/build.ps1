@@ -307,6 +307,10 @@ if ($targetList -contains "test") {
             Write-Host "→ TV 遥控键盘全流程（tv-input.mjs）"
             & node "e2e/tv-input.mjs"
             if ($LASTEXITCODE -ne 0) { throw "TV 遥控测试失败（退出码 $LASTEXITCODE）" }
+            Write-Host "→ Quest 新版全流程验收（quest-verify.mjs）"
+            $env:QUEST_BASE = "http://127.0.0.1:4173/"
+            & node "e2e/quest-verify.mjs"
+            if ($LASTEXITCODE -ne 0) { throw "Quest E2E 验收失败（退出码 $LASTEXITCODE）" }
         } finally { Pop-Location }
         Write-Ok "冒烟测试通过"
     } finally {

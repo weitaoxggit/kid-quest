@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { resolveQualityProfile } from './QualityProfile';
-import { createToonGradientMap, DoudouRig, MonsterRig, PlantRig } from './CharacterRig';
+import { attachBlobShadow, createToonGradientMap, DoudouRig, MonsterRig, PlantRig } from './CharacterRig';
 import { GardenStage } from './GardenStage';
 
 describe('QualityProfile', () => {
@@ -58,20 +58,30 @@ describe('3D CharacterRigs', () => {
 
   it('constructs and updates Doudou, PlantRig, and MonsterRig without WebGL context', () => {
     const doudou = new DoudouRig();
+    const shadow = attachBlobShadow(doudou.group, 0.5);
     doudou.setMood('happy', 1.2);
     doudou.lookAt(0.8, 0.2);
     doudou.update(0.016, 1.2);
-    expect(doudou.group.children.length).toBeGreaterThan(2);
-    expect(doudou.group.position.y).toBeGreaterThan(0);
+    const visualRoot = doudou.group.children.find((c) => c instanceof THREE.Group) as THREE.Group;
+    expect(visualRoot).toBeDefined();
+    expect(visualRoot.children.length).toBeGreaterThan(2);
+    // Keep outer group & blob shadow grounded at y=0 while visualRoot bounces
+    expect(doudou.group.position.y).toBe(0);
+    expect(shadow.position.y).toBeCloseTo(0.015);
+    expect(visualRoot.position.y).toBeGreaterThan(0);
+
     // After durationSec elapses, Doudou settles back to idle breathing
     doudou.update(1.5, 0);
-    expect(doudou.group.position.y).toBeCloseTo(0);
+    expect(doudou.group.position.y).toBe(0);
+    expect(visualRoot.position.y).toBeCloseTo(0);
 
-    // Talk mood produces lively bounce and head nod
+    // Talk mood produces lively bounce on visualRoot and head nod
     doudou.setMood('talk', 1.0);
     doudou.update(0.016, Math.PI / 24);
-    expect(doudou.group.position.y).toBeGreaterThan(0);
-    expect(Math.abs((doudou.group.children.find((c) => c.type === 'Group') as THREE.Group).rotation.x)).toBeGreaterThan(0.05);
+    expect(doudou.group.position.y).toBe(0);
+    expect(visualRoot.position.y).toBeGreaterThan(0);
+    const head = visualRoot.children.find((c) => c instanceof THREE.Group) as THREE.Group;
+    expect(Math.abs(head.rotation.x)).toBeGreaterThan(0.05);
 
     const variants: Array<'pea' | 'sun' | 'cat' | 'splash'> = ['pea', 'sun', 'cat', 'splash'];
     for (const variant of variants) {

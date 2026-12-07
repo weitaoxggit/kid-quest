@@ -91,7 +91,7 @@ export function mountCloudCatch(host: HTMLElement, api: SceneApi): QuestSceneHan
     label: string;
     illu: string;
     isTarget: boolean;
-    x: number;
+    normX: number;
     y: number;
     speed: number;
     el: HTMLDivElement;
@@ -147,7 +147,8 @@ export function mountCloudCatch(host: HTMLElement, api: SceneApi): QuestSceneHan
       card.append(artBox, labelEl);
       el.append(parachute, card);
 
-      const x = w * (0.22 + (i / span) * 0.56);
+      const normX = 0.22 + (i / span) * 0.56;
+      const x = w * normX;
       const y = -40 - i * 80;
       el.style.left = `${x - 77}px`;
       el.style.top = `${y}px`;
@@ -157,7 +158,7 @@ export function mountCloudCatch(host: HTMLElement, api: SceneApi): QuestSceneHan
         label,
         illu,
         isTarget: label === item.targetValue,
-        x,
+        normX,
         y,
         speed: 112,
         el,
@@ -197,10 +198,11 @@ export function mountCloudCatch(host: HTMLElement, api: SceneApi): QuestSceneHan
 
     for (const d of drops) {
       d.y += d.speed * dt;
-      d.el.style.left = `${d.x - 77}px`;
+      const x = d.normX * w;
+      d.el.style.left = `${x - 77}px`;
       d.el.style.top = `${d.y}px`;
 
-      if (d.y >= h - 180 && d.y <= h - 90 && resolveCloudCatch(cartPx, d.x, 120)) {
+      if (d.y >= h - 180 && d.y <= h - 90 && resolveCloudCatch(cartPx, x, 120)) {
         if (d.isTarget) {
           roundLocked = true;
           const item = items[idx];

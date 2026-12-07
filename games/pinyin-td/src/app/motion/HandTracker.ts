@@ -129,10 +129,9 @@ export class HandTracker {
   private filterY = new OneEuro();
   private filterPX = new OneEuro();
   private filterPY = new OneEuro();
-  private lastPalm: { x: number; y: number } | null = null;
-  private lastPalmAt = 0;
   private lastScale = 0.1;
-  private lastInferAt = 0;
+  private lastInferAt: number | null = null;
+  private startToken = 0;
 
   constructor(
     private readonly cbs: TrackerCallbacks,
@@ -151,7 +150,27 @@ export class HandTracker {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    const token = ++this.startToken;
     this.setState('loading');
+
+    const isCancelled = () => !this.running || token !== this.startToken;
+    let acquiredStream: MediaStream | null = null;
+    let createdLandmarker: HandLandmarker | null = null;
+
+    const cleanupPartial = () => {
+      try {
+        acquiredStream?.getTracks().forEach((t) => t.stop());
+      } catch {
+        /* ignore */
+      }
+      acquiredStream = null;
+      try {
+        createdLandmarker?.close();
+      } catch {
+        /* ignore */
+      }
+      createdLandmarker = null;
+    };
 
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -159,7 +178,7 @@ export class HandTracker {
       }
       const width = this.opts.lowPower ? 640 : 960;
       const height = this.opts.lowPower ? 480 : 540;
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: width },
           height: { ideal: height },
@@ -168,20 +187,40 @@ export class HandTracker {
         },
         audio: false,
       });
+      if (isCancelled()) {
+        cleanupPartial();
+        return;
+      }
+      this.stream = acquiredStream;
+
       this.video = document.createElement('video');
       this.video.playsInline = true;
       this.video.muted = true;
       this.video.autoplay = true;
       this.video.srcObject = this.stream;
       await this.video.play();
+      if (isCancelled()) {
+        cleanupPartial();
+        return;
+      }
 
       if (this.opts.preview) this.mountPreview();
 
       const { FilesetResolver, HandLandmarker: HandLandmarkerFactory } = await import(
         '@mediapipe/tasks-vision'
       );
+      if (isCancelled()) {
+        cleanupPartial();
+        return;
+      }
+
       const base = `${import.meta.env.BASE_URL}mediapipe/`;
       const vision = await FilesetResolver.forVisionTasks(`${base}wasm`);
+      if (isCancelled()) {
+        cleanupPartial();
+        return;
+      }
+
       const makeOptions = (delegate: 'GPU' | 'CPU') => ({
         baseOptions: {
           modelAssetPath: `${base}models/hand_landmarker.task`,
@@ -194,15 +233,26 @@ export class HandTracker {
         minTrackingConfidence: 0.4,
       });
       try {
-        this.landmarker = await HandLandmarkerFactory.createFromOptions(vision, makeOptions('GPU'));
+        createdLandmarker = await HandLandmarkerFactory.createFromOptions(vision, makeOptions('GPU'));
       } catch {
+        if (isCancelled()) {
+          cleanupPartial();
+          return;
+        }
         // 老显卡/远程桌面等场景 GPU 委托不可用：退回 CPU
-        this.landmarker = await HandLandmarkerFactory.createFromOptions(vision, makeOptions('CPU'));
+        createdLandmarker = await HandLandmarkerFactory.createFromOptions(vision, makeOptions('CPU'));
+      }
+      if (isCancelled()) {
+        cleanupPartial();
+        return;
       }
 
+      this.landmarker = createdLandmarker;
       this.setState('ready');
       this.loop();
     } catch (err) {
+      cleanupPartial();
+      if (isCancelled()) return;
       const name = (err as { name?: string })?.name ?? '';
       const message =
         name === 'NotAllowedError'
@@ -245,7 +295,7 @@ export class HandTracker {
         : this.opts.lowPower
           ? 66
           : 0;
-    if (minIntervalMs > 0 && nowMs - this.lastInferAt < minIntervalMs) return;
+    if (minIntervalMs > 0 && this.lastInferAt !== null && nowMs - this.lastInferAt < minIntervalMs) return;
     this.lastInferAt = nowMs;
     this.lastVideoTime = v.currentTime;
 
@@ -320,9 +370,6 @@ export class HandTracker {
     }
     this.openHeld = !this.fistHeld && tipAvg > 1.15;
 
-    this.lastPalm = { x: fx, y: fy };
-    this.lastPalmAt = now;
-
     this.drawOverlay(hand);
     const mirroredLandmarks = hand.map((pt) => ({ x: 1 - pt.x, y: pt.y }));
     this.cbs.onFrame({
@@ -389,6 +436,7 @@ export class HandTracker {
 
   stop(): void {
     this.running = false;
+    this.startToken += 1;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     try {
@@ -409,7 +457,8 @@ export class HandTracker {
     this.filterY.reset();
     this.filterPX.reset();
     this.filterPY.reset();
-    this.lastInferAt = 0;
+    this.lastInferAt = null;
+    this.lastVideoTime = -1;
     if (this.state !== 'error') this.setState('idle');
   }
 }

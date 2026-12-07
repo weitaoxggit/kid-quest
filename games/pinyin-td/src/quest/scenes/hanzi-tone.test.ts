@@ -389,6 +389,78 @@ describe('mountHanziMagic runtime behavior', () => {
 
     handle.destroy();
   });
+
+  it('re-anchors multi-stroke air-trace cleanly without active:false between strokes and suppresses trace on board frame border pointerdown', async () => {
+    const sampleData = {
+      strokes: ['M 100 700 L 900 700', 'M 500 800 L 500 200'],
+      medians: [
+        [
+          [100, 700],
+          [900, 700],
+        ],
+        [
+          [500, 800],
+          [500, 200],
+        ],
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => sampleData,
+      })
+    );
+
+    const host = document.createElement('div');
+    const { api, input } = makeMockApi(makeHanziLevel());
+    const handle = mountHanziMagic(host, api);
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-writer] svg')).not.toBeNull();
+    });
+
+    const canvas = host.querySelector<HTMLCanvasElement>('[data-trace]')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 320,
+      bottom: 320,
+      width: 320,
+      height: 320,
+      toJSON: () => ({}),
+    });
+
+    // Pointerdown on the 360x360 board frame border (outside [data-writer]) must suppress air-trace
+    const boardFrame = host.querySelector<HTMLElement>('[data-board-frame]')!;
+    boardFrame.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+    expect(api.audio.playSfx).not.toHaveBeenCalledWith('sparkle');
+    window.dispatchEvent(new Event('pointerup'));
+
+    // Continuous air-trace: complete stroke 0, wander past stroke 0 end without emitting active:false, then trace stroke 1
+    input.emit('trace', { x: 44, y: 72, active: true });
+    input.emit('trace', { x: 269, y: 72, active: true });
+    expect(
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'sparkle')
+    ).toHaveLength(1);
+
+    // Finger still active=true near stroke 0 end (> 68px from stroke 1 start at (157, 44)), then moves to stroke 1 start and end
+    input.emit('trace', { x: 269, y: 72, active: true });
+    input.emit('trace', { x: 240, y: 60, active: true });
+    input.emit('trace', { x: 157, y: 44, active: true });
+    input.emit('trace', { x: 157, y: 213, active: true });
+
+    expect(
+      (api.audio.playSfx as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === 'sparkle')
+    ).toHaveLength(2);
+    expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+
+    handle.destroy();
+  });
 });
 
 describe('mountTonePose runtime behavior', () => {
