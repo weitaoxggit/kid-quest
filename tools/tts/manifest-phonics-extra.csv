@@ -26,3 +26,7 @@ en_two,two,en-US-AnaNeural,-8%,+6Hz
 en_three,three,en-US-AnaNeural,-8%,+6Hz
 en_four,four,en-US-AnaNeural,-8%,+6Hz
 en_five,five,en-US-AnaNeural,-8%,+6Hz
+hz_huo,火,zh-CN-XiaoyiNeural,-6%,+8Hz
+hz_mu,木,zh-CN-XiaoyiNeural,-6%,+8Hz
+hz_kou,口,zh-CN-XiaoyiNeural,-6%,+8Hz
+hz_ren,人,zh-CN-XiaoyiNeural,-6%,+8Hz

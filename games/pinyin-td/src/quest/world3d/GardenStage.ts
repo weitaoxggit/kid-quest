@@ -295,7 +295,7 @@ export class GardenStage {
     if (this.mode === 'defense') {
       this.camera.position.set(1.0, 9.6, 11.4);
       this.camera.lookAt(1.0, 0.6, 0);
-      this.doudou.group.position.set(-7.6, 0, 2.2);
+      this.doudou.group.position.set(-6.0, 0, 2.4);
     } else {
       this.camera.position.set(0, 5.2, 11.5);
       this.camera.lookAt(0, 1.4, -2.0);

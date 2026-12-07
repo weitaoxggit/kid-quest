@@ -35,8 +35,8 @@ describe('LobbyScreen & LevelGridScreen', () => {
     hanziTab.click();
     expect(hanziTab.classList.contains('is-active')).toBe(true);
     expect(onSubjectChange).toHaveBeenCalledWith('hanzi');
-    // Middle ageBand has 1 hanzi level; english has 2
-    expect(host.querySelectorAll('.candy-card').length).toBe(1);
+    // Middle ageBand has 2 hanzi levels; english has 2
+    expect(host.querySelectorAll('.candy-card').length).toBe(2);
 
     const englishTab = host.querySelector<HTMLButtonElement>('[data-subject="english"]')!;
     englishTab.click();
