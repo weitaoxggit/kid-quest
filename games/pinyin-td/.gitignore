@@ -1,38 +1,58 @@
-# Dependencies
+# =============================================================================
+# games/pinyin-td —— 子包忽略规则（与仓库根 .gitignore 叠加生效）
+# 注意：本文件内的 /dist、/node_modules 等为“相对本目录”，不会误伤仓库其他部分。
+# =============================================================================
+
+# ---------- 依赖 ----------
 node_modules/
 yarn.lock
 pnpm-lock.yaml
-
-# Build output
-dist/
+.npm/
+.pnpm-store/
 *.tsbuildinfo
 
-# OS files
-.DS_Store
-Thumbs.db
+# ---------- 构建产物 ----------
+/dist/
+*.tsbuildinfo
 
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
+# ---------- 运行时复制产物（postinstall / prebuild 由 node_modules 生成） ----------
+# WASM 运行时来自 @mediapipe/tasks-vision，构建时自动复制，不入库；
+# 模型 hand_landmarker.task 与 public/data/hanzi（笔顺数据）必须入库以保证离线可用。
+public/mediapipe/wasm/
 
-# Logs
+# ---------- 测试产物 ----------
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/.vite/
+/tests/e2e/screenshots/
+/e2e/screenshots/
+
+# ---------- 日志 ----------
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Environment
+# ---------- 环境变量 ----------
 .env
 .env.local
 .env.*.local
 
-# Test coverage
-coverage/
+# ---------- 临时文件 ----------
+/tmp/
+/temp/
+*.tmp
+*.bak
+*.orig
 
-# Temporary files
-tmp/
-temp/
+# ---------- 编辑器与操作系统 ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

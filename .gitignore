@@ -1,29 +1,106 @@
+# =============================================================================
+# 宝贝闯关 / kid-quest —— 仓库忽略规则
+# 原则：源码、文档、可离线运行所需的静态资产入库；
+#       依赖、构建产物、下载缓存、临时证据一律不入库。
+# =============================================================================
+
+# ---------- 依赖 ----------
 node_modules/
+.pnpm-store/
+.yarn/
+*.tsbuildinfo
+
+# ---------- 构建产物 ----------
 dist/
-.DS_Store
-*.log
+build/out/
+shells/*/out/
+shells/*/build/
+out/
+*.exe
+*.msi
+*.dmg
+*.apk
+*.aab
+*.ipa
 
-# 临时草稿区（disk-guardian 约定：过程文件不进正式目录）
-_drafts/
+# 构建器日志 / 临时脚本
+build/.launcher_build.log
+build/.run-build.cmd
+build/.build-*.log
+build/.build-*.cmd
 
-# 模型与下载产物（体积大，不入库；** 匹配任意层级）
+# ---------- 测试与覆盖率产物 ----------
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.vitest/
+.vite/
+
+# 测试截图（本地验收证据，不入库）
+**/e2e/screenshots/
+shells/desktop/e2e/*.png
+
+# ---------- 模型与二进制下载物 ----------
 **/models/
-**/public/models/
 **/public/wasm/
+**/public/mediapipe/wasm/
 **/spikes/downloads/
 spikes/**/*.wav
 **/*.onnx
+**/*.gguf
 **/*.task
 
-# 工具状态目录
+# 例外：桌面/体感运行时必需的手部模型随仓库走（离线可用，见 README）
+!games/pinyin-td/public/mediapipe/models/
+!games/pinyin-td/public/mediapipe/models/hand_landmarker.task
+
+# ---------- 语音生成缓存 ----------
+# 标准音节原料缓存（可重新下载，构建期用 prepare-phonics-audio.mjs 重建）
+tools/tts/.cache-cmn/
+# 音色对比试听样本（由 tools/tts/preview.mjs 生成）
+tools/tts/samples/
+tools/tts/*.mp3
+
+# ---------- Python 工具链 ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---------- 临时草稿区（disk-guardian 约定：过程文件不进正式目录） ----------
+_drafts/
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# ---------- 工具状态目录 ----------
 .mimosa/
 .superpowers/
 
-# 测试截图（本地证据，不入库）
-**/e2e/screenshots/
-shells/desktop/e2e/
+# ---------- 日志 ----------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# 构建产物与构建器日志
-build/out/
-build/.launcher_build.log
-build/.run-build.cmd
+# ---------- 环境变量 / 凭据 ----------
+.env
+.env.*
+!.env.example
+
+# ---------- 编辑器与操作系统 ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
