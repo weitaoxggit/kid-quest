@@ -5,9 +5,11 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game" -SkipInstall
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Clean
 # 目标说明：
-#   game     构建游戏 Web 产物（games/pinyin-td/dist）
-#   desktop  打包 Windows 免安装版（electron-packager → build/out/<版本>/KidQuest-win32-x64）
-#   test     运行测试（单元测试 + Playwright 全流程冒烟，自动拉起/关闭 preview 服务）
+#   game      构建游戏 Web 产物（games/pinyin-td/dist）
+#   desktop   打包 Windows 免安装版（electron-packager → build/out/<版本>/KidQuest-win32-x64）
+#   installer 打 Windows 安装包（Inno Setup → build/out/<版本>/KidQuest-Setup-<版本>.exe）
+#   test      运行测试（单元测试 + Playwright 全流程冒烟，自动拉起/关闭 preview 服务）
+#   tv        打包 Android TV APK（Capacitor + Gradle）
 # 输出标记：全部成功时打印 "全部构建步骤执行完毕"（GUI 用作兜底判定）
 
 param(
@@ -48,12 +50,13 @@ function Update-Sums([string]$dir, [string]$name, [string]$hash) {
 function Show-Help {
     Write-Host "宝贝闯关 构建脚本"
     Write-Host ""
-    Write-Host "用法: build.ps1 -Targets <game,desktop,test> [-SkipInstall]"
+    Write-Host "用法: build.ps1 -Targets <game,desktop,installer,test,tv> [-SkipInstall]"
     Write-Host "      build.ps1 -Clean"
     Write-Host "      build.ps1 -Help"
     Write-Host ""
-    Write-Host "目标: game=构建游戏  desktop=打包Windows免安装版  test=单元测试+全流程冒烟"
-    Write-Host "产物: build/out/<版本>/KidQuest-win32-x64/KidQuest.exe"
+    Write-Host "目标: game=构建游戏  desktop=打包Windows免安装版  installer=打Windows安装包  test=单元测试+全流程冒烟  tv=打包TV APK"
+    Write-Host "产物: build/out/<版本>/KidQuest-win32-x64/KidQuest.exe（免安装）"
+    Write-Host "      build/out/<版本>/KidQuest-Setup-<版本>.exe（安装版，需本机 Inno Setup 6）"
     exit 0
 }
 
@@ -97,7 +100,7 @@ if (-not (Test-Path $GameDir)) { Write-Host "找不到游戏目录: $GameDir"; e
 if (-not (Test-Path $ShellDir)) { Write-Host "找不到桌面壳目录: $ShellDir"; exit 1 }
 
 $targetList = @($Targets -split '[,;\s]+' | Where-Object { $_ })
-if ($targetList.Count -eq 0) { Write-Host "未指定任何构建目标（game/desktop/test）"; exit 1 }
+if ($targetList.Count -eq 0) { Write-Host "未指定任何构建目标（game/desktop/installer/test/tv）"; exit 1 }
 Write-Host ("构建目标: " + ($targetList -join ', '))
 
 function Invoke-Npm([string[]]$npmArgs, [string]$workDir) {
@@ -126,11 +129,28 @@ function Build-Game {
 # ---------- 构建游戏 ----------
 if ($targetList -contains "game") { Build-Game }
 
-# desktop / test / tv 依赖游戏产物
+# desktop / test / tv 依赖游戏产物（源码比 dist 更新时也自动重建）
+function Test-GameDistStale([string]$distIndex) {
+    if (-not (Test-Path $distIndex)) { return $true }
+    $distTime = (Get-Item $distIndex).LastWriteTimeUtc
+    foreach ($watch in @((Join-Path $GameDir "index.html"), (Join-Path $GameDir "src"), (Join-Path $GameDir "public"))) {
+        if (-not (Test-Path $watch)) { continue }
+        $item = Get-Item $watch
+        if (-not $item.PSIsContainer) {
+            if ($item.LastWriteTimeUtc -gt $distTime) { return $true }
+        } else {
+            $newer = Get-ChildItem $watch -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $distTime } | Select-Object -First 1
+            if ($newer) { return $true }
+        }
+    }
+    return $false
+}
+
 $gameDist = Join-Path $GameDir "dist"
-if (($targetList -contains "desktop") -or ($targetList -contains "test") -or ($targetList -contains "tv")) {
-    if (-not (Test-Path (Join-Path $gameDist "index.html"))) {
-        Write-Warn2 "未发现游戏产物，先执行一次构建"
+$gameDistIndex = Join-Path $gameDist "index.html"
+if (($targetList -contains "desktop") -or ($targetList -contains "installer") -or ($targetList -contains "test") -or ($targetList -contains "tv")) {
+    if (Test-GameDistStale $gameDistIndex) {
+        Write-Warn2 "游戏产物缺失或源码已更新，先重新构建游戏"
         Build-Game
     }
 }
@@ -228,7 +248,7 @@ if ($targetList -contains "tv") {
 }
 
 # ---------- 打包 Windows 免安装版 ----------
-if ($targetList -contains "desktop") {
+function Build-Desktop {
     Write-Step "打包 Windows 免安装版（electron-packager）"
     if (-not $SkipInstall -and -not (Test-Path (Join-Path $ShellDir "node_modules"))) {
         Write-Step "安装桌面壳依赖（Electron，走国内镜像）"
@@ -243,6 +263,38 @@ if ($targetList -contains "desktop") {
     $outVersionDir = Join-Path $OutRoot $Version
     New-Item -ItemType Directory -Force -Path $outVersionDir | Out-Null
 
+    # ---------- 语音答题 sidecar（本地识别，离线） ----------
+    $asrStage = Join-Path $OutRoot ".stage\asr"
+    $asrSidecar = Join-Path $Root "tools\asr\sidecar.mjs"
+    $asrModel = Join-Path $Root "spikes\asr-bench\models\sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23"
+    $sherpaReal = Get-ChildItem (Join-Path $Root "node_modules\.pnpm") -Directory -Filter "sherpa-onnx-node@*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $extraResources = @("--extra-resource=$gameDist")
+    if ((Test-Path $asrSidecar) -and $sherpaReal -and (Test-Path $asrModel)) {
+        Write-Step "准备语音答题 sidecar（sherpa-onnx + 中文模型）"
+        if (Test-Path $asrStage) { Remove-Item -Recurse -Force $asrStage }
+        New-Item -ItemType Directory -Force -Path (Join-Path $asrStage "node_modules") | Out-Null
+        Copy-Item $asrSidecar (Join-Path $asrStage "sidecar.mjs")
+        $sherpaDep = Join-Path $sherpaReal.FullName "node_modules"
+        Copy-Item (Join-Path $sherpaDep "sherpa-onnx-node") (Join-Path $asrStage "node_modules") -Recurse
+        $winPkg = Resolve-Path (Join-Path $sherpaDep "sherpa-onnx-win-x64") -ErrorAction SilentlyContinue
+        if ($winPkg) { Copy-Item $winPkg.Path (Join-Path $asrStage "node_modules") -Recurse }
+        $wsPkg = Join-Path $Root "spikes\asr-bench\node_modules\ws"
+        if (Test-Path $wsPkg) { Copy-Item $wsPkg (Join-Path $asrStage "node_modules") -Recurse }
+        '{ "name": "kidquest-asr", "private": true }' | Set-Content -Path (Join-Path $asrStage "package.json") -Encoding UTF8
+        $modelDst = Join-Path $asrStage "models\sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23"
+        New-Item -ItemType Directory -Force -Path $modelDst | Out-Null
+        foreach ($f in @("encoder-epoch-99-avg-1.onnx", "decoder-epoch-99-avg-1.onnx", "joiner-epoch-99-avg-1.onnx", "tokens.txt")) {
+            Copy-Item (Join-Path $asrModel $f) (Join-Path $modelDst $f)
+        }
+        $extraResources += "--extra-resource=$asrStage"
+    } elseif ((Test-Path (Join-Path $asrStage "node_modules\sherpa-onnx-node")) -and (Test-Path (Join-Path $asrStage "models"))) {
+        Write-Step "复用已缓存的语音答题 sidecar（更新 sidecar.mjs）"
+        if (Test-Path $asrSidecar) { Copy-Item $asrSidecar (Join-Path $asrStage "sidecar.mjs") -Force }
+        $extraResources += "--extra-resource=$asrStage"
+    } else {
+        Write-Warning "未找到 ASR 依赖/模型，本次不打包语音答题（游戏仍可点按作答）"
+    }
+
     $pkgArgs = @(
         $ShellDir,
         "KidQuest",
@@ -251,11 +303,10 @@ if ($targetList -contains "desktop") {
         "--out=$outVersionDir",
         "--overwrite",
         "--asar",
-        "--extra-resource=$gameDist",
         "--electron-version=$electronVersion",
         "--app-version=$Version",
         "--app-copyright=kid-quest"
-    )
+    ) + $extraResources
     if (Test-Path $ElectronZipDir) {
         # electron 的缓存 zip 在哈希子目录下，packager 需要的是 zip 所在目录
         $zip = Get-ChildItem $ElectronZipDir -Recurse -Filter "electron-v$electronVersion-win32-x64.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -280,6 +331,80 @@ if ($targetList -contains "desktop") {
     Write-Host "      启动: $appDir\启动宝贝闯关.bat"
     Write-Host "      体积: $([Math]::Round((Get-ChildItem $appDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1)) MB"
 }
+
+if ($targetList -contains "desktop") { Build-Desktop }
+
+# ---------- 打包 Windows 安装版（Inno Setup） ----------
+function Resolve-InnoCompiler {
+    $candidates = @()
+    try { $candidates += (Get-Command ISCC.exe -ErrorAction Stop).Source } catch {}
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if ($base) { $candidates += (Join-Path $base "Inno Setup 6\ISCC.exe") }
+    }
+    $localRoot = Join-Path $Root "_drafts\tools\innosetup"
+    if (Test-Path $localRoot) {
+        $candidates += (Get-ChildItem $localRoot -Recurse -Filter "ISCC.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+    # 注册表兜底（安装到非默认目录时也能找到）
+    foreach ($key in @(
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1')) {
+        try {
+            $loc = (Get-ItemProperty $key -ErrorAction Stop).InstallLocation
+            if ($loc) { $candidates += (Join-Path $loc "ISCC.exe") }
+        } catch {}
+    }
+    foreach ($cand in $candidates) {
+        if ($cand -and (Test-Path $cand)) { return $cand }
+    }
+    throw "未找到 Inno Setup 6 编译器 ISCC.exe。请安装 Inno Setup 6（https://jrsoftware.org/isdl.php），或解压到 _drafts/tools/innosetup。"
+}
+
+function Test-DesktopStale([string]$appDir) {
+    $exePath = Join-Path $appDir "KidQuest.exe"
+    $resDistIndex = Join-Path $appDir "resources\dist\index.html"
+    $appAsar = Join-Path $appDir "resources\app.asar"
+    if (-not (Test-Path $exePath) -or -not (Test-Path $resDistIndex) -or -not (Test-Path $appAsar)) { return $true }
+    $distIndexTime = (Get-Item $gameDistIndex).LastWriteTimeUtc
+    if ($distIndexTime -gt (Get-Item $resDistIndex).LastWriteTimeUtc) { return $true }
+    $asarTime = (Get-Item $appAsar).LastWriteTimeUtc
+    foreach ($shellFile in @((Join-Path $ShellDir "main.cjs"), (Join-Path $ShellDir "preload.cjs"), (Join-Path $ShellDir "package.json"))) {
+        if ((Test-Path $shellFile) -and ((Get-Item $shellFile).LastWriteTimeUtc -gt $asarTime)) { return $true }
+    }
+    return $false
+}
+
+function Build-Installer {
+    $iss = Join-Path $PSScriptRoot "installer.iss"
+    if (-not (Test-Path $iss)) { throw "缺少安装包脚本: $iss" }
+
+    # 安装包直接复用免安装版目录；缺失或源码/dist 更新时先重新打包桌面版
+    $appDir = Join-Path (Join-Path $OutRoot $Version) "KidQuest-win32-x64"
+    if (Test-DesktopStale $appDir) {
+        Write-Warn2 "免安装版缺失或游戏/桌面壳已更新，先重新打包桌面版"
+        Build-Desktop
+    }
+    if (-not (Test-Path (Join-Path $appDir "KidQuest.exe"))) { throw "免安装版打包失败，无法生成安装包" }
+
+    $iscc = Resolve-InnoCompiler
+    Write-Step "编译 Windows 安装包（Inno Setup，简体中文向导）"
+    Write-Host "ISCC: $iscc"
+    & $iscc "/DAppVersion=$Version" $iss
+    if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败（退出码 $LASTEXITCODE）" }
+
+    $setup = Join-Path (Join-Path $OutRoot $Version) "KidQuest-Setup-$Version.exe"
+    if (-not (Test-Path $setup)) { throw "编译完成但未找到 $setup" }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $setup).Hash
+    Update-Sums (Join-Path $OutRoot $Version) "KidQuest-Setup-$Version.exe" $hash
+
+    Write-Ok "安装包: $setup"
+    Write-Host "      体积: $([Math]::Round((Get-Item $setup).Length / 1MB, 1)) MB"
+    Write-Host "      安装: 双击 → 按当前用户装到 %LOCALAPPDATA%\Programs\KidQuest（无需管理员）"
+    Write-Host "      卸载: 设置 > 应用 > 已安装的应用 > 宝贝闯关"
+}
+
+if ($targetList -contains "installer") { Build-Installer }
 
 # ---------- 测试 ----------
 if ($targetList -contains "test") {

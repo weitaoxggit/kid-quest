@@ -96,7 +96,7 @@ if ($Version) {
 $grpTargets = New-Object System.Windows.Forms.GroupBox
 $grpTargets.Text = "构建内容（可多选）"
 $grpTargets.Dock = "Top"
-$grpTargets.Height = 196
+$grpTargets.Height = 224
 $grpTargets.BackColor = $C_Card
 $grpTargets.ForeColor = $C_Text
 $grpTargets.Font = $FontBold
@@ -113,25 +113,26 @@ function New-TargetCheck([string]$text, [int]$y, [bool]$checked) {
     return $cb
 }
 
-$cbGame    = New-TargetCheck "构建游戏（Web 产物：大厅 + 三个小游戏）" 24 $true
-$cbDesktop = New-TargetCheck "打包 Windows 免安装版（electron-packager，输出 KidQuest.exe）" 52 $true
-$cbTests   = New-TargetCheck "运行测试（31 单测 + 鼠标/遥控双流程冒烟，约 3 分钟）" 80 $true
-$cbTv      = New-TargetCheck "打包 TV APK（Android，需 JDK17 + SDK34；见 docs/TV适配与安装指南.md）" 108 $false
+$cbGame      = New-TargetCheck "构建游戏（Web 产物：大厅 + 三个小游戏）" 24 $true
+$cbDesktop   = New-TargetCheck "打包 Windows 免安装版（electron-packager，输出 KidQuest.exe）" 52 $true
+$cbInstaller = New-TargetCheck "打包 Windows 安装版（Inno Setup，输出 KidQuest-Setup-<版本>.exe）" 80 $true
+$cbTests     = New-TargetCheck "运行测试（31 单测 + 鼠标/遥控双流程冒烟，约 3 分钟）" 108 $true
+$cbTv        = New-TargetCheck "打包 TV APK（Android，需 JDK17 + SDK34；见 docs/TV适配与安装指南.md）" 136 $false
 
 $skipCheck = New-Object System.Windows.Forms.CheckBox
 $skipCheck.Text = "跳过依赖安装（依赖已就绪时更快）"
 $skipCheck.AutoSize = $true
 $skipCheck.Font = $FontUI
 $skipCheck.ForeColor = $C_Sub
-$skipCheck.Location = New-Object System.Drawing.Point(14, 138)
+$skipCheck.Location = New-Object System.Drawing.Point(14, 166)
 $grpTargets.Controls.Add($skipCheck)
 
 $tipTargets = New-Object System.Windows.Forms.Label
-$tipTargets.Text = "提示：首次构建需联网下载 Electron（约 110MB，走国内镜像）；之后可离线复用缓存。"
+$tipTargets.Text = "提示：免安装版首次需联网下载 Electron（约 110MB，走国内镜像）；安装版用本机 Inno Setup 6 离线编译。"
 $tipTargets.AutoSize = $true
 $tipTargets.Font = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.25)
 $tipTargets.ForeColor = $C_Sub
-$tipTargets.Location = New-Object System.Drawing.Point(14, 166)
+$tipTargets.Location = New-Object System.Drawing.Point(14, 194)
 $grpTargets.Controls.Add($tipTargets)
 
 # 主按钮
@@ -230,6 +231,7 @@ function Set-Building([bool]$building) {
     $btnClean.Enabled = -not $building
     $cbGame.Enabled = -not $building
     $cbDesktop.Enabled = -not $building
+    $cbInstaller.Enabled = -not $building
     $cbTests.Enabled = -not $building
     $cbTv.Enabled = -not $building
     $skipCheck.Enabled = -not $building
@@ -239,10 +241,11 @@ function Set-Building([bool]$building) {
 # ===== 勾选 → 命令行 =====
 function Get-BuildArgs {
     $t = @()
-    if ($cbGame.Checked)    { $t += "game" }
-    if ($cbDesktop.Checked) { $t += "desktop" }
-    if ($cbTests.Checked)   { $t += "test" }
-    if ($cbTv.Checked)      { $t += "tv" }
+    if ($cbGame.Checked)      { $t += "game" }
+    if ($cbDesktop.Checked)   { $t += "desktop" }
+    if ($cbInstaller.Checked) { $t += "installer" }
+    if ($cbTests.Checked)     { $t += "test" }
+    if ($cbTv.Checked)        { $t += "tv" }
     if ($t.Count -eq 0) { return "" }
     $a = "-Targets `"$($t -join ',')`""
     if ($skipCheck.Checked) { $a += " -SkipInstall" }
@@ -332,7 +335,7 @@ function Start-Build {
 
 function Start-Clean {
     $r = [System.Windows.Forms.MessageBox]::Show(
-        "将删除构建产物以释放磁盘空间：`n`n  · build\out（打包出的 KidQuest.exe）`n  · games\pinyin-td\dist（Web 产物）`n`nnode_modules 与源码不受影响；下次构建会重建以上内容。`n`n确认清理吗？",
+        "将删除构建产物以释放磁盘空间：`n`n  · build\out（KidQuest.exe / KidQuest-Setup.exe / APK）`n  · games\pinyin-td\dist（Web 产物）`n`nnode_modules 与源码不受影响；下次构建会重建以上内容。`n`n确认清理吗？",
         "清理构建缓存",
         [System.Windows.Forms.MessageBoxButtons]::OKCancel,
         [System.Windows.Forms.MessageBoxIcon]::Warning)
@@ -387,7 +390,11 @@ $timer.Add_Tick({
         } elseif ($rc -eq 0) {
             Add-Log "████████████  构建成功  ████████████"
             Add-Log "[完成] 全部完成$elapsed！产物在 build\out\$Version\ ，可点击[打开产物目录]查看。"
-            Add-Log "   双击 KidQuest-win32-x64\启动宝贝闯关.bat 即可给孩子玩。"
+            Add-Log "   免安装版：双击 KidQuest-win32-x64\启动宝贝闯关.bat 即可给孩子玩。"
+            $setupExe = Join-Path (Join-Path $OutDir $Version) "KidQuest-Setup-$Version.exe"
+            if (Test-Path $setupExe) {
+                Add-Log "   安装版：双击 KidQuest-Setup-$Version.exe 安装（开始菜单/桌面有快捷方式，可在设置中卸载）。"
+            }
             Set-Status "● 完成 ✓$elapsed" $C_Green
         } elseif ("$rc" -eq "") {
             Add-Log "[注意] 进程已结束但未看到完成标记（可能被外部终止）$elapsed，产物可能不完整，建议重试。"
@@ -421,19 +428,20 @@ $form.Add_FormClosing({
 # ===== 自检（不弹窗）=====
 if ($SelfTest) {
     $bad = 0
-    function Test-Combo([string]$name, [bool]$g, [bool]$d, [bool]$t, [bool]$v, [bool]$skip, [string]$expect) {
-        $cbGame.Checked = $g; $cbDesktop.Checked = $d; $cbTests.Checked = $t; $cbTv.Checked = $v; $skipCheck.Checked = $skip
+    function Test-Combo([string]$name, [bool]$g, [bool]$d, [bool]$i, [bool]$t, [bool]$v, [bool]$skip, [string]$expect) {
+        $cbGame.Checked = $g; $cbDesktop.Checked = $d; $cbInstaller.Checked = $i; $cbTests.Checked = $t; $cbTv.Checked = $v; $skipCheck.Checked = $skip
         $got = Get-BuildArgs
         if ($got -ceq $expect) { Write-Host "PASS  $name -> '$got'" }
         else { Write-Host "FAIL  $name -> got '$got', expect '$expect'"; return $false }
         return $true
     }
-    if (-not (Test-Combo "默认全选" $true $true $true $false $false '-Targets "game,desktop,test"')) { $bad++ }
-    if (-not (Test-Combo "仅游戏" $true $false $false $false $false '-Targets "game"')) { $bad++ }
-    if (-not (Test-Combo "仅桌面+跳过安装" $false $true $false $false $true '-Targets "desktop" -SkipInstall')) { $bad++ }
-    if (-not (Test-Combo "桌面+测试" $false $true $true $false $false '-Targets "desktop,test"')) { $bad++ }
-    if (-not (Test-Combo "游戏+TV" $true $false $false $true $false '-Targets "game,tv"')) { $bad++ }
-    if (-not (Test-Combo "全不选应拒绝" $false $false $false $false $false '')) { $bad++ }
+    if (-not (Test-Combo "默认全选" $true $true $true $true $false $false '-Targets "game,desktop,installer,test"')) { $bad++ }
+    if (-not (Test-Combo "仅游戏" $true $false $false $false $false $false '-Targets "game"')) { $bad++ }
+    if (-not (Test-Combo "仅桌面+跳过安装" $false $true $false $false $false $true '-Targets "desktop" -SkipInstall')) { $bad++ }
+    if (-not (Test-Combo "仅安装包" $false $false $true $false $false $false '-Targets "installer"')) { $bad++ }
+    if (-not (Test-Combo "桌面+安装包+测试" $false $true $true $true $false $false '-Targets "desktop,installer,test"')) { $bad++ }
+    if (-not (Test-Combo "游戏+TV" $true $false $false $false $true $false '-Targets "game,tv"')) { $bad++ }
+    if (-not (Test-Combo "全不选应拒绝" $false $false $false $false $false $false '')) { $bad++ }
 
     Remove-Item $LogFile -ErrorAction SilentlyContinue
     $script:Offset = 0; $script:TailBuf = ""
@@ -460,6 +468,7 @@ if ($SelfTest) {
 Remove-Item $LogFile -ErrorAction SilentlyContinue
 Add-Log "就绪。勾选构建内容后点击[开始构建]，完成后此处会明确提示结果。"
 Add-Log "产物位置：build\out\<版本>\KidQuest-win32-x64\KidQuest.exe（免安装，双击即玩）。"
+Add-Log "         build\out\<版本>\KidQuest-Setup-<版本>.exe（安装版，开始菜单/桌面快捷方式，可在设置中卸载）。"
 
 # 界面快照模式（无需可见桌面，供自动化验证）
 if ($Snap) {
