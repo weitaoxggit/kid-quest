@@ -343,7 +343,7 @@ describe('mountGardenDefense runtime flow', () => {
     expect(asrBtn.style.display).toBe('inline-flex');
 
     host.querySelector<HTMLButtonElement>('[data-repeat]')!.click();
-    expect(api.audio.playTarget).toHaveBeenCalledWith('phonics_py_ba1', 'bā');
+    expect(api.audio.playTarget).toHaveBeenCalledWith('phonics_py_ba1', 'bā', expect.any(Number));
 
     asrBtn.click();
     await vi.advanceTimersByTimeAsync(0);
@@ -502,6 +502,71 @@ describe('mountGardenDefense runtime flow', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(api.stage3d.spawnPlant).toHaveBeenCalledTimes(1);
     expect(loadQuestSave().speakCountToday.count).toBe(1);
+
+    handle.destroy();
+  });
+
+  it('mounts animated GestureCoachBadge and automatically starts non-blocking ASR listening after round prompt when available', async () => {
+    const host = document.createElement('div');
+    const asr = {
+      isAvailable: vi.fn().mockResolvedValue(true),
+      listenForCandidates: vi.fn().mockResolvedValue({ index: 0, transcript: '八' }),
+      stop: vi.fn(),
+    } as unknown as VoiceAsrBridge;
+    const { api } = makeMockApi({ asr });
+    const handle = mountGardenDefense(host, api);
+
+    const coach = host.querySelector('[data-gesture-coach]');
+    expect(coach).not.toBeNull();
+    expect(coach?.getAttribute('data-coach-mode')).toBe('fusion');
+
+    // Flush isAvailable() and advance past 1600ms prompt delay -> auto-listening starts without mouse click
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1650);
+    expect(api.asr.listenForCandidates).toHaveBeenCalledWith(['bā']);
+    expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
+
+    handle.destroy();
+    expect(host.querySelector('[data-gesture-coach]')).toBeNull();
+  });
+
+  it('speaks token phonetics on pick and triggers slide-track collision + sequenced audio BEFORE starting ASR', async () => {
+    const host = document.createElement('div');
+    let seqDone: (() => void) | undefined;
+    const playSequence = vi.fn((_clips, onDone?: () => void) => {
+      seqDone = onDone;
+      return () => {};
+    });
+    const asr = {
+      isAvailable: vi.fn().mockResolvedValue(true),
+      listenForCandidates: vi.fn().mockResolvedValue(null),
+      stop: vi.fn(),
+    } as unknown as VoiceAsrBridge;
+    const { api } = makeMockApi({ asr });
+    (api.audio as unknown as { playSequence: typeof playSequence }).playSequence = playSequence;
+
+    const handle = mountGardenDefense(host, api);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Must wait until playSequence finishes before activating ASR mic (no speaker bleed!)
+    expect(playSequence).toHaveBeenCalledTimes(1);
+    expect(api.asr.listenForCandidates).not.toHaveBeenCalled();
+
+    seqDone?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.asr.listenForCandidates).toHaveBeenCalledWith(['bā']);
+
+    // Picking 'b' speaks its consonant burst phoneme immediately
+    const bBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-seed]')).find((b) => b.dataset.seed === 'b')!;
+    bBtn.click();
+    expect(api.audio.playTarget).toHaveBeenCalledWith('phonics_py_init_b', 'b', expect.any(Number));
+    expect(host.querySelector('[data-fuse-left]')?.textContent).toBe('b');
+
+    // Completing fusion triggers .is-sliding slide-collision track and chained phonetic audio
+    const aBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-seed]')).find((b) => b.dataset.seed === 'ā')!;
+    aBtn.click();
+    expect(host.querySelector('[data-fusion-slot]')?.classList.contains('is-sliding')).toBe(true);
+    expect(playSequence).toHaveBeenCalledTimes(2);
 
     handle.destroy();
   });

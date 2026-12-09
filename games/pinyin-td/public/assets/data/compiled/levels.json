@@ -1,7 +1,45 @@
 {
   "1-1": {
     "id": "1-1",
-    "name": "僵尸海初体验",
+    "name": "草地小练兵",
+    "background": "day-grass",
+    "sunReward": 50,
+    "availablePlants": [
+      "peashooter",
+      "wallnut"
+    ],
+    "waves": [
+      {
+        "timeBeforeWave": 8000,
+        "zombies": [
+          {
+            "type": "normal",
+            "count": 2,
+            "delay": 4000
+          }
+        ]
+      },
+      {
+        "timeBeforeWave": 18000,
+        "zombies": [
+          {
+            "type": "normal",
+            "count": 2,
+            "delay": 3000
+          },
+          {
+            "type": "conehead",
+            "count": 2,
+            "delay": 5000
+          }
+        ]
+      }
+    ]
+  },
+  "1-5": {
+    "id": "1-5",
+    "name": "摩天大楼测试关",
+    "description": "测试所有新植物和僵尸机制",
     "background": "day-grass",
     "sunReward": 50,
     "availablePlants": [
@@ -9,33 +47,35 @@
       "peashooter",
       "wallnut",
       "cherry_bomb",
-      "snow_pea",
-      "repeater",
-      "chomper"
+      "potato_mine",
+      "squash",
+      "jalapeno",
+      "torchwood",
+      "spikeweed"
     ],
     "waves": [
       {
-        "timeBeforeWave": 15000,
+        "timeBeforeWave": 10000,
         "zombies": [
           {
             "type": "normal",
-            "count": 2,
-            "delay": 5000
+            "count": 1,
+            "delay": 2000
           }
         ]
       },
       {
-        "timeBeforeWave": 20000,
+        "timeBeforeWave": 15000,
         "zombies": [
           {
             "type": "conehead",
-            "count": 3,
-            "delay": 3000
+            "count": 2,
+            "delay": 5000
           },
           {
-            "type": "normal",
-            "count": 3,
-            "delay": 2000
+            "type": "pole_vaulting",
+            "count": 1,
+            "delay": 8000
           }
         ]
       },
@@ -49,24 +89,19 @@
             "delay": 2000
           },
           {
-            "type": "pole_vaulting",
+            "type": "buckethead",
             "count": 2,
             "delay": 4000
           },
           {
-            "type": "buckethead",
-            "count": 2,
-            "delay": 1500
-          },
-          {
             "type": "normal",
-            "count": 10,
-            "delay": 800
+            "count": 8,
+            "delay": 1000
           },
           {
             "type": "conehead",
-            "count": 5,
-            "delay": 1000
+            "count": 4,
+            "delay": 1500
           }
         ]
       }

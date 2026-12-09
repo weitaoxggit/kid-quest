@@ -2,10 +2,11 @@ const WS_URL = 'ws://127.0.0.1:17801';
 
 const HOMOPHONE_ALIASES: Record<string, string[]> = {
   a: ['啊', '阿', '呀', 'apple'],
-  o: ['哦', '噢', '喔'],
+  o: ['哦', '噢', '喔', '窝'],
   e: ['鹅', '饿', '额'],
   i: ['衣', '一', '医'],
   u: ['乌', '屋', '五'],
+  ü: ['迂', '于', '鱼', '雨', 'yu', 'v'],
   bā: ['八', '巴', '吧', '爸', 'ba'],
   mā: ['妈', '吗', '马', 'ma'],
   pā: ['趴', '怕', '爬', 'pa'],
@@ -25,11 +26,26 @@ const HOMOPHONE_ALIASES: Record<string, string[]> = {
   月: ['月', '月亮'],
   水: ['水', '睡'],
   山: ['山', '三'],
+  火: ['火', '活'],
+  木: ['木', '树', '目'],
+  口: ['口', '嘴'],
+  人: ['人', '仁'],
+  大: ['大', '达'],
+  小: ['小', '笑'],
+  上: ['上', '尚'],
+  下: ['下', '夏'],
+  好: ['好', '号'],
+  鲜: ['鲜', '先', '新鲜'],
   '1': ['1', '一', 'one'],
   '2': ['2', '二', '两', 'two'],
   '3': ['3', '三', 'three'],
   '4': ['4', '四', 'four'],
   '5': ['5', '五', 'five'],
+  '6': ['6', '六', 'six'],
+  '7': ['7', '七', 'seven'],
+  '8': ['8', '八', 'eight'],
+  '9': ['9', '九', 'nine'],
+  '10': ['10', '十', 'ten'],
   cat: ['cat', '猫', '小猫'],
   dog: ['dog', '狗', '小狗'],
   sun: ['sun', '太阳'],
@@ -37,6 +53,31 @@ const HOMOPHONE_ALIASES: Record<string, string[]> = {
   apple: ['apple', '苹果'],
   banana: ['banana', '香蕉'],
   fish: ['fish', '鱼', '小鱼'],
+  duck: ['duck', '鸭', '小鸭', '嘎嘎'],
+  bear: ['bear', '熊', '小熊'],
+  pig: ['pig', '猪', '小猪'],
+  frog: ['frog', '青蛙', '呱呱'],
+  rabbit: ['rabbit', '兔子', '小兔'],
+  star: ['star', '星星'],
+  red: ['red', '红', '红色'],
+  blue: ['blue', '蓝', '蓝色'],
+  green: ['green', '绿', '绿色'],
+  egg: ['egg', '蛋', '鸡蛋'],
+  A: ['a', '诶', 'apple'],
+  B: ['b', '必', 'banana'],
+  C: ['c', '西', 'cat'],
+  D: ['d', '地', 'dog'],
+  E: ['e', '衣', 'egg'],
+  F: ['f', '爱', 'fish'],
+  小猫: ['猫', '小猫', '喵'],
+  小狗: ['狗', '小狗', '汪'],
+  小鸭: ['鸭', '小鸭', '嘎'],
+  青蛙: ['蛙', '青蛙', '呱'],
+  小猪: ['猪', '小猪', '哼'],
+  太阳: ['太阳', '日'],
+  月亮: ['月亮', '月'],
+  苹果: ['苹果', 'apple'],
+  小鱼: ['小鱼', '鱼'],
 };
 
 function normalize(raw: string): string {
@@ -110,7 +151,8 @@ export class VoiceAsrBridge {
 
   async listenForCandidates(
     candidates: string[],
-    timeoutMs = 5500
+    timeoutMs = 5500,
+    opts?: { onLevel?: (rms01: number) => void }
   ): Promise<{ index: number; transcript: string } | null> {
     this.stop();
     if (typeof WebSocket === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
@@ -151,6 +193,7 @@ export class VoiceAsrBridge {
         } catch {
           /* ignore */
         }
+        opts?.onLevel?.(0);
         resolve(result);
       };
 
@@ -191,10 +234,15 @@ export class VoiceAsrBridge {
             if (!sock || sock.readyState !== WebSocket.OPEN) return;
             const input = e.inputBuffer.getChannelData(0);
             const pcm = new Int16Array(input.length);
+            let sumSq = 0;
             for (let i = 0; i < input.length; i += 1) {
-              const s = Math.max(-1, Math.min(1, input[i]));
+              const sample = input[i] ?? 0;
+              sumSq += sample * sample;
+              const s = Math.max(-1, Math.min(1, sample));
               pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
             }
+            const rms = Math.sqrt(sumSq / Math.max(1, input.length));
+            opts?.onLevel?.(Math.min(1, rms * 6));
             sock.send(pcm.buffer);
           };
           src.connect(proc);
@@ -204,6 +252,66 @@ export class VoiceAsrBridge {
         }
       };
     });
+  }
+
+  /** Optional lightweight mic volume wave watcher when sidecar ASR is unavailable. */
+  async startMicMonitor(onLevel: (rms01: number) => void): Promise<() => void> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') {
+      return () => {};
+    }
+    let stopped = false;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let proc: ScriptProcessorNode | null = null;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      try {
+        if (proc) {
+          proc.onaudioprocess = null;
+          proc.disconnect();
+        }
+      } catch {
+        /* ignore */
+      }
+      try {
+        stream?.getTracks().forEach((t) => t.stop());
+      } catch {
+        /* ignore */
+      }
+      try {
+        void ctx?.close();
+      } catch {
+        /* ignore */
+      }
+      onLevel(0);
+    };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (stopped) {
+        stream.getTracks().forEach((t) => t.stop());
+        return stop;
+      }
+      ctx = new AudioContext();
+      const src = ctx.createMediaStreamSource(stream);
+      proc = ctx.createScriptProcessor(1024, 1, 1);
+      proc.onaudioprocess = (e) => {
+        if (stopped) return;
+        const input = e.inputBuffer.getChannelData(0);
+        let sumSq = 0;
+        for (let i = 0; i < input.length; i += 1) {
+          const s = input[i] ?? 0;
+          sumSq += s * s;
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, input.length));
+        onLevel(Math.min(1, rms * 7));
+      };
+      src.connect(proc);
+      proc.connect(ctx.destination);
+    } catch {
+      stop();
+    }
+    return stop;
   }
 
   stop(): void {

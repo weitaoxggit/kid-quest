@@ -1,5 +1,39 @@
-export type AgeBand = 'middle' | 'senior';
+export type AgeBand = 'junior' | 'middle' | 'senior';
 export type QualityMode = 'auto' | 'high' | 'tv';
+
+export const DEFAULT_GESTURE_GAIN = 1.7;
+
+export interface AgeProfileConfig {
+  label: string;
+  optionCount: number;
+  itemLimit: number;
+  speechRate: number;
+  zoneHoldMs: number;
+}
+
+export const AGE_PROFILES: Record<AgeBand, AgeProfileConfig> = {
+  junior: {
+    label: '小班 3–4 岁（听音拍一拍）',
+    optionCount: 2,
+    itemLimit: 3,
+    speechRate: 0.88,
+    zoneHoldMs: 420,
+  },
+  middle: {
+    label: '中班 4–5 岁（拼读与启蒙）',
+    optionCount: 3,
+    itemLimit: 4,
+    speechRate: 0.96,
+    zoneHoldMs: 320,
+  },
+  senior: {
+    label: '大班 5–6 岁（组字与跟读）',
+    optionCount: 4,
+    itemLimit: 5,
+    speechRate: 1.0,
+    zoneHoldMs: 280,
+  },
+};
 
 export interface QuestSave {
   v: 3;
@@ -7,6 +41,7 @@ export interface QuestSave {
   soundOn: boolean;
   musicOn: boolean;
   gestureOn: boolean;
+  gestureGain: number;
   unlockAllLevels: boolean;
   qualityMode: QualityMode;
   dewDrops: number;
@@ -24,13 +59,25 @@ function todayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function clampGestureGain(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return DEFAULT_GESTURE_GAIN;
+  return Math.min(2.4, Math.max(1.0, Math.round(raw * 10) / 10));
+}
+
+function normalizeAgeBand(raw: unknown): AgeBand {
+  if (raw === 'junior' || raw === 'middle' || raw === 'senior') return raw;
+  if (raw === 'grade1') return 'senior';
+  return 'middle';
+}
+
 export function defaultQuestSave(): QuestSave {
   return {
     v: 3,
     ageBand: 'middle',
     soundOn: true,
     musicOn: true,
-    gestureOn: false,
+    gestureOn: true,
+    gestureGain: DEFAULT_GESTURE_GAIN,
     unlockAllLevels: false,
     qualityMode: 'auto',
     dewDrops: 0,
@@ -61,6 +108,9 @@ export function loadQuestSave(storage?: Storage): QuestSave {
         ...base,
         ...p,
         v: 3,
+        ageBand: normalizeAgeBand(p.ageBand),
+        gestureOn: typeof p.gestureOn === 'boolean' ? p.gestureOn : true,
+        gestureGain: clampGestureGain(p.gestureGain),
         stickers: Array.isArray(p.stickers) ? [...new Set(p.stickers)] : [],
         clearedLevels: { ...(p.clearedLevels ?? {}) },
         speakCountToday:
@@ -80,10 +130,11 @@ export function loadQuestSave(storage?: Storage): QuestSave {
       };
       const migrated: QuestSave = {
         ...base,
-        ageBand: p.level === 'senior' ? 'senior' : 'middle',
+        ageBand: normalizeAgeBand(p.level),
         soundOn: p.settings?.voice ?? true,
         musicOn: p.settings?.music ?? true,
-        gestureOn: p.settings?.gesture ?? false,
+        gestureOn: p.settings?.gesture ?? true,
+        gestureGain: DEFAULT_GESTURE_GAIN,
         stickers: Array.isArray(p.stickers) ? [...new Set(p.stickers)] : [],
       };
       saveQuestSave(migrated, store);
@@ -92,12 +143,15 @@ export function loadQuestSave(storage?: Storage): QuestSave {
 
     const raw1 = store.getItem(KEY_V1);
     if (raw1) {
-      const p = JSON.parse(raw1) as { settings?: { level?: string; voiceOn?: boolean; gestureOn?: boolean } };
+      const p = JSON.parse(raw1) as {
+        settings?: { level?: string; voiceOn?: boolean; gestureOn?: boolean; gestureGain?: number };
+      };
       const migrated: QuestSave = {
         ...base,
-        ageBand: p.settings?.level === 'senior' || p.settings?.level === 'grade1' ? 'senior' : 'middle',
+        ageBand: normalizeAgeBand(p.settings?.level),
         soundOn: p.settings?.voiceOn ?? true,
-        gestureOn: p.settings?.gestureOn ?? false,
+        gestureOn: p.settings?.gestureOn ?? true,
+        gestureGain: clampGestureGain(p.settings?.gestureGain),
       };
       saveQuestSave(migrated, store);
       return migrated;

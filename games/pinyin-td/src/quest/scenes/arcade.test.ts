@@ -474,4 +474,19 @@ describe('mountCloudCatch runtime behavior', () => {
 
     handle.destroy();
   });
+
+  it('renders animated GestureCoachBadge in FruitSlice and custom Gulu SVG + steer coach in CloudCatch', () => {
+    const sliceHost = document.createElement('div');
+    const sliceMock = makeMockApi(makeSliceLevel());
+    const sliceHandle = mountFruitSlice(sliceHost, sliceMock.api);
+    expect(sliceHost.querySelector('[data-gesture-coach]')?.getAttribute('data-coach-mode')).toBe('slice');
+    sliceHandle.destroy();
+
+    const catchHost = document.createElement('div');
+    const catchMock = makeMockApi(makeCatchLevel());
+    const catchHandle = mountCloudCatch(catchHost, catchMock.api);
+    expect(catchHost.querySelector('[data-gesture-coach]')?.getAttribute('data-coach-mode')).toBe('steer');
+    expect(catchHost.querySelector('[data-gulu-face] svg')).not.toBeNull();
+    catchHandle.destroy();
+  });
 });

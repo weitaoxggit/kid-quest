@@ -2,6 +2,13 @@ import { AUDIO_MANIFEST } from './audio-manifest';
 
 export type SfxName = 'tap' | 'merge' | 'pop' | 'slice' | 'sparkle' | 'chew' | 'bounce' | 'win';
 
+export interface AudioClip {
+  id: string;
+  text?: string;
+  pauseMs?: number;
+  rate?: number;
+}
+
 /** Resolve verified existing audio file path without speculative 404 probes. */
 export function resolveAudioPaths(baseUrl: string, id: string): string[] {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
@@ -19,6 +26,10 @@ export class AudioDirector {
   private currentVoice: HTMLAudioElement | null = null;
   private currentUtterance: SpeechSynthesisUtterance | null = null;
   private activeVoiceId: string | null = null;
+  private seqTimer: number | null = null;
+  private seqToken = 0;
+  private clipWatchdog: number | null = null;
+  private onClipComplete: (() => void) | null = null;
   private listeners = new Set<(kind: 'start' | 'end', id: string) => void>();
 
   constructor(private readonly baseUrl = import.meta.env?.BASE_URL ?? './') {}
@@ -26,6 +37,10 @@ export class AudioDirector {
   onVoiceEvent(fn: (kind: 'start' | 'end', id: string) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  isSpeaking(): boolean {
+    return this.activeVoiceId !== null || this.currentVoice !== null || this.currentUtterance !== null;
   }
 
   private emitVoice(kind: 'start' | 'end', id: string): void {
@@ -165,6 +180,16 @@ export class AudioDirector {
   }
 
   stopVoice(): void {
+    this.seqToken += 1;
+    if (this.seqTimer !== null) {
+      window.clearTimeout(this.seqTimer);
+      this.seqTimer = null;
+    }
+    if (this.clipWatchdog !== null) {
+      window.clearTimeout(this.clipWatchdog);
+      this.clipWatchdog = null;
+    }
+    this.onClipComplete = null;
     const prevId = this.activeVoiceId;
     this.activeVoiceId = null;
     if (this.currentVoice) {
@@ -187,15 +212,85 @@ export class AudioDirector {
     if (prevId) this.emitVoice('end', prevId);
   }
 
-  playVoice(id: string, fallbackText?: string): void {
+  playVoice(id: string, fallbackText?: string, rate = 1): void {
     if (!this.soundOn) return;
     this.stopVoice();
     const candidates = resolveAudioPaths(this.baseUrl, id);
-    this.tryPlayChain(candidates, 0, id, fallbackText, false);
+    this.tryPlayChain(candidates, 0, id, fallbackText, false, rate);
   }
 
-  playTarget(audioId: string, spokenText: string): void {
-    this.playVoice(audioId, spokenText);
+  playTarget(audioId: string, spokenText: string, rate = 1): void {
+    this.playVoice(audioId, spokenText, rate);
+  }
+
+  /** Play a sequence of voice clips cleanly without cutting off previous clips; invokes onDone when complete. */
+  playSequence(clips: AudioClip[], onDone?: () => void): () => void {
+    this.stopVoice();
+    const token = ++this.seqToken;
+    let cancelled = false;
+    const cancel = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (this.seqToken === token) {
+        this.stopVoice();
+      }
+    };
+
+    if (!this.soundOn || clips.length === 0) {
+      this.seqTimer = window.setTimeout(() => {
+        this.seqTimer = null;
+        if (!cancelled && token === this.seqToken) onDone?.();
+      }, 0);
+      return cancel;
+    }
+
+    const runStep = (idx: number) => {
+      if (cancelled || token !== this.seqToken || !this.soundOn) return;
+      if (idx >= clips.length) {
+        onDone?.();
+        return;
+      }
+      const clip = clips[idx]!;
+      const advance = () => {
+        if (cancelled || token !== this.seqToken) return;
+        const pause = Math.max(0, clip.pauseMs ?? 120);
+        if (pause === 0) {
+          runStep(idx + 1);
+        } else {
+          this.seqTimer = window.setTimeout(() => {
+            this.seqTimer = null;
+            runStep(idx + 1);
+          }, pause);
+        }
+      };
+
+      const candidates = resolveAudioPaths(this.baseUrl, clip.id);
+      this.onClipComplete = advance;
+      if (this.clipWatchdog !== null) window.clearTimeout(this.clipWatchdog);
+      this.clipWatchdog = window.setTimeout(() => {
+        if (token === this.seqToken && this.onClipComplete === advance) {
+          this.onClipComplete = null;
+          this.activeVoiceId = null;
+          this.setDuck(false);
+          advance();
+        }
+      }, 6500);
+      this.tryPlayChain(candidates, 0, clip.id, clip.text, false, clip.rate ?? 1, advance, token);
+    };
+
+    runStep(0);
+    return cancel;
+  }
+
+  private completeCurrentClip(doneCb?: () => void, seqToken?: number): void {
+    if (this.clipWatchdog !== null) {
+      window.clearTimeout(this.clipWatchdog);
+      this.clipWatchdog = null;
+    }
+    if (seqToken !== undefined && seqToken !== this.seqToken) return;
+    const cb = doneCb ?? this.onClipComplete;
+    this.onClipComplete = null;
+    cb?.();
   }
 
   private tryPlayChain(
@@ -203,21 +298,28 @@ export class AudioDirector {
     idx: number,
     id: string,
     fallbackText: string | undefined,
-    started: boolean
+    started: boolean,
+    rate = 1,
+    onComplete?: () => void,
+    seqToken?: number
   ): void {
-    if (!this.soundOn) return;
+    if (!this.soundOn || (seqToken !== undefined && seqToken !== this.seqToken)) return;
     if (idx >= paths.length || typeof Audio === 'undefined') {
       if (fallbackText) {
-        this.speakFallback(fallbackText, id, started);
-      } else if (started) {
-        this.activeVoiceId = null;
-        this.setDuck(false);
-        this.emitVoice('end', id);
+        this.speakFallback(fallbackText, id, started, rate, onComplete, seqToken);
+      } else {
+        if (started) {
+          this.activeVoiceId = null;
+          this.setDuck(false);
+          this.emitVoice('end', id);
+        }
+        this.completeCurrentClip(onComplete, seqToken);
       }
       return;
     }
 
     const audio = new Audio(paths[idx]);
+    audio.playbackRate = Math.max(0.65, Math.min(1.45, rate));
     this.currentVoice = audio;
     this.activeVoiceId = id;
     let hasStarted = started;
@@ -230,7 +332,7 @@ export class AudioDirector {
     const onFail = () => {
       if (this.currentVoice !== audio) return;
       this.currentVoice = null;
-      this.tryPlayChain(paths, idx + 1, id, fallbackText, hasStarted);
+      this.tryPlayChain(paths, idx + 1, id, fallbackText, hasStarted, rate, onComplete, seqToken);
     };
     audio.addEventListener('error', onFail, { once: true });
     audio.addEventListener(
@@ -241,13 +343,28 @@ export class AudioDirector {
         this.activeVoiceId = null;
         this.setDuck(false);
         this.emitVoice('end', id);
+        this.completeCurrentClip(onComplete, seqToken);
       },
       { once: true }
     );
-    void audio.play().catch(onFail);
+    try {
+      const playPromise = audio.play() as Promise<void> | undefined;
+      if (playPromise && typeof playPromise.catch === 'function') {
+        void playPromise.catch(onFail);
+      }
+    } catch {
+      onFail();
+    }
   }
 
-  private speakFallback(text: string, id: string, alreadyStarted = false): void {
+  private speakFallback(
+    text: string,
+    id: string,
+    alreadyStarted = false,
+    rate = 1,
+    onComplete?: () => void,
+    seqToken?: number
+  ): void {
     try {
       const synth = window.speechSynthesis;
       if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -256,11 +373,12 @@ export class AudioDirector {
           this.setDuck(false);
           this.emitVoice('end', id);
         }
+        this.completeCurrentClip(onComplete, seqToken);
         return;
       }
       const u = new SpeechSynthesisUtterance(text);
       u.lang = /^[a-zA-Z0-9\s]+$/.test(text) ? 'en-US' : 'zh-CN';
-      u.rate = 0.92;
+      u.rate = Math.max(0.68, Math.min(1.3, 0.92 * rate));
       u.pitch = 1.15;
       this.currentUtterance = u;
       this.activeVoiceId = id;
@@ -274,6 +392,7 @@ export class AudioDirector {
         this.activeVoiceId = null;
         this.setDuck(false);
         this.emitVoice('end', id);
+        this.completeCurrentClip(onComplete, seqToken);
       };
       u.onend = finish;
       u.onerror = finish;
@@ -282,6 +401,7 @@ export class AudioDirector {
       this.activeVoiceId = null;
       this.setDuck(false);
       if (alreadyStarted) this.emitVoice('end', id);
+      this.completeCurrentClip(onComplete, seqToken);
     }
   }
 

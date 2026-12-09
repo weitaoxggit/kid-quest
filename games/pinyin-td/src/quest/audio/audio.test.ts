@@ -18,6 +18,9 @@ describe('matchSpokenText', () => {
   it('handles empty or punctuation-only transcripts and candidates safely', () => {
     expect(matchSpokenText('！？ ', ['cat', 'dog'])).toBe(-1);
     expect(matchSpokenText('cat', ['', 'cat'])).toBe(1);
+    expect(matchSpokenText('小鱼', ['duck', 'ü', 'frog'])).toBe(1);
+    expect(matchSpokenText('红色', ['blue', 'red'])).toBe(1);
+    expect(matchSpokenText('七', ['5', '7', '9'])).toBe(1);
   });
 });
 
@@ -36,6 +39,8 @@ describe('AudioDirector path resolution & controls', () => {
       for (const item of lvl.items) {
         required.add(item.promptAudioId);
         required.add(item.targetAudioId);
+        if (item.fusion?.leftAudioId) required.add(item.fusion.leftAudioId);
+        if (item.fusion?.rightAudioId) required.add(item.fusion.rightAudioId);
       }
     }
     const pubDir = resolve(process.cwd(), 'public');
@@ -160,6 +165,88 @@ describe('AudioDirector path resolution & controls', () => {
         configurable: true,
         value: origMediaDevices,
       });
+    }
+  });
+
+  it('plays sequential audio clips in order without cutting off previous clip and invokes onDone strictly at end', () => {
+    vi.useFakeTimers();
+    const createdAudios: Array<{
+      src: string;
+      playbackRate: number;
+      pause: ReturnType<typeof vi.fn>;
+      play: ReturnType<typeof vi.fn>;
+      listeners: Record<string, Array<() => void>>;
+      addEventListener: (ev: string, fn: () => void) => void;
+      emit: (ev: string) => void;
+    }> = [];
+    const origAudio = globalThis.Audio;
+
+    class FakeAudio {
+      src: string;
+      playbackRate = 1;
+      currentTime = 0;
+      pause = vi.fn();
+      play = vi.fn().mockResolvedValue(undefined);
+      listeners: Record<string, Array<() => void>> = {};
+      constructor(src: string) {
+        this.src = src;
+        createdAudios.push(this);
+      }
+      addEventListener(ev: string, fn: () => void) {
+        (this.listeners[ev] ??= []).push(fn);
+      }
+      emit(ev: string) {
+        for (const fn of this.listeners[ev] ?? []) fn();
+      }
+    }
+
+    vi.stubGlobal('Audio', FakeAudio as unknown as typeof Audio);
+    try {
+      const dir = new AudioDirector('./');
+      const onDone = vi.fn();
+
+      dir.playSequence(
+        [
+          { id: 'phonics_py_init_b', text: 'b', rate: 1.15, pauseMs: 120 },
+          { id: 'phonics_py_a1', text: 'ā', rate: 0.92, pauseMs: 80 },
+          { id: 'phonics_py_ba1', text: 'bā', pauseMs: 0 },
+        ],
+        onDone
+      );
+
+      // Clip 1 started; clip 2 must NOT start until clip 1 ends + pauseMs
+      expect(createdAudios).toHaveLength(1);
+      expect(createdAudios[0].src).toContain('py_init_b.mp3');
+      expect(createdAudios[0].playbackRate).toBeCloseTo(1.15, 2);
+      expect(dir.isSpeaking()).toBe(true);
+      expect(onDone).not.toHaveBeenCalled();
+
+      createdAudios[0].emit('ended');
+      vi.advanceTimersByTime(119);
+      expect(createdAudios).toHaveLength(1);
+      vi.advanceTimersByTime(5);
+      expect(createdAudios).toHaveLength(2);
+      expect(createdAudios[1].src).toContain('py_a1.mp3');
+
+      createdAudios[1].emit('ended');
+      vi.advanceTimersByTime(85);
+      expect(createdAudios).toHaveLength(3);
+      expect(createdAudios[2].src).toContain('py_ba1.mp3');
+      expect(onDone).not.toHaveBeenCalled();
+
+      createdAudios[2].emit('ended');
+      expect(dir.isSpeaking()).toBe(false);
+      expect(onDone).toHaveBeenCalledTimes(1);
+
+      // Sequence cancellation prevents stale onDone
+      const onCancelledDone = vi.fn();
+      const cancel = dir.playSequence([{ id: 'phonics_py_o', text: 'ō', pauseMs: 100 }], onCancelledDone);
+      cancel();
+      expect(onCancelledDone).not.toHaveBeenCalled();
+      dir.destroy();
+    } finally {
+      vi.useRealTimers();
+      vi.stubGlobal('Audio', origAudio);
     }
   });
 });

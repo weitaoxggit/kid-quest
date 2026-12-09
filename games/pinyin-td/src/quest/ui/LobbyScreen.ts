@@ -13,6 +13,7 @@ export interface LobbyOptions {
   onToggleSound: () => void;
   onOpenAlbum: () => void;
   onOpenParent: () => void;
+  onExitApp?: () => void;
   onSubjectChange?: (subject: SubjectKey) => void;
   onEnterSubject: (subject: SubjectKey) => void;
   onStartLevel: (level: CurriculumLevel) => void;
@@ -34,7 +35,9 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
       ? '✋ 手势已开启'
       : opts.gestureState === 'loading'
         ? '⌛ 手势开启中…'
-        : '🖐️ 开启手势';
+        : opts.gestureState === 'error'
+          ? '📷 再试开手势'
+          : '🖐️ 开启手势';
 
   wrap.innerHTML = `
     <header class="quest-topbar">
@@ -43,12 +46,13 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
         <div class="quest-subtitle"></div>
       </div>
       <div class="quest-icon-row">
-        <button type="button" class="quest-pill-badge" data-gesture title="摄像头手势控制">
+        <button type="button" class="quest-pill-badge ${opts.gestureState === 'ready' ? 'is-active' : ''}" data-gesture title="摄像头手势控制">
           <span>${gestureLabel}</span>
         </button>
         <button type="button" class="quest-circle-btn ${opts.save.soundOn ? 'is-active' : ''}" data-sound aria-label="声音开关">${opts.save.soundOn ? '🔊' : '🔇'}</button>
         <button type="button" class="quest-circle-btn" data-album aria-label="贴纸图鉴">📖</button>
         <button type="button" class="quest-circle-btn" data-parent aria-label="家长设置">⚙️</button>
+        <button type="button" class="quest-circle-btn quest-exit-btn" data-exit-app aria-label="退出游戏">🚪 退出</button>
       </div>
     </header>
     <nav class="quest-nav-glass" aria-label="学习主题">
@@ -65,6 +69,14 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
   const moreBtn = wrap.querySelector<HTMLButtonElement>('[data-more]')!;
   const tabBtns = Array.from(wrap.querySelectorAll<HTMLButtonElement>('[data-subject]'));
 
+  let lastSpokenAt = -Infinity;
+  const speakCard = (lvl: CurriculumLevel) => {
+    const now = performance.now();
+    if (now - lastSpokenAt < 2200) return;
+    lastSpokenAt = now;
+    opts.audio.playVoice(lvl.items[0]?.promptAudioId ?? 'pick', lvl.title);
+  };
+
   const updateSubjectView = () => {
     const tabMeta = TABS.find((t) => t.key === activeSubject)!;
     const levels = levelsForSubject(activeSubject, opts.save.ageBand).slice(0, 3);
@@ -78,10 +90,11 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
     cardsRowEl.innerHTML = levels
       .map(
         (lvl, idx) => `
-        <article class="candy-card" data-level-id="${lvl.id}">
+        <article class="candy-card" data-level-id="${lvl.id}" data-gesture-target role="button" tabindex="0">
           <span class="candy-order-dot">${idx + 1}</span>
           <span class="candy-capsule-tag">${lvl.badgeText}</span>
           <div class="candy-art-box">${cartoonArt(lvl.items[0]?.illustrationId ?? 'pea')}</div>
+          <span class="candy-hand-cue" aria-hidden="true">👆</span>
           <h3>${lvl.title}</h3>
           <span class="candy-chip">${lvl.tagText}</span>
           <button type="button" class="candy-jelly-btn" data-play="${lvl.id}">开始冒险 ▶</button>
@@ -89,15 +102,34 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
       )
       .join('');
 
-    cardsRowEl.querySelectorAll<HTMLButtonElement>('[data-play]').forEach((btn) => {
-      const id = btn.dataset.play!;
+    cardsRowEl.querySelectorAll<HTMLElement>('.candy-card[data-level-id]').forEach((card) => {
+      const id = card.dataset.levelId!;
       const lvl = levels.find((l) => l.id === id);
       if (!lvl) return;
-      btn.addEventListener('mouseenter', () => opts.audio.playVoice(lvl.items[0]?.promptAudioId ?? 'pick', lvl.title));
-      btn.addEventListener('click', () => {
+      const activate = () => {
         opts.audio.playSfx('tap');
         opts.onStartLevel(lvl);
+      };
+      card.addEventListener('mouseenter', () => speakCard(lvl));
+      card.addEventListener('quest:gesture-hover', () => speakCard(lvl));
+      card.addEventListener('click', activate);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activate();
+        }
       });
+      const btn = card.querySelector<HTMLButtonElement>('[data-play]');
+      if (btn) {
+        btn.addEventListener('quest:gesture-hover', (e) => {
+          e.stopPropagation();
+          speakCard(lvl);
+        });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          activate();
+        });
+      }
     });
   };
 
@@ -106,6 +138,8 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
       opts.audio.playSfx('tap');
       activeSubject = btn.dataset.subject as SubjectKey;
       opts.onSubjectChange?.(activeSubject);
+      const tabMeta = TABS.find((t) => t.key === activeSubject);
+      if (tabMeta) opts.audio.playVoice('pick', tabMeta.label);
       updateSubjectView();
     });
   }
@@ -121,6 +155,10 @@ export function mountLobby(host: HTMLElement, opts: LobbyOptions): QuestSceneHan
   wrap.querySelector('[data-sound]')?.addEventListener('click', () => opts.onToggleSound());
   wrap.querySelector('[data-album]')?.addEventListener('click', () => opts.onOpenAlbum());
   wrap.querySelector('[data-parent]')?.addEventListener('click', () => opts.onOpenParent());
+  wrap.querySelector('[data-exit-app]')?.addEventListener('click', () => {
+    opts.audio.playSfx('tap');
+    opts.onExitApp?.();
+  });
 
   updateSubjectView();
   host.appendChild(wrap);

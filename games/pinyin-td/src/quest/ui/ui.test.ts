@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioDirector } from '../audio/AudioDirector';
 import { defaultQuestSave, loadQuestSave } from '../core/SaveStore';
 import { SceneManager } from '../core/SceneManager';
-import { cartoonArt, openParentPanel, openStickerAlbum, showWinCelebration } from './CandyKit';
+import { cartoonArt, openExitConfirm, openParentPanel, openStickerAlbum, showWinCelebration } from './CandyKit';
+import { mountGestureCoach } from './GestureCoachBadge';
 import { mountLevelGrid } from './LevelGridScreen';
 import { mountLobby } from './LobbyScreen';
 
@@ -35,8 +36,8 @@ describe('LobbyScreen & LevelGridScreen', () => {
     hanziTab.click();
     expect(hanziTab.classList.contains('is-active')).toBe(true);
     expect(onSubjectChange).toHaveBeenCalledWith('hanzi');
-    // Middle ageBand has 2 hanzi levels; english has 2
-    expect(host.querySelectorAll('.candy-card').length).toBe(2);
+    // Middle ageBand now includes 4 hanzi levels (hz-j1, hz-1, hz-1b, hz-m2), Lobby displays top 3 cards
+    expect(host.querySelectorAll('.candy-card').length).toBe(3);
 
     const englishTab = host.querySelector<HTMLButtonElement>('[data-subject="english"]')!;
     englishTab.click();
@@ -124,11 +125,20 @@ describe('LobbyScreen & LevelGridScreen', () => {
     expect(ageSelect).toBeTruthy();
     expect(unlockCheckbox).toBeTruthy();
 
-    ageSelect.value = 'senior';
-    unlockCheckbox.checked = true;
+    ageSelect.value = 'junior';
+    host.querySelector<HTMLButtonElement>('[data-done]')!.click();
+    expect(loadQuestSave().ageBand).toBe('junior');
+
+    // Re-open and persist senior + unlockAllLevels
+    openParentPanel(host, loadQuestSave(), audio, onSaveChanged);
+    const pSenior = host.querySelector('[data-math-prompt]')?.textContent ?? '';
+    const mSenior = pSenior.match(/(\d+)\s*\+\s*(\d+)/)!;
+    host.querySelector<HTMLButtonElement>(`[data-ans="${Number(mSenior[1]) + Number(mSenior[2])}"]`)!.click();
+    host.querySelector<HTMLSelectElement>('[data-age]')!.value = 'senior';
+    host.querySelector<HTMLInputElement>('[data-unlock]')!.checked = true;
     host.querySelector<HTMLButtonElement>('[data-done]')!.click();
 
-    expect(onSaveChanged).toHaveBeenCalledTimes(1);
+    expect(onSaveChanged).toHaveBeenCalledTimes(2);
     const persisted = loadQuestSave();
     expect(persisted.ageBand).toBe('senior');
     expect(persisted.unlockAllLevels).toBe(true);
@@ -202,5 +212,121 @@ describe('LobbyScreen & LevelGridScreen', () => {
 
     mgr.destroy();
     expect(destroy2).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Lobby exit button, triggers exit confirmation modal, and speaks on gesture-hover', () => {
+    const host = document.createElement('div');
+    const audio = new AudioDirector('./');
+    const playVoiceSpy = vi.spyOn(audio, 'playVoice').mockImplementation(() => {});
+    const onExitApp = vi.fn();
+
+    const handle = mountLobby(host, {
+      save: defaultQuestSave(),
+      audio,
+      gestureState: 'ready',
+      onToggleGesture: vi.fn(),
+      onToggleSound: vi.fn(),
+      onOpenAlbum: vi.fn(),
+      onOpenParent: vi.fn(),
+      onExitApp,
+      onSubjectChange: vi.fn(),
+      onEnterSubject: vi.fn(),
+      onStartLevel: vi.fn(),
+    });
+
+    const exitBtn = host.querySelector<HTMLButtonElement>('[data-exit-app]');
+    expect(exitBtn).not.toBeNull();
+    exitBtn!.click();
+    expect(onExitApp).toHaveBeenCalledTimes(1);
+
+    // Gesture-hover over a card button triggers voice readout
+    const playBtn = host.querySelector<HTMLButtonElement>('[data-play]')!;
+    playBtn.dispatchEvent(new CustomEvent('quest:gesture-hover', { bubbles: true }));
+    expect(playVoiceSpy).toHaveBeenCalled();
+
+    // Exit confirmation modal protects toddler from accidental exit
+    const onConfirm = vi.fn();
+    openExitConfirm(host, audio, onConfirm);
+    expect(host.querySelector('.quest-modal-backdrop')).not.toBeNull();
+    host.querySelector<HTMLButtonElement>('[data-keep-playing]')!.click();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(host.querySelector('.quest-modal-backdrop')).toBeNull();
+
+    openExitConfirm(host, audio, onConfirm);
+    host.querySelector<HTMLButtonElement>('[data-confirm-exit]')!.click();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+    audio.destroy();
+  });
+
+  it('allows tuning gestureGain and triggering app exit from ParentPanel', () => {
+    const host = document.createElement('div');
+    const audio = new AudioDirector('./');
+    const save = defaultQuestSave();
+    const onSaveChanged = vi.fn();
+    const onExitApp = vi.fn();
+
+    openParentPanel(host, save, audio, onSaveChanged, onExitApp);
+
+    const promptText = host.querySelector('[data-math-prompt]')?.textContent ?? '';
+    const match = promptText.match(/(\d+)\s*\+\s*(\d+)/)!;
+    const expected = Number(match[1]) + Number(match[2]);
+    host.querySelector<HTMLButtonElement>(`[data-ans="${expected}"]`)!.click();
+
+    const gainSelect = host.querySelector<HTMLSelectElement>('[data-gain]')!;
+    expect(gainSelect).toBeTruthy();
+    gainSelect.value = '2.1';
+    host.querySelector<HTMLButtonElement>('[data-done]')!.click();
+
+    expect(loadQuestSave().gestureGain).toBe(2.1);
+
+    // Re-open to test direct parent exit button
+    openParentPanel(host, loadQuestSave(), audio, onSaveChanged, onExitApp);
+    const p2 = host.querySelector('[data-math-prompt]')?.textContent ?? '';
+    const m2 = p2.match(/(\d+)\s*\+\s*(\d+)/)!;
+    host.querySelector<HTMLButtonElement>(`[data-ans="${Number(m2[1]) + Number(m2[2])}"]`)!.click();
+    host.querySelector<HTMLButtonElement>('[data-parent-exit]')!.click();
+    expect(onExitApp).toHaveBeenCalledTimes(1);
+
+    audio.destroy();
+  });
+
+  it('activates whole candy cards for toddler gesture dwelling and renders new coach modes', () => {
+    const host = document.createElement('div');
+    const audio = new AudioDirector('./');
+    const onStartLevel = vi.fn();
+    const lobby = mountLobby(host, {
+      save: defaultQuestSave(),
+      audio,
+      gestureState: 'ready',
+      onToggleGesture: vi.fn(),
+      onToggleSound: vi.fn(),
+      onOpenAlbum: vi.fn(),
+      onOpenParent: vi.fn(),
+      onEnterSubject: vi.fn(),
+      onStartLevel,
+    });
+
+    const firstCard = host.querySelector<HTMLElement>('.candy-card[data-gesture-target]')!;
+    expect(firstCard).not.toBeNull();
+    firstCard.click();
+    expect(onStartLevel).toHaveBeenCalledTimes(1);
+
+    const innerBtn = firstCard.querySelector<HTMLButtonElement>('[data-play]')!;
+    innerBtn.click();
+    expect(onStartLevel).toHaveBeenCalledTimes(2);
+
+    const coachHost = document.createElement('div');
+    const coach = mountGestureCoach(coachHost, 'whack');
+    expect(coachHost.querySelector('[data-coach-mode="whack"]')).not.toBeNull();
+    for (const mode of ['memory', 'shadow', 'bubble'] as const) {
+      coach.setMode(mode);
+      expect(coachHost.querySelector(`[data-coach-mode="${mode}"] svg`)).not.toBeNull();
+    }
+
+    coach.destroy();
+    lobby.destroy();
+    audio.destroy();
   });
 });

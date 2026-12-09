@@ -1,7 +1,11 @@
 import type { HandFrame } from '../../app/motion/HandTracker';
 import {
-  classifyToneTrajectory,
+  applyErgonomicMap,
   detectFingerCount,
+  FingerStabilityTracker,
+  resolveZoneWithHysteresis,
+  ToneSegmentDetector,
+  type GestureZone,
   type Point2D,
   type PoseKind,
   type SliceSegment,
@@ -14,12 +18,23 @@ export interface InputEventMap {
   slice: SliceSegment;
   steer: { normalizedX: number };
   trace: { x: number; y: number; active: boolean };
+  zone: { zone: GestureZone; normalizedX: number; normalizedY: number };
+  pat: { zone: GestureZone; speed: number };
+  fingerHoldProgress: { count: 0 | 1 | 2 | 3 | 4 | 5; progress: number };
   pose: { kind: PoseKind; confidence: number };
   speak: { transcript: string };
+  handFrame: HandFrame;
+  fistProgress: { progress: number };
+  swipe: { dir: 'left' | 'right' };
   back: undefined;
 }
 
 type Handler<T> = (payload: T) => void;
+
+const SWIPE_WINDOW_MS = 340;
+const SWIPE_COOLDOWN_MS = 620;
+const SWIPE_MIN_RATIO = 0.14;
+const FIST_RETURN_MS = 1200;
 
 /** 统一输入路由器：整合手势帧与 DOM 指针事件，分发为标准化玩法输入事件 */
 export class InputRouter {
@@ -31,15 +46,40 @@ export class InputRouter {
   private fistFired = false;
   private pointerDown = false;
   private latestLandmarks: ReadonlyArray<{ x: number; y: number }> | null = null;
-  private toneSamples: Array<{ y: number; t: number }> = [];
-  private lastToneEmitAt = 0;
+  private fingerTracker = new FingerStabilityTracker(280);
+  private toneDetector = new ToneSegmentDetector();
+  private prevZone: GestureZone | null = null;
+  private prevPatY: number | null = null;
+  private patCooldownUntil = 0;
+  private swipeSamples: Array<{ x: number; y: number; t: number }> = [];
+  private swipeCooldownUntil = 0;
+  private gain = 1.7;
+  private ergonomicProfile: 'menu' | 'scene' = 'menu';
   private stageSize: { width: number; height: number };
 
-  constructor(stageSize = { width: 1920, height: 1080 }) {
+  constructor(stageSize = { width: 1920, height: 1080 }, gain = 1.7) {
     this.stageSize = {
       width: Math.max(1, stageSize.width),
       height: Math.max(1, stageSize.height),
     };
+    this.setGain(gain);
+  }
+
+  setErgonomicProfile(profile: 'menu' | 'scene'): void {
+    this.ergonomicProfile = profile;
+  }
+
+  getErgonomicProfile(): 'menu' | 'scene' {
+    return this.ergonomicProfile;
+  }
+
+  setGain(gain: number): void {
+    if (!Number.isFinite(gain)) return;
+    this.gain = Math.min(2.4, Math.max(1.0, gain));
+  }
+
+  getGain(): number {
+    return this.gain;
   }
 
   setStageSize(width: number, height: number): void {
@@ -70,19 +110,32 @@ export class InputRouter {
     }
   }
 
-  private mapNormalizedToStage(nx: number, ny: number): Point2D {
-    // 1.5x 居中增益，减少孩子摆臂幅度
-    const gx = Math.max(0, Math.min(1, (nx - 0.5) * 1.5 + 0.5));
-    const gy = Math.max(0, Math.min(1, (ny - 0.5) * 1.5 + 0.5));
-    return { x: gx * this.stageSize.width, y: gy * this.stageSize.height };
+  private mapNormalizedToStage(nx: number, ny: number): Point2D & { nx: number; ny: number } {
+    const mapped = applyErgonomicMap(nx, ny, this.gain, this.ergonomicProfile);
+    return {
+      nx: mapped.x,
+      ny: mapped.y,
+      x: mapped.x * this.stageSize.width,
+      y: mapped.y * this.stageSize.height,
+    };
   }
 
   feedHandFrame(frame: HandFrame): void {
     const now = performance.now();
+    this.emit('handFrame', frame);
+
     if (!frame.present || !frame.palm) {
       this.prevHandPointer = null;
-      this.toneSamples = [];
+      this.prevPatY = null;
+      this.prevZone = null;
+      this.swipeSamples = [];
+      this.toneDetector.reset();
+      this.fingerTracker.reset();
+      this.emit('fingerHoldProgress', { count: 0, progress: 0 });
       this.latestLandmarks = null;
+      if (this.fistSince !== null || this.fistFired) {
+        this.emit('fistProgress', { progress: 0 });
+      }
       this.fistSince = null;
       this.fistFired = false;
       if (this.wasPinch) {
@@ -93,27 +146,62 @@ export class InputRouter {
     }
 
     this.latestLandmarks = frame.landmarks ?? null;
-    const rawPt = frame.pointer ?? frame.palm;
-    const pt = this.mapNormalizedToStage(rawPt.x, rawPt.y);
+    // 光标/捏合/接物使用稳态中指根 palm，隔空写字使用局部就位食指尖 pointer
+    const palmMapped = this.mapNormalizedToStage(frame.palm.x, frame.palm.y);
+    const pt: Point2D = { x: palmMapped.x, y: palmMapped.y };
+    const traceSrc = frame.pointer ?? frame.palm;
+    const traceMapped = this.mapNormalizedToStage(traceSrc.x, traceSrc.y);
 
     this.emit('pointerMove', pt);
-    this.emit('steer', { normalizedX: Math.max(0, Math.min(1, (frame.palm.x - 0.5) * 1.5 + 0.5)) });
-    this.emit('trace', { x: pt.x, y: pt.y, active: !frame.fist });
+    this.emit('steer', { normalizedX: palmMapped.nx });
+    this.emit('trace', { x: traceMapped.x, y: traceMapped.y, active: !frame.fist });
+
+    const zone = resolveZoneWithHysteresis(palmMapped.nx, this.prevZone);
+    this.prevZone = zone;
+    this.emit('zone', { zone, normalizedX: palmMapped.nx, normalizedY: palmMapped.ny });
+
+    const handSpeed = Math.hypot(frame.velocity.x, frame.velocity.y);
+    const dyPat = this.prevPatY !== null ? frame.palm.y - this.prevPatY : 0;
+    this.prevPatY = frame.palm.y;
+    if (now >= this.patCooldownUntil && ((dyPat > 0.032 && frame.velocity.y > 0.42) || handSpeed > 0.85)) {
+      this.patCooldownUntil = now + 340;
+      this.emit('pat', { zone, speed: Math.max(handSpeed, Math.abs(dyPat) * 20) });
+    }
 
     if (this.prevHandPointer) {
       const dist = Math.hypot(pt.x - this.prevHandPointer.x, pt.y - this.prevHandPointer.y);
-      const speed = Math.hypot(frame.velocity.x, frame.velocity.y);
-      if (dist > 14 && (speed > 0.32 || dist > 38)) {
+      if (dist > 12 && (handSpeed > 0.28 || dist > 32)) {
         this.emit('slice', {
           x1: this.prevHandPointer.x,
           y1: this.prevHandPointer.y,
           x2: pt.x,
           y2: pt.y,
-          speed: Math.max(speed, dist / 24),
+          speed: Math.max(handSpeed, dist / 24),
         });
       }
     }
     this.prevHandPointer = pt;
+
+    // 快速左右甩手检测（用于大厅/选关页切换）
+    if (now >= this.swipeCooldownUntil && handSpeed >= 0.52) {
+      this.swipeSamples.push({ x: pt.x, y: pt.y, t: now });
+      while (this.swipeSamples.length && now - this.swipeSamples[0]!.t > SWIPE_WINDOW_MS) {
+        this.swipeSamples.shift();
+      }
+      if (this.swipeSamples.length >= 4) {
+        const first = this.swipeSamples[0]!;
+        const last = this.swipeSamples[this.swipeSamples.length - 1]!;
+        const dx = last.x - first.x;
+        const dy = last.y - first.y;
+        if (Math.abs(dx) > this.stageSize.width * SWIPE_MIN_RATIO && Math.abs(dx) > Math.abs(dy) * 1.1) {
+          this.swipeSamples = [];
+          this.swipeCooldownUntil = now + SWIPE_COOLDOWN_MS;
+          this.emit('swipe', { dir: dx > 0 ? 'right' : 'left' });
+        }
+      }
+    } else if (handSpeed < 0.52) {
+      this.swipeSamples = [];
+    }
 
     if (frame.pinch && !this.wasPinch) {
       this.wasPinch = true;
@@ -125,12 +213,17 @@ export class InputRouter {
 
     if (frame.fist) {
       if (this.fistSince === null) this.fistSince = now;
-      if (!this.fistFired && now - this.fistSince >= 1100) {
+      const progress = Math.min(1, (now - this.fistSince) / FIST_RETURN_MS);
+      this.emit('fistProgress', { progress });
+      if (!this.fistFired && progress >= 1) {
         this.fistFired = true;
         this.emit('pose', { kind: 'fist', confidence: 0.9 });
         this.emit('back', undefined);
       }
     } else {
+      if (this.fistSince !== null || this.fistFired) {
+        this.emit('fistProgress', { progress: 0 });
+      }
       this.fistSince = null;
       this.fistFired = false;
     }
@@ -140,21 +233,18 @@ export class InputRouter {
     }
 
     if (frame.landmarks && frame.landmarks.length >= 21) {
-      const count = detectFingerCount(frame.landmarks);
-      if (count >= 1 && count <= 5) {
-        this.emit('pose', { kind: `fingers_${count}` as PoseKind, confidence: 0.85 });
+      const rawCount = detectFingerCount(frame.landmarks);
+      const stable = this.fingerTracker.update(rawCount, now);
+      this.emit('fingerHoldProgress', { count: stable.stableCount, progress: stable.progress });
+      if (stable.triggered && stable.stableCount >= 1 && stable.stableCount <= 5) {
+        this.emit('pose', { kind: `fingers_${stable.stableCount}` as PoseKind, confidence: 0.9 });
       }
     }
 
-    // 声调轨迹滑动窗口（最近 650ms）
-    this.toneSamples.push({ y: frame.palm.y, t: now });
-    this.toneSamples = this.toneSamples.filter((s) => now - s.t <= 650);
-    if (now - this.lastToneEmitAt > 420 && this.toneSamples.length >= 6) {
-      const tone = classifyToneTrajectory(this.toneSamples);
-      if (tone) {
-        this.lastToneEmitAt = now;
-        this.emit('pose', { kind: `tone_${tone}` as PoseKind, confidence: 0.8 });
-      }
+    // 声调动态弧线检测（需完整位移轨迹，杜绝静止白送一声与三声半途误报错）
+    const tone = this.toneDetector.push(frame.palm.x, frame.palm.y, handSpeed, now);
+    if (tone) {
+      this.emit('pose', { kind: `tone_${tone}` as PoseKind, confidence: 0.86 });
     }
   }
 
@@ -171,8 +261,13 @@ export class InputRouter {
 
     const onMove = (e: PointerEvent) => {
       const pt = toStage(e.clientX, e.clientY);
+      const nx = Math.max(0, Math.min(1, pt.x / this.stageSize.width));
+      const ny = Math.max(0, Math.min(1, pt.y / this.stageSize.height));
       this.emit('pointerMove', pt);
-      this.emit('steer', { normalizedX: Math.max(0, Math.min(1, pt.x / this.stageSize.width)) });
+      this.emit('steer', { normalizedX: nx });
+      const zone = resolveZoneWithHysteresis(nx, this.prevZone);
+      this.prevZone = zone;
+      this.emit('zone', { zone, normalizedX: nx, normalizedY: ny });
       if (this.pointerDown) {
         this.emit('trace', { x: pt.x, y: pt.y, active: true });
         if (this.prevDomPointer) {
@@ -192,10 +287,20 @@ export class InputRouter {
     };
 
     const onDown = (e: PointerEvent) => {
+      // 点击按钮/表单控件走原生 DOM click，绝不额外合成 pinchStart/pat 造成“点一下变双击取消”或误触返回后顺带答题
+      if (e.target instanceof Element && e.target.closest('button, [role="button"], input, select, a')) {
+        return;
+      }
       this.pointerDown = true;
       const pt = toStage(e.clientX, e.clientY);
+      const nx = Math.max(0, Math.min(1, pt.x / this.stageSize.width));
+      const ny = Math.max(0, Math.min(1, pt.y / this.stageSize.height));
+      const zone = resolveZoneWithHysteresis(nx, this.prevZone);
+      this.prevZone = zone;
       this.prevDomPointer = pt;
+      this.emit('zone', { zone, normalizedX: nx, normalizedY: ny });
       this.emit('pinchStart', pt);
+      this.emit('pat', { zone, speed: 1.2 });
       this.emit('trace', { x: pt.x, y: pt.y, active: true });
     };
 

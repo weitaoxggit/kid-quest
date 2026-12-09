@@ -16,6 +16,10 @@ const STICKER_META: Record<string, { label: string; color: string; artId: string
   sticker_abc_juice: { label: '字母果汁', color: '#f28b50', artId: 'orange' },
   sticker_hand_gem: { label: '数数宝石', color: '#66c4f4', artId: 'duck' },
   sticker_cloud_balloon: { label: '云朵气球', color: '#ffd160', artId: 'rabbit' },
+  sticker_whack_mole: { label: '地鼠拍手王', color: '#8ee879', artId: 'rabbit' },
+  sticker_memory_pair: { label: '记忆连连星', color: '#66c4f4', artId: 'star' },
+  sticker_shadow_star: { label: '影子小侦探', color: '#ffb938', artId: 'sun' },
+  sticker_bubble_pop: { label: '声波泡泡王', color: '#7cd2ff', artId: 'fish' },
 };
 
 function cuteFace(cx: number, cy: number, scale = 1, happy = false): string {
@@ -70,8 +74,15 @@ const ART_ALIASES: Record<string, string> = {
   水: 'water',
   山: 'mountain',
   树: 'tree',
+  大树: 'tree',
   花: 'flower',
   星星: 'star',
+  火: 'fire',
+  火苗: 'fire',
+  蛋: 'egg',
+  红: 'red',
+  蓝: 'blue',
+  绿: 'green',
 };
 
 /** Generate crisp Q-version candy vector SVG artwork for curriculum cards and stickers. */
@@ -265,6 +276,27 @@ export function cartoonArt(id: string): string {
         <rect x="40" y="18" width="28" height="26" rx="7" fill="#8ee879" stroke="${INK}" stroke-width="3.4"/>
         ${cuteFace(54, 31, 0.56, true)}
       `);
+    case 'fire':
+      return wrapSvg(`
+        <path d="M55 15 C72 34 80 48 77 63 C74 75 65 80 55 80 C45 80 35 74 33 61 C31 48 40 35 46 28 C47 36 51 39 55 15 Z" fill="#ff6b4a" stroke="${INK}" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M55 38 C64 49 66 59 63 68 C60 74 51 74 47 68 C43 59 46 49 55 38 Z" fill="#ffd84d"/>
+        ${cuteFace(55, 62, 0.8, true)}
+      `);
+    case 'egg':
+      return wrapSvg(`
+        <path d="M55 16 C70 16 79 38 79 55 C79 71 68 79 55 79 C42 79 31 71 31 55 C31 38 40 16 55 16 Z" fill="#fff6d6" stroke="${INK}" stroke-width="3.6"/>
+        ${cuteFace(55, 55, 0.85, true)}
+      `);
+    case 'red':
+    case 'blue':
+    case 'green': {
+      const swatch = key === 'red' ? '#f26d5b' : key === 'blue' ? '#58b4f3' : '#62c952';
+      return wrapSvg(`
+        <circle cx="55" cy="49" r="27" fill="${swatch}" stroke="${INK}" stroke-width="3.6"/>
+        <ellipse cx="44" cy="36" rx="7" ry="4" transform="rotate(-25 44 36)" fill="#fff" opacity="0.5"/>
+        ${cuteFace(55, 51, 0.9, true)}
+      `);
+    }
     case 'star':
     default:
       return wrapSvg(`
@@ -319,7 +351,8 @@ export function openParentPanel(
   host: HTMLElement,
   save: QuestSave,
   audio: AudioDirector,
-  onSaveChanged: (next: QuestSave) => void
+  onSaveChanged: (next: QuestSave) => void,
+  onExitApp?: () => void
 ): void {
   clearExistingModals(host);
   const a = 3 + Math.floor(Math.random() * 5);
@@ -334,9 +367,22 @@ export function openParentPanel(
         <label style="display:flex;justify-content:space-between;align-items:center">
           <span>孩子年龄难度档</span>
           <select data-age style="font-size:17px;padding:6px 12px;border-radius:12px">
+            <option value="junior" ${save.ageBand === 'junior' ? 'selected' : ''}>小班 3–4 岁（听音拍一拍）</option>
             <option value="middle" ${save.ageBand === 'middle' ? 'selected' : ''}>中班 4–5 岁（启蒙容差）</option>
             <option value="senior" ${save.ageBand === 'senior' ? 'selected' : ''}>大班 5–6 岁（拼读与偏旁）</option>
           </select>
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center">
+          <span>手势灵敏度（摄像头感应范围）</span>
+          <select data-gain style="font-size:17px;padding:6px 12px;border-radius:12px">
+            <option value="1.3" ${Math.abs(save.gestureGain - 1.3) < 0.15 ? 'selected' : ''}>稳一点（幅度大更稳）</option>
+            <option value="1.7" ${Math.abs(save.gestureGain - 1.7) < 0.15 ? 'selected' : ''}>刚好（默认推荐）</option>
+            <option value="2.1" ${Math.abs(save.gestureGain - 2.1) < 0.15 ? 'selected' : ''}>快一点（手小/坐得远）</option>
+          </select>
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center">
+          <span>自动开启摄像头手势</span>
+          <input type="checkbox" data-gesture-on ${save.gestureOn ? 'checked' : ''} style="width:24px;height:24px"/>
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center">
           <span>设备画质档位</span>
@@ -355,18 +401,23 @@ export function openParentPanel(
           <input type="checkbox" data-music ${save.musicOn ? 'checked' : ''} style="width:24px;height:24px"/>
         </label>
       </div>
-      <div style="margin-top:22px;text-align:center">
-        <button type="button" class="candy-jelly-btn" data-done style="max-width:220px">保存并关闭</button>
+      <div style="margin-top:22px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
+        <button type="button" class="candy-jelly-btn" data-done style="max-width:210px">保存并关闭</button>
+        <button type="button" class="candy-jelly-btn" data-parent-exit style="max-width:210px;background:linear-gradient(180deg,#ff8c7a,#f26d5b);box-shadow:0 5px 0 #c14433">退出软件</button>
       </div>
     </div>`;
 
     backdrop.querySelector('[data-done]')?.addEventListener('click', () => {
       const age = (backdrop.querySelector<HTMLSelectElement>('[data-age]')?.value ?? 'middle') as AgeBand;
+      const gainRaw = Number(backdrop.querySelector<HTMLSelectElement>('[data-gain]')?.value ?? '1.7');
+      const gestureOn = Boolean(backdrop.querySelector<HTMLInputElement>('[data-gesture-on]')?.checked);
       const quality = (backdrop.querySelector<HTMLSelectElement>('[data-quality]')?.value ?? 'auto') as QualityMode;
       const unlockAll = Boolean(backdrop.querySelector<HTMLInputElement>('[data-unlock]')?.checked);
       const musicOn = Boolean(backdrop.querySelector<HTMLInputElement>('[data-music]')?.checked);
       const next = updateQuestSave((d) => {
         d.ageBand = age;
+        d.gestureGain = Number.isFinite(gainRaw) ? gainRaw : 1.7;
+        d.gestureOn = gestureOn;
         d.qualityMode = quality;
         d.unlockAllLevels = unlockAll;
         d.musicOn = musicOn;
@@ -374,6 +425,12 @@ export function openParentPanel(
       audio.playSfx('tap');
       onSaveChanged(next);
       backdrop.remove();
+    });
+
+    backdrop.querySelector('[data-parent-exit]')?.addEventListener('click', () => {
+      audio.playSfx('tap');
+      backdrop.remove();
+      onExitApp?.();
     });
   };
 
@@ -431,6 +488,42 @@ export function showWinCelebration(
   backdrop.querySelector('[data-home]')?.addEventListener('click', () => {
     backdrop.remove();
     opts.onHome();
+  });
+  host.appendChild(backdrop);
+}
+
+/** Toddler-friendly two-step exit confirmation modal preventing accidental quits while gesturing. */
+export function openExitConfirm(
+  host: HTMLElement,
+  audio: AudioDirector,
+  onConfirmExit: () => void
+): void {
+  clearExistingModals(host);
+  audio.playSfx('tap');
+  audio.playVoice('bye', '要休息啦？下次再来玩哦！');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'quest-modal-backdrop';
+  backdrop.innerHTML = `<div class="quest-modal">
+    <div style="display:grid;place-items:center">${cartoonArt('sun')}</div>
+    <h2 style="margin:8px 0;font-size:32px">要休息退出吗？</h2>
+    <p style="margin:0 0 22px;font-size:19px">小狐狸豆豆会在这里等你回来玩哦！</p>
+    <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="candy-jelly-btn" data-keep-playing style="max-width:210px">继续玩 🎮</button>
+      <button type="button" class="candy-jelly-btn" data-confirm-exit style="max-width:210px;background:linear-gradient(180deg,#ff8c7a,#f26d5b);box-shadow:0 5px 0 #c14433">确认退出 🚪</button>
+    </div>
+  </div>`;
+
+  const close = () => {
+    audio.playSfx('tap');
+    backdrop.remove();
+  };
+  backdrop.querySelector('[data-keep-playing]')?.addEventListener('click', close);
+  backdrop.querySelector('[data-confirm-exit]')?.addEventListener('click', () => {
+    backdrop.remove();
+    onConfirmExit();
+  });
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
   });
   host.appendChild(backdrop);
 }

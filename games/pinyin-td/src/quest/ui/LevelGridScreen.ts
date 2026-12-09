@@ -30,10 +30,11 @@ export function mountLevelGrid(host: HTMLElement, opts: LevelGridOptions): Quest
       const unlocked = opts.save.unlockAllLevels || prevCleared;
       const cleared = opts.save.clearedLevels[lvl.id];
       return `
-        <article class="candy-card ${unlocked ? '' : 'is-locked'}">
+        <article class="candy-card ${unlocked ? '' : 'is-locked'}" ${unlocked ? `data-level-id="${lvl.id}" data-gesture-target role="button" tabindex="0"` : ''}>
           <span class="candy-order-dot">${idx + 1}</span>
           <span class="candy-capsule-tag">${lvl.badgeText}</span>
           <div class="candy-art-box">${cartoonArt(lvl.items[0]?.illustrationId ?? 'pea')}</div>
+          <span class="candy-hand-cue" aria-hidden="true">👆</span>
           <h3>${lvl.title}</h3>
           <span class="candy-chip">${cleared ? `已通关 ${'★'.repeat(cleared.stars)}` : unlocked ? lvl.tagText : '先过上一关'}</span>
           <button type="button" class="candy-jelly-btn level-btn" data-level="${lvl.id}" ${unlocked ? '' : 'disabled'}>
@@ -45,7 +46,7 @@ export function mountLevelGrid(host: HTMLElement, opts: LevelGridOptions): Quest
 
   wrap.innerHTML = `
     <header class="quest-topbar">
-      <button type="button" class="quest-circle-btn" data-back aria-label="返回大厅">←</button>
+      <button type="button" class="quest-circle-btn quest-back-pill" data-back aria-label="返回大厅">← 返回</button>
       <h1 class="quest-title">${SUBJECT_NAMES[opts.subject]}</h1>
       <div class="quest-pill-badge">💧 ${opts.save.dewDrops}</div>
     </header>
@@ -57,10 +58,43 @@ export function mountLevelGrid(host: HTMLElement, opts: LevelGridOptions): Quest
     opts.onBack();
   });
 
+  let lastSpokenAt = -Infinity;
+  const speakLevel = (lvl: CurriculumLevel) => {
+    const now = performance.now();
+    if (now - lastSpokenAt < 2200) return;
+    lastSpokenAt = now;
+    opts.audio.playVoice(lvl.items[0]?.promptAudioId ?? 'pick', lvl.title);
+  };
+
+  wrap.querySelectorAll<HTMLElement>('.candy-card[data-level-id]').forEach((card) => {
+    const lvl = levels.find((l) => l.id === card.dataset.levelId);
+    if (!lvl) return;
+    const activate = () => {
+      opts.audio.playSfx('tap');
+      opts.onSelectLevel(lvl);
+    };
+    card.addEventListener('mouseenter', () => speakLevel(lvl));
+    card.addEventListener('quest:gesture-hover', () => speakLevel(lvl));
+    card.addEventListener('click', activate);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activate();
+      }
+    });
+  });
+
   wrap.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const lvl = levels.find((l) => l.id === btn.dataset.level);
-      if (!lvl) return;
+    const lvl = levels.find((l) => l.id === btn.dataset.level);
+    if (lvl && !btn.hasAttribute('disabled')) {
+      btn.addEventListener('quest:gesture-hover', (e) => {
+        e.stopPropagation();
+        speakLevel(lvl);
+      });
+    }
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!lvl || btn.hasAttribute('disabled')) return;
       opts.audio.playSfx('tap');
       opts.onSelectLevel(lvl);
     });

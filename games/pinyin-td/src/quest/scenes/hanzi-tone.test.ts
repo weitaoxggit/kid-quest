@@ -287,6 +287,8 @@ describe('mountHanziMagic runtime behavior', () => {
     expect(api.audio.playSfx).toHaveBeenCalledWith('sparkle');
     expect(api.audio.playSfx).toHaveBeenCalledWith('merge');
     expect(host.querySelector('[data-radical-result]')?.textContent).toBe('明');
+    expect(host.querySelectorAll('[data-ink-svg] path').length).toBeGreaterThan(0);
+    expect(host.querySelector('[data-pictograph]')?.textContent).toContain('明');
 
     // Extra trace during lock must not double-advance
     input.emit('trace', { x: 44, y: 72, active: true });
@@ -485,7 +487,10 @@ describe('mountTonePose runtime behavior', () => {
     // Initially getLatestLandmarks() is null -> zero landmark dots, no crash
     expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(0);
 
-    // Feed a 21-landmark hand frame -> hand mirror draws dots and wrong pose triggers bounce
+    // Feed two frames 300ms apart for stabilized 2-finger detection -> hand mirror draws dots and triggers charge & bounce
+    let perfNow = 1000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => perfNow);
+    const hand2 = makeOpenHandLandmarks(2);
     input.feedHandFrame({
       present: true,
       palm: { x: 0.5, y: 0.6 },
@@ -496,9 +501,27 @@ describe('mountTonePose runtime behavior', () => {
       open: false,
       velocity: { x: 0, y: 0 },
       scale: 0.25,
-      landmarks: makeOpenHandLandmarks(2),
+      landmarks: hand2,
     });
     expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(21);
+    expect(host.querySelector('[data-finger-charge]')?.textContent).toContain('2');
+    expect(api.audio.playSfx).not.toHaveBeenCalledWith('bounce');
+
+    perfNow += 300;
+    vi.advanceTimersByTime(300);
+    input.feedHandFrame({
+      present: true,
+      palm: { x: 0.5, y: 0.6 },
+      pointer: { x: 0.4, y: 0.4 },
+      pinch: false,
+      pinchRatio: 1,
+      fist: false,
+      open: false,
+      velocity: { x: 0, y: 0 },
+      scale: 0.25,
+      landmarks: hand2,
+    });
+    perfSpy.mockRestore();
     expect(api.audio.playSfx).toHaveBeenCalledWith('bounce');
 
     // Matching pose completes round 1; duplicate pose during lock must not double-advance
@@ -620,5 +643,41 @@ describe('mountTonePose runtime behavior', () => {
     expect(host.querySelectorAll('[data-hand-mirror] circle').length).toBe(0);
 
     handle.destroy();
+  });
+
+  it('renders animated trace coach in HanziMagic and live palm-height indicator + animated coach in TonePose', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const hzHost = document.createElement('div');
+    const hzMock = makeMockApi(makeHanziLevel());
+    const hzHandle = mountHanziMagic(hzHost, hzMock.api);
+    await vi.waitFor(() => expect(hzHost.querySelector('[data-fallback-next]')).not.toBeNull());
+    expect(hzHost.querySelector('[data-gesture-coach]')?.getAttribute('data-coach-mode')).toBe('trace');
+    hzHandle.destroy();
+
+    const toneHost = document.createElement('div');
+    const toneMock = makeMockApi(makeToneCountLevel());
+    const toneHandle = mountTonePose(toneHost, toneMock.api);
+    expect(toneHost.querySelector('[data-gesture-coach]')?.getAttribute('data-coach-mode')).toBe('fingers');
+
+    // Advance to round 2 (tone=2) and check live height tracker moves with palm Y
+    toneMock.input.emit('pose', { kind: 'fingers_3', confidence: 0.9 });
+    vi.advanceTimersByTime(760);
+    expect(toneHost.querySelector('[data-gesture-coach]')?.getAttribute('data-coach-mode')).toBe('tone');
+    const dot = toneHost.querySelector<SVGCircleElement>('[data-live-height-dot]');
+    expect(dot).not.toBeNull();
+    const initialY = Number(dot!.getAttribute('cy'));
+    toneMock.input.feedHandFrame({
+      present: true,
+      palm: { x: 0.5, y: 0.2 },
+      pointer: { x: 0.5, y: 0.2 },
+      pinch: false,
+      pinchRatio: 1,
+      fist: false,
+      open: true,
+      velocity: { x: 0, y: 0 },
+      scale: 0.2,
+    });
+    expect(Number(dot!.getAttribute('cy'))).toBeLessThan(initialY);
+    toneHandle.destroy();
   });
 });
