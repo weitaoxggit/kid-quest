@@ -4,10 +4,48 @@
  * - 全屏窗口，无菜单栏，适合孩子直接玩
  * - 冒烟模式：KIDQUEST_SMOKE=<输出png路径> 时隐藏窗口、截图后退出
  */
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+/** 语音答题 sidecar（sherpa-onnx 本地识别） */
+let asrChild = null;
+
+function startAsr() {
+  const candidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'asr', 'sidecar.mjs') : null,
+    path.resolve(__dirname, '../../tools/asr/sidecar.mjs'),
+  ].filter(Boolean);
+  const script = candidates.find((p) => fs.existsSync(p));
+  if (!script) {
+    console.log('ASR_SIDECAR_NOT_FOUND');
+    return;
+  }
+  try {
+    asrChild = spawn(process.execPath, [script], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    asrChild.on('error', (e) => console.log('ASR_SIDECAR_ERROR', e.message));
+    asrChild.on('exit', () => {
+      asrChild = null;
+    });
+    console.log('ASR_SIDECAR_STARTED');
+  } catch (e) {
+    console.log('ASR_SIDECAR_FAIL', String(e && e.message));
+  }
+}
+
+app.on('before-quit', () => {
+  try {
+    asrChild?.kill();
+  } catch {
+    /* ignore */
+  }
+});
 
 /**
  * 定位游戏产物目录：
@@ -46,6 +84,11 @@ const MIME = {
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.task': 'application/octet-stream',
+  '.tflite': 'application/octet-stream',
   '.yaml': 'text/yaml',
 };
 
@@ -74,6 +117,18 @@ app.whenReady().then(async () => {
   const smokeFile = process.env.KIDQUEST_SMOKE;
   const server = await startStaticServer();
   const port = server.address().port;
+  startAsr();
+
+  // 手势体感需要摄像头，语音需要麦克风：本机应用直接放行
+  const { session } = require('electron');
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    const allow = ['media', 'camera', 'microphone', 'audioCapture', 'videoCapture'];
+    callback(allow.includes(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+    const allow = ['media', 'camera', 'microphone', 'audioCapture', 'videoCapture'];
+    return allow.includes(permission);
+  });
 
   const win = new BrowserWindow({
     width: 1280,
@@ -81,11 +136,13 @@ app.whenReady().then(async () => {
     show: !smokeFile,
     fullscreen: !smokeFile,
     autoHideMenuBar: true,
-    backgroundColor: '#000000',
+    backgroundColor: '#eefaff',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   win.setMenuBarVisibility(false);
@@ -96,7 +153,9 @@ app.whenReady().then(async () => {
     setTimeout(async () => {
       try {
         const image = await win.webContents.capturePage();
-        fs.writeFileSync(path.resolve(__dirname, smokeFile), image.toPNG());
+        const target = path.isAbsolute(smokeFile) ? smokeFile : path.resolve(process.cwd(), smokeFile);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, image.toPNG());
         console.log('SMOKE_OK', image.getSize());
       } catch (e) {
         console.error('SMOKE_FAIL', e);
@@ -109,6 +168,20 @@ app.whenReady().then(async () => {
   win.on('closed', () => {
     server.close();
     app.quit();
+  });
+
+  ipcMain.removeHandler('kidquest:quit');
+  ipcMain.handle('kidquest:quit', () => {
+    try {
+      asrChild?.kill();
+    } catch {
+      /* ignore */
+    }
+    if (!win.isDestroyed()) {
+      win.close();
+    } else {
+      app.quit();
+    }
   });
 });
 
