@@ -1,16 +1,59 @@
-<svg width="800" height="600" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">
+<svg width="800" height="600" viewBox="0 0 800 600" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <pattern id="grass-pattern" width="100" height="100" patternUnits="userSpaceOnUse">
-      <rect width="100" height="100" fill="#4ade80" />
-      <path d="M10 90 Q15 70 20 90" stroke="#166534" stroke-width="2" fill="none" opacity="0.4" />
-      <path d="M50 40 Q55 20 60 40" stroke="#166534" stroke-width="2" fill="none" opacity="0.4" />
-      <path d="M80 80 Q85 60 90 80" stroke="#166534" stroke-width="2" fill="none" opacity="0.4" />
-      <rect x="0" y="0" width="50" height="50" fill="#22c55e" opacity="0.2" />
-      <rect x="50" y="50" width="50" height="50" fill="#22c55e" opacity="0.2" />
+    <linearGradient id="lawn" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#b6ee96"/>
+      <stop offset="0.45" stop-color="#9ae27d"/>
+      <stop offset="1" stop-color="#82d469"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="0.55" cy="0" r="0.9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="tuft" width="132" height="118" patternUnits="userSpaceOnUse">
+      <path d="M20 96 q4 -12 8 0 M26 96 q5 -16 10 0" stroke="#6cc457" stroke-width="2.4"
+            fill="none" stroke-linecap="round" opacity="0.5"/>
+      <path d="M84 46 q4 -11 8 0 M90 46 q5 -14 9 0" stroke="#6cc457" stroke-width="2.2"
+            fill="none" stroke-linecap="round" opacity="0.38"/>
+      <circle cx="58" cy="108" r="2.2" fill="#ffffff" opacity="0.45"/>
     </pattern>
+    <linearGradient id="hedge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5fbf63"/>
+      <stop offset="1" stop-color="#4aa651"/>
+    </linearGradient>
   </defs>
-  <rect width="800" height="600" fill="url(#grass-pattern)" />
-  <!-- House safe zone (left) -->
-  <rect x="0" y="0" width="120" height="600" fill="#0f172a" opacity="0.1" />
-  <path d="M120 0 L120 600" stroke="#1e293b" stroke-width="4" stroke-dasharray="10 10" />
+
+  <rect width="800" height="600" fill="url(#lawn)"/>
+  <rect width="800" height="600" fill="url(#tuft)"/>
+  <rect width="800" height="600" fill="url(#warm)"/>
+
+  <!-- 顶部树篱（HUD 下方远景） -->
+  <path d="M0 0 h800 v22 q-40 16 -80 4 q-40 -12 -80 4 q-40 16 -80 2 q-40 -14 -80 4
+           q-40 18 -80 2 q-40 -14 -80 4 q-40 16 -80 0 q-40 -14 -80 4 q-40 14 -80 0
+           q-40 -14 -80 6 Z" fill="url(#hedge)" opacity="0.55"/>
+
+  <!-- 右侧边缘点缀（相机可见区） -->
+  <g>
+    <g transform="translate(742,552)">
+      <circle cx="0" cy="-7" r="6" fill="#ff9bc6"/>
+      <circle cx="7" cy="0" r="6" fill="#ff9bc6"/>
+      <circle cx="-7" cy="0" r="6" fill="#ff9bc6"/>
+      <circle cx="0" cy="7" r="6" fill="#ff9bc6"/>
+      <circle cx="0" cy="0" r="4.6" fill="#ffd23f"/>
+    </g>
+    <g transform="translate(660,568)">
+      <circle cx="0" cy="-5.4" r="4.6" fill="#b7a6ff"/>
+      <circle cx="5.4" cy="0" r="4.6" fill="#b7a6ff"/>
+      <circle cx="-5.4" cy="0" r="4.6" fill="#b7a6ff"/>
+      <circle cx="0" cy="5.4" r="4.6" fill="#b7a6ff"/>
+      <circle cx="0" cy="0" r="3.6" fill="#fff3b0"/>
+    </g>
+    <g transform="translate(690,486)" opacity="0.85">
+      <path d="M0 12 q6 -10 12 0 q-6 8 -12 0Z" fill="#5fbf63"/>
+    </g>
+    <g fill="#9db98a" opacity="0.5">
+      <ellipse cx="612" cy="586" rx="15" ry="5.6"/>
+      <ellipse cx="700" cy="594" rx="12" ry="4.4"/>
+      <ellipse cx="776" cy="580" rx="10" ry="4"/>
+    </g>
+  </g>
 </svg>

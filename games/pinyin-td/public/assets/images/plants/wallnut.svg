@@ -1,12 +1,28 @@
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- Body -->
-  <ellipse cx="32" cy="36" rx="20" ry="26" fill="#92400e" />
-  <ellipse cx="30" cy="34" rx="18" ry="24" fill="#b45309" />
-  <!-- Eyes -->
-  <circle cx="24" cy="30" r="4" fill="#ffffff" />
-  <circle cx="40" cy="30" r="4" fill="#ffffff" />
-  <circle cx="24" cy="30" r="2" fill="#000000" />
-  <circle cx="40" cy="30" r="2" fill="#000000" />
-  <!-- Mouth -->
-  <path d="M26 44 Q32 48 38 44" stroke="#451a03" stroke-width="2" fill="none" />
+  <defs>
+    <radialGradient id="nut" cx="0.36" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#d9a05e"/>
+      <stop offset="0.62" stop-color="#b9772f"/>
+      <stop offset="1" stop-color="#8f5420"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="61" rx="18" ry="3" fill="#3d2410" opacity="0.18"/>
+  <path d="M32 6 C46 6 54 20 54 34 C54 49 45 60 32 60 C19 60 10 49 10 34 C10 20 18 6 32 6Z"
+        fill="url(#nut)" stroke="#6f3d14" stroke-width="1.8"/>
+  <ellipse cx="24" cy="20" rx="8" ry="10" fill="#e8b784" opacity="0.45" transform="rotate(-18 24 20)"/>
+  <!-- 裂纹（有点害怕的表情） -->
+  <path d="M18 12 q3 5 1 9 M46 14 q-3 5 -1 10" stroke="#7b471a" stroke-width="1.6"
+        fill="none" opacity="0.6" stroke-linecap="round"/>
+  <!-- 眼睛 -->
+  <ellipse cx="25" cy="30" rx="5.4" ry="6" fill="#ffffff"/>
+  <ellipse cx="39" cy="30" rx="5.4" ry="6" fill="#ffffff"/>
+  <circle cx="25.6" cy="31" r="2.7" fill="#2a1708"/>
+  <circle cx="39.6" cy="31" r="2.7" fill="#2a1708"/>
+  <circle cx="26.8" cy="29.6" r="1" fill="#ffffff"/>
+  <circle cx="40.8" cy="29.6" r="1" fill="#ffffff"/>
+  <!-- 嘴 -->
+  <path d="M25 45 Q32 50 39 44.6" stroke="#3f2410" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <!-- 腮红 -->
+  <ellipse cx="18" cy="38" rx="3.4" ry="2.2" fill="#a35d23" opacity="0.6"/>
+  <ellipse cx="46" cy="38" rx="3.4" ry="2.2" fill="#a35d23" opacity="0.6"/>
 </svg>

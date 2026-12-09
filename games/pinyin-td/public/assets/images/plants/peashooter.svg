@@ -1,15 +1,31 @@
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- Stem -->
-  <rect x="28" y="32" width="8" height="32" fill="#15803d" />
-  <!-- Leaf -->
-  <path d="M32 40 C10 40 10 60 32 60" fill="#166534" />
-  <!-- Head -->
-  <circle cx="32" cy="24" r="16" fill="#4ade80" />
-  <!-- Snout -->
-  <rect x="36" y="16" width="24" height="16" rx="4" fill="#4ade80" />
-  <!-- Hole -->
-  <ellipse cx="60" cy="24" rx="4" ry="6" fill="#064e3b" />
-  <!-- Eyes -->
-  <circle cx="36" cy="18" r="3" fill="#000000" />
-  <circle cx="38" cy="17" r="1" fill="#ffffff" />
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#8ee879"/>
+      <stop offset="1" stop-color="#3fb64f"/>
+    </linearGradient>
+    <linearGradient id="snout" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7fe06c"/>
+      <stop offset="1" stop-color="#4fc25c"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="30" cy="61" rx="17" ry="3" fill="#1d5a2b" opacity="0.2"/>
+  <path d="M27 52 V62" stroke="#2f8f46" stroke-width="5" stroke-linecap="round"/>
+  <path d="M27 56 C19 57 14 53 12 47 C20 46 26 50 27 56Z" fill="#4cb85f"/>
+  <path d="M27 58 C35 59 40 55 42 49 C34 48 28 52 27 58Z" fill="#7cdb88"/>
+  <!-- 头 -->
+  <circle cx="28" cy="28" r="19" fill="url(#body)" stroke="#2f9a45" stroke-width="1.8"/>
+  <ellipse cx="22" cy="20" rx="8" ry="6" fill="#c3f5b4" opacity="0.75"/>
+  <!-- 炮管 -->
+  <path d="M42 20 h13 a8 8 0 0 1 8 8 v2 a8 8 0 0 1 -8 8 h-13Z"
+        fill="url(#snout)" stroke="#2f9a45" stroke-width="1.8"/>
+  <ellipse cx="61" cy="30" rx="3.2" ry="5.4" fill="#1f6b34"/>
+  <!-- 眼睛 -->
+  <ellipse cx="28" cy="25" rx="6" ry="6.6" fill="#ffffff" stroke="#2f9a45" stroke-width="1.4"/>
+  <circle cx="29.5" cy="26" r="3" fill="#163b22"/>
+  <circle cx="30.6" cy="24.8" r="1.1" fill="#ffffff"/>
+  <!-- 嘴 -->
+  <path d="M22 38 Q28 41 34 37.6" stroke="#1f6b34" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <!-- 小腮红 -->
+  <ellipse cx="17" cy="34" rx="3" ry="2" fill="#2f9a45" opacity="0.35"/>
 </svg>

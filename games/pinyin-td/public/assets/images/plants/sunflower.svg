@@ -1,18 +1,36 @@
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- Stem -->
-  <rect x="28" y="32" width="8" height="32" fill="#15803d" />
-  <!-- Petals -->
-  <path d="M32 4 L38 20 L32 24 L26 20 Z" fill="#fde047" />
-  <path d="M32 60 L38 44 L32 40 L26 44 Z" fill="#fde047" />
-  <path d="M4 32 L20 26 L24 32 L20 38 Z" fill="#fde047" />
-  <path d="M60 32 L44 26 L40 32 L44 38 Z" fill="#fde047" />
-  <path d="M12 12 L24 20 L28 28 L16 24 Z" fill="#fde047" />
-  <path d="M52 52 L40 44 L36 36 L48 40 Z" fill="#fde047" />
-  <path d="M52 12 L40 20 L36 28 L48 24 Z" fill="#fde047" />
-  <path d="M12 52 L24 44 L28 36 L16 40 Z" fill="#fde047" />
-  <!-- Face -->
-  <circle cx="32" cy="32" r="14" fill="#78350f" />
-  <circle cx="28" cy="28" r="2" fill="#000000" />
-  <circle cx="36" cy="28" r="2" fill="#000000" />
-  <path d="M26 36 Q32 42 38 36" stroke="#000000" stroke-width="2" fill="none" />
+  <defs>
+    <radialGradient id="petal" cx="0.5" cy="0.15" r="0.9">
+      <stop offset="0" stop-color="#ffe066"/>
+      <stop offset="1" stop-color="#ffbe1f"/>
+    </radialGradient>
+    <radialGradient id="face" cx="0.4" cy="0.32" r="0.85">
+      <stop offset="0" stop-color="#a9713a"/>
+      <stop offset="1" stop-color="#8a5a2b"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="61" rx="16" ry="3" fill="#1d5a2b" opacity="0.2"/>
+  <path d="M32 50 V62" stroke="#2f8f46" stroke-width="5" stroke-linecap="round"/>
+  <path d="M32 55 C24 56 19 52 17 46 C25 45 31 49 32 55Z" fill="#4cb85f"/>
+  <path d="M32 57 C40 58 45 54 47 48 C39 47 33 51 32 57Z" fill="#7cdb88"/>
+  <g fill="url(#petal)" stroke="#f0a500" stroke-width="1.1">
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(0 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(36 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(72 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(108 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(144 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(180 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(216 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(252 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(288 32 30)"/>
+    <ellipse cx="32" cy="8.5" rx="5.6" ry="10" transform="rotate(324 32 30)"/>
+  </g>
+  <circle cx="32" cy="30" r="17" fill="url(#face)" stroke="#74471f" stroke-width="1.6"/>
+  <circle cx="26" cy="26" r="2.6" fill="#3a2110"/>
+  <circle cx="38" cy="26" r="2.6" fill="#3a2110"/>
+  <circle cx="26.8" cy="25.2" r="0.9" fill="#ffffff"/>
+  <circle cx="38.8" cy="25.2" r="0.9" fill="#ffffff"/>
+  <path d="M26 35 Q32 40 38 35" stroke="#3a2110" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="22.5" cy="32" rx="3" ry="2" fill="#c98a55" opacity="0.8"/>
+  <ellipse cx="41.5" cy="32" rx="3" ry="2" fill="#c98a55" opacity="0.8"/>
 </svg>

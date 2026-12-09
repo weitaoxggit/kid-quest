@@ -1,10 +1,25 @@
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <rect x="28" y="32" width="8" height="32" fill="#15803d" />
-  <path d="M32 40 C10 40 10 60 32 60" fill="#166534" />
-  <circle cx="32" cy="24" r="16" fill="#60a5fa" />
-  <rect x="36" y="16" width="24" height="16" rx="4" fill="#60a5fa" />
-  <ellipse cx="60" cy="24" rx="4" ry="6" fill="#1e3a8a" />
-  <circle cx="36" cy="18" r="3" fill="#000000" />
-  <!-- Snow crystals -->
-  <path d="M32 8 L32 12 M20 20 L24 24" stroke="#ffffff" stroke-width="2" />
+  <defs>
+    <linearGradient id="ice" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#c9f0ff"/>
+      <stop offset="1" stop-color="#5fb8f0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="30" cy="61" rx="17" ry="3" fill="#1d4a6b" opacity="0.2"/>
+  <path d="M27 52 V62" stroke="#3f9ecf" stroke-width="5" stroke-linecap="round"/>
+  <path d="M27 56 C19 57 14 53 12 47 C20 46 26 50 27 56Z" fill="#6fd0d8"/>
+  <path d="M27 58 C35 59 40 55 42 49 C34 48 28 52 27 58Z" fill="#a5e8ee"/>
+  <circle cx="28" cy="28" r="19" fill="url(#ice)" stroke="#3f9ecf" stroke-width="1.8"/>
+  <ellipse cx="22" cy="20" rx="8" ry="6" fill="#eafaff" opacity="0.9"/>
+  <path d="M42 20 h13 a8 8 0 0 1 8 8 v2 a8 8 0 0 1 -8 8 h-13Z"
+        fill="url(#ice)" stroke="#3f9ecf" stroke-width="1.8"/>
+  <ellipse cx="61" cy="30" rx="3.2" ry="5.4" fill="#2f7fa8"/>
+  <ellipse cx="28" cy="25" rx="6" ry="6.6" fill="#ffffff" stroke="#3f9ecf" stroke-width="1.4"/>
+  <circle cx="29.5" cy="26" r="3" fill="#1b4a66"/>
+  <circle cx="30.6" cy="24.8" r="1.1" fill="#ffffff"/>
+  <path d="M22 38 Q28 41 34 37.6" stroke="#2f7fa8" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <!-- 雪花 -->
+  <g stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.9">
+    <path d="M14 30 v8 M10 34 h8 M11.2 31.2 l5.6 5.6 M16.8 31.2 l-5.6 5.6"/>
+  </g>
 </svg>
