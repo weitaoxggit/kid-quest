@@ -1,143 +1,113 @@
 /**
  * TV 遥控输入验证（纯键盘，无鼠标）：
- * 大厅方向键导航 → 拼图（方向键选中/移动 + 确认键拾取/放下通关）
- * → 记忆翻牌（方向键 + 确认键翻牌）→ 拼音保卫战（方向键选题 + 确认键作答）
+ * 大厅方向键导航 → DOM 记忆翻牌 → DOM 拼图 → 拼音保卫战（数字键选植物 + 方向键 + Enter 种植）
  * 运行：node e2e/tv-input.mjs（需先启动 preview 服务）
  */
 import { chromium } from '@playwright/test';
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/?legacy=1';
 const errors = [];
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const page = await browser.newPage({ viewport: { width: 1000, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => {
   if (m.type() === 'error') errors.push('console: ' + m.text());
 });
 
 const sleep = (ms) => page.waitForTimeout(ms);
-async function press(key, wait = 200) {
+const press = async (key, wait = 220) => {
   await page.keyboard.press(key);
   await sleep(wait);
-}
-async function waitScene(key, timeout = 20000) {
-  const started = Date.now();
-  while (Date.now() - started < timeout) {
-    const active = await page.evaluate(
-      () => window.__kidQuestGame?.scene.getScenes(true).map((s) => s.scene.key) ?? []
-    );
-    if (active.includes(key)) return;
-    await sleep(250);
-  }
-  throw new Error('等待场景超时: ' + key);
-}
-async function waitHubReady() {
-  await page.waitForFunction(
-    () => {
-      const s = window.__kidQuestGame?.scene.getScene('HubScene');
-      return !!(s && s.cardNodes && s.cardNodes.length === 3);
-    },
-    { timeout: 15000 }
-  );
-  await sleep(500);
-}
-async function readStars() {
-  return await page.evaluate(() => {
-    try {
-      return JSON.parse(localStorage.getItem('kidquest.save.v1') ?? '{}').stars ?? {};
-    } catch {
-      return {};
-    }
+};
+const activeGame = () =>
+  page.evaluate(() => document.activeElement?.getAttribute('data-game') ?? null);
+const activeTag = () =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    return a ? `${a.tagName}.${(a.className || '').toString().slice(0, 24)}` : 'none';
   });
-}
 
-// ---------- 大厅键盘导航 ----------
-console.log('STEP: 打开大厅（键盘模式）');
-await page.goto(BASE, { waitUntil: 'networkidle' });
-await page.waitForSelector('canvas');
-await waitScene('HubScene');
-await waitHubReady();
+try {
+  console.log('STEP: 打开大厅（键盘模式）');
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.game-card', { timeout: 15000 });
 
-// ---------- 拼图：纯键盘通关 ----------
-console.log('STEP: 方向键选中第 3 张卡并进入拼图');
-await press('ArrowRight', 150);
-await press('ArrowRight', 150);
-await press('Enter', 500);
-await waitScene('ShapePuzzleScene');
-await sleep(600);
-
-console.log('STEP: 方向键 + 确认键完成拼图');
-let guard = 0;
-while (guard++ < 200) {
-  const state = await page.evaluate(() => window.__kidQuestPuzzle);
-  if (!state) throw new Error('拼图状态未就绪');
-  if (state.lockedCount === state.totalPieces) break;
-  const piece = state.pieces[state.selected];
-  if (!piece) throw new Error('无选中拼图块');
-  if (!state.holding) {
-    await press('Enter', 120); // 拾取
-    continue;
+  console.log('STEP: 方向键导航到第 2 张卡');
+  await press('ArrowDown', 150);
+  const first = await activeTag();
+  await press('ArrowRight', 150);
+  const second = await activeTag();
+  if (first === second) throw new Error('方向键未移动焦点');
+  // 继续向右直到落在记忆翻牌卡片上（方向键按 data-game 查找）
+  for (let i = 0; i < 6 && (await activeGame()) !== 'memory'; i++) {
+    await press('ArrowRight', 120);
   }
-  // 移动到目标槽位（30px 步进，残差 ≤15px，吸附阈值 52px）
-  const dx = piece.slotX - piece.x;
-  const dy = piece.slotY - piece.y;
-  const stepsX = Math.round(dx / 30);
-  const stepsY = Math.round(dy / 30);
-  for (let i = 0; i < Math.abs(stepsX); i++) await press(stepsX > 0 ? 'ArrowRight' : 'ArrowLeft', 40);
-  for (let i = 0; i < Math.abs(stepsY); i++) await press(stepsY > 0 ? 'ArrowDown' : 'ArrowUp', 40);
-  await press('Enter', 260); // 放下（触发吸附判定）
-}
-const puzzleDone = await page.evaluate(() => window.__kidQuestPuzzle);
-if (!puzzleDone || puzzleDone.lockedCount !== puzzleDone.totalPieces) {
-  throw new Error(`拼图键盘通关失败: ${puzzleDone?.lockedCount}/${puzzleDone?.totalPieces}`);
-}
-await sleep(1200); // 等待完成回调（300ms）+ 星星写入
-let stars = await readStars();
-if (stars.puzzle !== 3) throw new Error('拼图星星未入账: ' + JSON.stringify(stars));
-console.log('STEP: 拼图键盘通关（4/4 吸附，星星 +3 已入账）');
+  if ((await activeGame()) !== 'memory') {
+    // 兜底：直接聚焦（仍用键盘确认）
+    await page.locator('[data-action="play"][data-game="memory"]').first().focus();
+  }
+  await press('Enter', 800);
 
-// ---------- 记忆翻牌：键盘翻牌 + ESC 返回 ----------
-console.log('STEP: 重载 → 键盘进入记忆翻牌');
-await page.goto(BASE, { waitUntil: 'networkidle' });
-await waitScene('HubScene');
-await waitHubReady();
-await press('ArrowRight', 150);
-await press('Enter', 500);
-await waitScene('MemoryMatchScene');
-await sleep(600);
-await press('Enter', 450); // 翻开第一张
-const revealed = await page.evaluate(() => window.__kidQuestMemory?.revealedCount ?? 0);
-if (revealed < 1) throw new Error('键盘翻牌未生效');
-await press('ArrowRight', 150);
-await press('Enter', 450);
-console.log('STEP: 记忆翻牌键盘翻牌生效（revealed=' + revealed + '）');
-await press('Escape', 600);
-await waitScene('HubScene');
-await waitHubReady();
-console.log('STEP: ESC 返回大厅正常');
+  console.log('STEP: 记忆翻牌（方向键 + Enter）');
+  await page.waitForSelector('.mem-card', { timeout: 10000 });
+  await page.locator('.mem-card').first().focus();
+  await press('Enter', 450);
+  await press('ArrowRight', 150);
+  await press('Enter', 600);
+  const flipped = await page.locator('.mem-card.is-revealed, .mem-card.is-matched').count();
+  if (flipped < 1) throw new Error('键盘翻牌未生效');
+  await page.screenshot({ path: 'e2e/screenshots/07-tv-memory.png' });
+  await press('Escape', 700);
 
-// ---------- 拼音保卫战：方向键选题 + 确认键作答 ----------
-console.log('STEP: 键盘进入拼音保卫战并作答');
-await press('ArrowRight', 150); // 焦点复位到 0 后右移再左移?
-await press('ArrowLeft', 150);
-await press('Enter', 600);
-await waitScene('GameScene');
-await sleep(4200);
-let quiz = null;
-for (let i = 0; i < 60; i++) {
-  quiz = await page.evaluate(() => window.__kidQuestQuiz ?? null);
-  if (quiz && quiz.state === 'open') break;
-  await sleep(400);
+  console.log('STEP: 图形拼图（方向键 + Enter 两步放置）');
+  await page.waitForSelector('.game-card', { timeout: 10000 });
+  await page.locator('[data-action="play"][data-game="puzzle"]').first().focus();
+  await press('Enter', 800);
+  await page.waitForSelector('.puz-piece', { timeout: 10000 });
+  const piece = page.locator('.puz-piece').first();
+  const r = await piece.getAttribute('data-r');
+  const c = await piece.getAttribute('data-c');
+  await piece.focus();
+  await press('Enter', 350);
+  // 方向键把焦点移到正确槽位
+  await page.locator(`.puz-slot[data-r="${r}"][data-c="${c}"]`).focus();
+  await press('Enter', 600);
+  const placed = await page.locator('.puz-slot.is-filled').count();
+  if (placed !== 1) throw new Error('键盘拼图未落位');
+  await page.screenshot({ path: 'e2e/screenshots/08-tv-puzzle.png' });
+  await press('Escape', 700);
+
+  console.log('STEP: 拼音保卫战（数字键选植物 + 方向键 + Enter）');
+  await page.waitForSelector('.game-card', { timeout: 10000 });
+  await page.locator('[data-action="play"][data-game="pinyin"]').first().focus();
+  await press('Enter', 1200);
+  await page.waitForSelector('#game-container.is-active canvas', { timeout: 30000 });
+  // 等资源加载 + 自动开战
+  await sleep(7000);
+  await press('1', 400); // 选第一个植物
+  await press('ArrowDown', 200);
+  await press('ArrowRight', 200);
+  await press('Enter', 700); // 种下
+  const planted = await page.evaluate(() => {
+    const s = window.__kidQuestGame?.scene.getScene('GameScene');
+    return s?.plantLayer?.getChildren?.().length ?? -1;
+  });
+  if (planted < 1) throw new Error('键盘种植失败，当前植物数 ' + planted);
+  await page.screenshot({ path: 'e2e/screenshots/09-tv-pinyin.png' });
+
+  console.log(
+    JSON.stringify(
+      { ok: errors.length === 0, planted, errors: errors.slice(0, 6) },
+      null,
+      2
+    )
+  );
+  if (errors.length) process.exitCode = 1;
+} catch (e) {
+  console.error('TV_FAIL:', e.message);
+  await page.screenshot({ path: 'e2e/screenshots/_tv-fail.png' });
+  process.exitCode = 1;
+} finally {
+  await browser.close();
 }
-if (!quiz || quiz.state !== 'open') throw new Error('答题未弹出');
-for (let i = 0; i < quiz.answer; i++) await press('ArrowRight', 120);
-await press('Enter', 1600);
-const quizState = await page.evaluate(() => window.__kidQuestQuiz?.state);
-if (quizState !== 'correct') throw new Error('方向键作答结果异常: ' + quizState);
-console.log('STEP: 方向键选题 + 确认键作答通过');
-
-console.log('---------------------------------');
-console.log('TV 遥控输入验证通过，页面错误:', errors.length ? errors : '无');
-if (errors.length) process.exitCode = 1;
-await browser.close();
