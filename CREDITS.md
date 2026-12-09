@@ -1,4 +1,4 @@
-# Third-Party Open-Source Audio & Asset Attributions (CREDITS)
+# Third-Party Open-Source Audio, Visual & Code Attributions (CREDITS)
 
 All bundled assets run 100% locally offline inside Kid-Quest.
 
@@ -12,14 +12,27 @@ All bundled assets run 100% locally offline inside Kid-Quest.
    - License: **The Unlicense** (Public Domain dedication)
    - URL: https://github.com/davinfifield/mp3-chinese-pinyin-sound
 
-## Hanzi Stroke Order Data
+## Hanzi Stroke Order & Literacy Curriculum References
 - **`hanzi-writer` & `hanzi-writer-data`** (derived from **MakeMeAHanzi**)
   - License: **MIT** / **ARPHIC / LGPL** (bundled offline static character JSON under `public/data/hanzi/`)
+- **`dhjz/hanzi-study`**
+  - License: **MIT**
+  - Usage: Reference for preschool Chinese character progression, early arithmetic, and classical poem read-along curriculum structure.
+  - URL: https://github.com/dhjz/hanzi-study
 
-## Hand Tracking & Speech Recognition Runtime
+## Hand Tracking, Gesture Engine & Speech Recognition Runtime
 - **MediaPipe Tasks Vision** (`hand_landmarker.task` & WASM): **Apache-2.0**
+- **`abouchedidxcode/open-source-hands`** (`src/kit/` gesture engine architecture, 1€ filter tuning, two-hand clap/steer/palm-tilt concepts, and synthetic hand test harness)
+  - License: **MIT**
+  - URL: https://github.com/abouchedidxcode/open-source-hands
 - **sherpa-onnx** (`streaming-zipformer-zh-14M`): **Apache-2.0**
 
-## Fonts & Visual Assets
+## Visual Assets, UI Kits & Fonts
+- **Microsoft Fluent UI Emoji** (`microsoft/fluentui-emoji` — optional offline 3D icon pack synced via `scripts/sync-visual-assets.mjs`)
+  - License: **MIT**
+  - URL: https://github.com/microsoft/fluentui-emoji
+- **Kenney Game Assets** (UI Pack / Game Icons — optional offline UI texture pack synced via `scripts/sync-visual-assets.mjs`)
+  - License: **CC0 1.0 Universal** (Public Domain)
+  - URL: https://kenney.nl/assets
 - **站酷快乐体 (`ZCOOLKuaiLe-Regular.ttf`)**: **SIL Open Font License 1.1**
-- **UI & Character Vector Art (`CandyKit`, `CharacterRig`, `GardenStage`)**: Original procedural/SVG art created for Kid-Quest.
+- **Paper-Craft Storybook Vector Art (`v3/render/Artwork.ts`, `CandyKit`, `CharacterRig`, `GardenStage`)**: Original procedural/SVG art created for Kid-Quest.
