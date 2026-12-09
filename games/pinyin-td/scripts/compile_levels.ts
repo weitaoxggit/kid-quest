@@ -45,6 +45,8 @@ function compileLevels() {
   const levelsDir = path.resolve(__dirname, '../data/levels');
   const outDir = path.resolve(__dirname, '../src/data/compiled');
   const outFile = path.join(outDir, 'levels.json');
+  // 运行时通过 Phaser 的 load.json 从 public 读取，需要同步一份
+  const publicOutDir = path.resolve(__dirname, '../public/assets/data/compiled');
 
   if (!fs.existsSync(levelsDir)) {
     fs.mkdirSync(levelsDir, { recursive: true });
@@ -112,8 +114,12 @@ waves:
   }
 
   if (!hasErrors) {
-    fs.writeFileSync(outFile, JSON.stringify(levelsData, null, 2));
+    const json = JSON.stringify(levelsData, null, 2);
+    fs.writeFileSync(outFile, json);
+    fs.mkdirSync(publicOutDir, { recursive: true });
+    fs.writeFileSync(path.join(publicOutDir, 'levels.json'), json);
     console.log(`All levels compiled successfully to ${outFile}`);
+    console.log(`Runtime copy synced to ${publicOutDir}`);
   } else {
     console.warn('Compilation finished with errors. Output file may not be complete.');
   }
