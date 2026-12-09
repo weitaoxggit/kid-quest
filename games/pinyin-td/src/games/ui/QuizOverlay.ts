@@ -2,6 +2,11 @@ import Phaser from 'phaser';
 import type { QuizQuestion } from '@/games/content/questions';
 import { playTts } from '@/games/kit/audio';
 import { addWrong } from '@/games/kit/save';
+import { asrAvailable, listenOnce } from '@/app/speech/asr';
+import { bumpCombo, resetCombo } from '@/app/effects';
+import { maybeReadAlong } from '@/app/guide/ReadAlong';
+import { playQuestionVoice } from '@/app/voice';
+import { BLEND_LABEL } from '@/app/speech/blends';
 
 export type QuizDoneHandler = (correct: boolean) => void;
 
@@ -19,6 +24,7 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
   private optionNodes: Phaser.GameObjects.Container[] = [];
   private hitZones: Phaser.GameObjects.Zone[] = [];
   private hintLabel: Phaser.GameObjects.Text | null = null;
+  private promptText: Phaser.GameObjects.Text | null = null;
   private skipLabel: Phaser.GameObjects.Text | null = null;
   private keyHandlers: Array<{ name: string; fn: () => void }> = [];
   private cardX = 400;
@@ -26,6 +32,10 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
   private focusIndex = 0;
   private focusG: Phaser.GameObjects.Graphics | null = null;
   private optionPos: Array<{ x: number; y: number; w: number; h: number }> = [];
+  /** DOM 命中层：让手势磁吸/停留也能选中答题选项 */
+  private overlays: HTMLButtonElement[] = [];
+  private overlayTimer = 0;
+  private destroyed = false;
 
   constructor(scene: Phaser.Scene, question: QuizQuestion, onDone: QuizDoneHandler) {
     super(scene, 0, 0);
@@ -42,7 +52,72 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
 
     this.build();
     this.bindKeys();
-    scene.time.delayedCall(250, () => playTts(scene, question.speakId));
+    this.buildOverlays();
+    scene.time.delayedCall(250, () => playQuestionVoice(question.speakId));
+    // 题目念完后开麦：孩子直接读，读对就自动选中
+    scene.time.delayedCall(2200, () => void this.startVoiceAnswer());
+  }
+
+  private async startVoiceAnswer(): Promise<void> {
+    if (this.destroyed || this.resolved) return;
+    const ok = await asrAvailable();
+    if (!ok || this.destroyed || this.resolved) return;
+    if (this.hintLabel) this.hintLabel.setText('🎤 我在听……读出来也可以');
+    const res = await listenOnce(
+      this.question.options.map((o) => o.label),
+      6500
+    );
+    if (this.destroyed || this.resolved) return;
+    if (res?.index != null) {
+      this.choose(res.index);
+      return;
+    }
+    if (this.hintLabel) this.hintLabel.setText('选一个，点一下 · 也可以读出来');
+  }
+
+  /**
+   * 透明 DOM 命中层：手势光标只能吸附 DOM 元素，画布内绘制的按钮它看不见。
+   * 每 200ms 同步一次位置，窗口/画布尺寸变化也能跟上。
+   */
+  private buildOverlays(): void {
+    this.optionPos.forEach((p, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quiz-hit';
+      btn.dataset.gestureTarget = '';
+      btn.setAttribute('aria-label', this.question.options[i]?.label ?? `选项 ${i + 1}`);
+      btn.addEventListener('click', () => this.choose(i));
+      document.body.appendChild(btn);
+      this.overlays.push(btn);
+    });
+    this.syncOverlays();
+    this.overlayTimer = window.setInterval(() => this.syncOverlays(), 200);
+  }
+
+  private syncOverlays(): void {
+    if (this.destroyed) return;
+    const rect = this.hostScene.game.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cam = this.hostScene.cameras.main;
+    const sx = rect.width / this.hostScene.scale.width;
+    const sy = rect.height / this.hostScene.scale.height;
+    this.overlays.forEach((el, i) => {
+      const p = this.optionPos[i];
+      if (!p) return;
+      const wx = this.x + this.cardX + p.x;
+      const wy = this.y + this.cardY + p.y;
+      el.style.left = `${rect.left + (wx - cam.scrollX) * sx - (p.w * sx) / 2}px`;
+      el.style.top = `${rect.top + (wy - cam.scrollY) * sy - (p.h * sy) / 2}px`;
+      el.style.width = `${p.w * sx}px`;
+      el.style.height = `${p.h * sy}px`;
+    });
+  }
+
+  private removeOverlays(): void {
+    window.clearInterval(this.overlayTimer);
+    this.overlayTimer = 0;
+    this.overlays.forEach((el) => el.remove());
+    this.overlays = [];
   }
 
   private build(): void {
@@ -62,25 +137,26 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
 
     const bg = this.hostScene.add.graphics();
     bg.fillStyle(0xfff7e6, 1);
-    bg.fillRoundedRect(-350, -190, 700, 380, 26);
+    bg.fillRoundedRect(-350, -215, 700, 430, 26);
     bg.lineStyle(6, 0xf59e0b, 1);
-    bg.strokeRoundedRect(-350, -190, 700, 380, 26);
+    bg.strokeRoundedRect(-350, -215, 700, 430, 26);
     card.add(bg);
 
     const prompt = this.hostScene.add
-      .text(0, -142, this.question.prompt, {
+      .text(0, -178, this.question.prompt, {
         fontFamily: 'Microsoft YaHei, sans-serif',
-        fontSize: '28px',
-        color: '#7c3aed',
+        fontSize: '32px',
+        color: '#6d28d9',
         fontStyle: 'bold',
         align: 'center',
         wordWrap: { width: 620 },
       })
       .setOrigin(0.5);
     card.add(prompt);
+    this.promptText = prompt;
 
     // 重听按钮
-    const replay = this.hostScene.add.container(300, -148);
+    const replay = this.hostScene.add.container(300, -184);
     const replayBg = this.hostScene.add.graphics();
     replayBg.fillStyle(0xfde68a, 1);
     replayBg.fillCircle(0, 0, 24);
@@ -94,19 +170,27 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
         new Phaser.Geom.Rectangle(-26, -26, 52, 52),
         Phaser.Geom.Rectangle.Contains
       )
-      .on('pointerdown', () => playTts(this.hostScene, this.question.speakId));
+      .on('pointerdown', () => playQuestionVoice(this.question.speakId));
     card.add(replay);
 
+    // 2×2 大按钮：手势横移距离短一半，捏合更容易命中
     const n = this.question.options.length;
-    const btnW = n >= 3 ? 196 : 236;
-    const btnH = 196;
-    const gap = n >= 3 ? 22 : 36;
-    const totalW = n * btnW + (n - 1) * gap;
+    const cols = 2;
+    const rows = Math.ceil(n / cols);
+    const btnW = n === 2 ? 300 : 282;
+    const btnH = n === 2 ? 184 : 148;
+    const gapX = 26;
+    const gapY = 16;
+    const totalW = cols * btnW + (cols - 1) * gapX;
+    const totalH = rows * btnH + (rows - 1) * gapY;
     const startX = -totalW / 2 + btnW / 2;
+    const startY = -totalH / 2 + btnH / 2 + 8;
 
     this.question.options.forEach((opt, i) => {
-      const x = startX + i * (btnW + gap);
-      const node = this.hostScene.add.container(x, 26);
+      const x =
+        n === 3 && i === 2 ? 0 : startX + (i % cols) * (btnW + gapX);
+      const y = startY + Math.floor(i / cols) * (btnH + gapY);
+      const node = this.hostScene.add.container(x, y);
       const g = this.hostScene.add.graphics();
       g.fillStyle(0xffffff, 1);
       g.fillRoundedRect(-btnW / 2, -btnH / 2, btnW, btnH, 20);
@@ -117,25 +201,26 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
       if (opt.emoji) {
         node.add(
           this.hostScene.add
-            .text(0, -22, opt.emoji, { fontSize: '68px' })
+            .text(-btnW * 0.2, 0, opt.emoji, { fontSize: '64px' })
             .setOrigin(0.5)
         );
         node.add(
           this.hostScene.add
-            .text(0, 62, opt.label, {
+            .text(btnW * 0.22, 0, opt.label, {
               fontFamily: 'Microsoft YaHei, sans-serif',
-              fontSize: '26px',
+              fontSize: '28px',
               color: '#1f2937',
+              wordWrap: { width: btnW * 0.5 },
             })
             .setOrigin(0.5)
         );
       } else {
         node.add(
           this.hostScene.add
-            .text(0, 6, opt.label, {
+            .text(0, 0, opt.label, {
               fontFamily: 'Microsoft YaHei, sans-serif',
-              fontSize: '76px',
-              color: '#1f2937',
+              fontSize: '96px',
+              color: '#111827',
               fontStyle: 'bold',
             })
             .setOrigin(0.5)
@@ -144,21 +229,21 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
 
       node
         .setSize(btnW, btnH)
-        .on('pointerover', () => node.setScale(1.05))
+        .on('pointerover', () => node.setScale(1.04))
         .on('pointerout', () => node.setScale(1));
 
       card.add(node);
       this.optionNodes.push(node);
-      this.optionPos.push({ x, y: 26, w: btnW, h: btnH });
+      this.optionPos.push({ x, y, w: btnW, h: btnH });
 
       // 顶层命中区（避免容器嵌套导致遮罩抢走点击；与画面同步定位）
       const zone = this.hostScene.add
-        .zone(this.x + this.cardX + x, this.y + this.cardY + 26, btnW, btnH)
+        .zone(this.x + this.cardX + x, this.y + this.cardY + y, btnW, btnH)
         .setOrigin(0.5)
         .setDepth(2100)
         .setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => {
-        node.setScale(1.05);
+        node.setScale(1.04);
         this.setFocus(i);
       });
       zone.on('pointerout', () => node.setScale(1));
@@ -172,7 +257,7 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
     this.setFocus(0);
 
     this.hintLabel = this.hostScene.add
-      .text(0, 158, '点一点卡片 · 方向键选择 + 确认键作答', {
+      .text(0, 178, '选一个，点一下', {
         fontFamily: 'Microsoft YaHei, sans-serif',
         fontSize: '18px',
         color: '#92400e',
@@ -238,7 +323,19 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
     if (this.resolved) return;
     if (index === this.question.answer) {
       this.resolved = true;
+      bumpCombo();
       playTts(this.hostScene, 'ui_correct');
+      // 拼读题：答对时把 b + a = ba 合成结果亮出来
+      const blend = BLEND_LABEL[this.question.speakId];
+      if (blend && this.promptText) {
+        this.promptText.setText(`${blend.initial} + ${blend.final} = ${blend.syllable}`);
+        this.hostScene.tweens.add({
+          targets: this.promptText,
+          scale: 1.18,
+          duration: 200,
+          yoyo: true,
+        });
+      }
       const node = this.optionNodes[index];
       if (node) {
         const g = node.getAt(0) as Phaser.GameObjects.Graphics;
@@ -255,9 +352,14 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
           repeat: 1,
         });
       }
-      this.hostScene.time.delayedCall(780, () => this.finish(true));
+      this.hostScene.time.delayedCall(780, () => {
+        const label = this.question.options[this.question.answer]?.label ?? '';
+        // 答对后跟读一次：把选择变成开口
+        maybeReadAlong(label, () => this.finish(true));
+      });
     } else {
       this.wrongCount++;
+      resetCombo();
       addWrong(this.question.id);
       playTts(this.hostScene, 'ui_wrong');
       const node = this.optionNodes[index];
@@ -277,12 +379,14 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
 
   private showHint(): void {
     if (!this.hintLabel || this.skipLabel) return;
-    this.hintLabel.setText('提示：是这个哦～');
+    this.hintLabel.setText('是这个哦，听一听～');
+    // 再念一遍正确读音，让孩子把"形状"和"声音"对上
+    this.hostScene.time.delayedCall(320, () => playQuestionVoice(this.question.speakId));
     const correct = this.optionNodes[this.question.answer];
     if (correct) {
       this.hostScene.tweens.add({
         targets: correct,
-        scale: 1.1,
+        scale: 1.08,
         duration: 380,
         yoyo: true,
         repeat: -1,
@@ -290,7 +394,7 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
       });
     }
     this.skipLabel = this.hostScene.add
-      .text(0, 190, '先跳过，下次再答 →', {
+      .text(0, 208, '先跳过，下次再答 →', {
         fontFamily: 'Microsoft YaHei, sans-serif',
         fontSize: '18px',
         color: '#64748b',
@@ -315,6 +419,8 @@ export class QuizOverlay extends Phaser.GameObjects.Container {
   }
 
   public destroy(fromScene?: boolean): void {
+    this.destroyed = true;
+    this.removeOverlays();
     this.removeKeys();
     this.hitZones.forEach((z) => z.destroy());
     this.hitZones = [];

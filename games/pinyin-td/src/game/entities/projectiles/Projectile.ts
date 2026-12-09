@@ -57,6 +57,14 @@ export abstract class Projectile extends Phaser.Physics.Arcade.Image {
     this.source = data.source || null;
     this.projectileType = data.type || 'normal';
 
+    // 从对象池取出时 body 是禁用状态：必须重新启用并归位，
+    // 否则子弹会堆在发射点不动（僵尸永远打不死）。
+    const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+    if (body) {
+      body.enable = true;
+      body.reset(this.x, this.y);
+    }
+
     // 更新速度
     this.setVelocityX(this.speed);
   }
@@ -75,7 +83,7 @@ export abstract class Projectile extends Phaser.Physics.Arcade.Image {
    */
   public update(): void {
     // 检查是否超出屏幕
-    if (this.x > 900) {
+    if (this.x > 1200) {
       this.recycle();
       return;
     }

@@ -25,10 +25,36 @@ export class AudioManager {
   // 音量设置
   private masterVolume: number = 1.0;
   private sfxVolume: number = 1.0;
-  private bgmVolume: number = 0.5;
+  private bgmVolume: number = 0.34;
 
   // 是否静音
   private isMuted: boolean = false;
+
+  /** 语音期间压低 BGM，避免盖住念题（由 voice.ts 派发） */
+  private voiceHandler = (e: Event) => {
+    const on = !!(e as CustomEvent<{ speaking?: boolean }>).detail?.speaking;
+    if (!this.currentBgm) return;
+    const sound = this.bgm.get(this.currentBgm);
+    if (!sound) return;
+    try {
+      this.scene.tweens.killTweensOf(sound);
+    } catch {
+      /* ignore */
+    }
+    const vol = (on ? 0.1 : this.bgmVolume) * this.masterVolume;
+    if (sound instanceof Phaser.Sound.WebAudioSound) sound.setVolume(vol);
+    else (sound as unknown as { volume: number }).volume = vol;
+  };
+
+  /** 麦克风在听时静音整个游戏，避免自己的声音被录进去 */
+  private listeningHandler = (e: Event) => {
+    const on = !!(e as CustomEvent<{ on?: boolean }>).detail?.on;
+    try {
+      this.scene.sound.volume = on ? 0 : 1;
+    } catch {
+      /* ignore */
+    }
+  };
 
   // 程序化音频生成器（作为后备）
   private proceduralAudio: ProceduralAudio;
@@ -64,6 +90,11 @@ export class AudioManager {
    * 初始化音频
    */
   public init(): void {
+    // 语音开始/结束时压低/恢复 BGM（先移除再注册，避免重复）
+    window.removeEventListener('kidquest:voice', this.voiceHandler);
+    window.addEventListener('kidquest:voice', this.voiceHandler);
+    window.removeEventListener('kidquest:listening', this.listeningHandler);
+    window.addEventListener('kidquest:listening', this.listeningHandler);
     // 创建音效实例（仅当资源存在时）
     SFX_CONFIGS.forEach((config) => {
       // 检查资源是否成功加载

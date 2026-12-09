@@ -119,7 +119,7 @@ export class MemoryMatchScene extends Phaser.Scene {
     kb.on('keydown-SPACE', () => this.flipAt(this.cursor));
     kb.on('keydown-ESC', () => {
       playTts(this, 'ui_back');
-      this.scene.start('HubScene');
+      this.game.events.emit('kidquest:home');
     });
     void count;
   }
@@ -186,7 +186,7 @@ export class MemoryMatchScene extends Phaser.Scene {
       .setInteractive(new Phaser.Geom.Rectangle(-54, -20, 108, 40), Phaser.Geom.Rectangle.Contains)
       .on('pointerdown', () => {
         playTts(this, 'ui_back');
-        this.scene.start('HubScene');
+        this.game.events.emit('kidquest:home');
       });
   }
 

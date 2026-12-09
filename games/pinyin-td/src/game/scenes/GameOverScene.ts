@@ -213,10 +213,10 @@ export class GameOverScene extends BaseScene {
     this.audioManager?.playSfx('button_click');
     this.transitionOut(300, () => {
       if (this.isVictory) {
-        // TODO: 加载下一关
-        this.scene.start('GameScene', { levelId: '1-2' });
+        // 目前只有 1-1，胜利后重玩同一关（后续关卡接入再改）
+        this.scene.start('GameScene', { levelId: '1-1' });
       } else {
-        this.scene.start('GameScene');
+        this.scene.start('GameScene', { levelId: '1-1' });
       }
     });
   }
@@ -228,7 +228,7 @@ export class GameOverScene extends BaseScene {
     // 播放按钮音效
     this.audioManager?.playSfx('button_click');
     this.transitionOut(300, () => {
-      this.scene.start('MenuScene');
+      this.game.events.emit('kidquest:home');
     });
   }
 }

@@ -146,7 +146,7 @@ export class PauseScene extends BaseScene {
     this.transitionOut(200, () => {
       this.scene.stop();
       this.scene.stop('GameScene');
-      this.scene.start('MenuScene');
+      this.game.events.emit('kidquest:home');
     });
   }
 

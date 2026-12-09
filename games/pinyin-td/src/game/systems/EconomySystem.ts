@@ -41,6 +41,11 @@ export class EconomySystem {
   private sunPool!: ObjectPool<PooledSun>;
   private activeSuns: Phaser.GameObjects.Container[] = [];
 
+  // 儿童模式：阳光自动增长（每秒 +10），不必抢着点
+  private passiveIncome = 0;
+  private passiveAccum = 0;
+  private started = false;
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.audioManager = (this.scene as unknown as IGameScene).game.registry.get(
@@ -66,6 +71,7 @@ export class EconomySystem {
    */
   public start(): void {
     // 启动自然掉落阳光
+    this.started = true;
     this.startFallingSunSpawner();
     console.log('EconomySystem spawner started');
   }
@@ -435,7 +441,13 @@ export class EconomySystem {
    * 更新
    */
   public update(delta: number): void {
-    // 可以在这里更新需要每帧处理的经济逻辑
+    // 儿童模式：阳光随时间自动增长，孩子不用为了阳光手忙脚乱
+    if (!this.started) return;
+    this.passiveAccum += delta;
+    while (this.passiveAccum >= 1000) {
+      this.passiveAccum -= 1000;
+      this.addSun(this.passiveIncome || 10, 'falling');
+    }
   }
 
   /**

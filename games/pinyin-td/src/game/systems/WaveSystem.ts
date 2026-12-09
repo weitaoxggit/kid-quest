@@ -207,7 +207,7 @@ export class WaveSystem {
     const targetRow = row ?? Phaser.Math.Between(0, gridRows - 1);
 
     // 计算生成位置（屏幕右侧）
-    const spawnX = 850;
+    const spawnX = 760;
     const spawnY = 80 + targetRow * 100 + 50; // 基于网格系统
 
     // 发送僵尸生成事件

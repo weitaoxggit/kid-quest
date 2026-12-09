@@ -30,7 +30,7 @@ export class PlantCard extends Phaser.GameObjects.Container {
 
     // 背景
     this.bg = scene.add.graphics();
-    this.drawBackground(0x422006); // 棕色木质感
+    this.drawBackground(0xfffdf5); // 奶油白卡片
     this.add(this.bg);
 
     // 植物图标（真实贴图）
@@ -47,12 +47,12 @@ export class PlantCard extends Phaser.GameObjects.Container {
     }
 
     // 阳光成本
-    const sunIcon = scene.add.circle(-15, 25, 8, 0xfcd34d);
+    const sunIcon = scene.add.circle(-15, 25, 8, 0xffc02e);
     this.add(sunIcon);
 
     this.costText = scene.add.text(5, 25, config.cost.toString(), {
       fontSize: '14px',
-      color: '#fcd34d',
+      color: '#8a5b12',
       fontStyle: 'bold',
     });
     this.costText.setOrigin(0, 0.5);
@@ -69,13 +69,13 @@ export class PlantCard extends Phaser.GameObjects.Container {
 
     this.on('pointerover', () => {
       if (this.isAvailable) {
-        this.drawBackground(0x334155);
+        this.drawBackground(0xfff1d2);
         this.setScale(1.05);
       }
     });
 
     this.on('pointerout', () => {
-      this.drawBackground(0x1e293b);
+      this.drawBackground(0xfffdf5);
       this.setScale(1.0);
     });
 
@@ -95,19 +95,21 @@ export class PlantCard extends Phaser.GameObjects.Container {
 
   private drawBackground(color: number): void {
     this.bg.clear();
-    this.bg.fillStyle(color, 0.9);
-    this.bg.fillRoundedRect(-30, -40, 60, 80, 5);
-    this.bg.lineStyle(2, 0x475569, 1);
-    this.bg.strokeRoundedRect(-30, -40, 60, 80, 5);
+    this.bg.fillStyle(color, 0.97);
+    this.bg.fillRoundedRect(-30, -40, 60, 80, 10);
+    this.bg.lineStyle(2.6, 0xffc24b, 1);
+    this.bg.strokeRoundedRect(-30, -40, 60, 80, 10);
+    this.bg.fillStyle(0xffffff, 0.55);
+    this.bg.fillRoundedRect(-26, -36, 52, 22, 8);
   }
 
   public setAffordable(canAfford: boolean): void {
     if (canAfford) {
       this.setAlpha(1);
-      this.costText.setColor('#fcd34d');
+      this.costText.setColor('#8a5b12');
     } else {
-      this.setAlpha(0.6);
-      this.costText.setColor('#ef4444');
+      this.setAlpha(0.55);
+      this.costText.setColor('#d13b3b');
     }
   }
 

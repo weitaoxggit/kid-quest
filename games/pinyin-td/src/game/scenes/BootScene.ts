@@ -46,7 +46,7 @@ export class BootScene extends BaseScene {
     const centerX = width / 2;
     const centerY = height / 2;
     this.add.rectangle(centerX, centerY, width, height, 0x1a1a2e);
-    this.createText(centerX, centerY - 100, '植物大战僵尸', {
+    this.createText(centerX, centerY - 100, '宝贝闯关', {
       fontSize: '48px',
       color: '#4ade80',
     }).setOrigin(0.5);
@@ -232,7 +232,9 @@ export class BootScene extends BaseScene {
   }
 
   private transitionToMenu(): void {
-    this.scene.start('HubScene');
+    // 大厅由 DOM 外壳渲染：这里只宣告资源就绪，不切换场景
+    this.registry.set('assets-ready', true);
+    this.game.events.emit('assets-ready');
   }
 
   protected onCreate(): void {

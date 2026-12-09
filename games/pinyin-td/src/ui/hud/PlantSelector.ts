@@ -35,10 +35,10 @@ export class PlantSelector extends Phaser.GameObjects.Container {
     const totalWidth = plants.length * 70 + 20;
 
     this.bg.clear();
-    this.bg.fillStyle(0x000000, 0.4);
-    this.bg.fillRoundedRect(-10, -45, totalWidth, 90, 10);
-    this.bg.lineStyle(2, 0x78350f, 0.8);
-    this.bg.strokeRoundedRect(-10, -45, totalWidth, 90, 10);
+    this.bg.fillStyle(0xffffff, 0.72);
+    this.bg.fillRoundedRect(-10, -45, totalWidth, 90, 16);
+    this.bg.lineStyle(2.6, 0xffd88a, 0.95);
+    this.bg.strokeRoundedRect(-10, -45, totalWidth, 90, 16);
 
     plants.forEach((config, index) => {
       const card = new PlantCard(

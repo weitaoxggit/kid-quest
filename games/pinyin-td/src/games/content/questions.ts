@@ -3,7 +3,8 @@
  * 每个题目对应一条预生成 TTS（speakId），选项为 emoji 或字母/数字。
  */
 
-export type KidLevel = 'middle' | 'senior' | 'grade1';
+import type { KidLevel } from '@/games/kit/save';
+export type { KidLevel };
 
 export interface QuizOption {
   label: string;
@@ -13,7 +14,7 @@ export interface QuizOption {
 export interface QuizQuestion {
   id: string;
   level: KidLevel;
-  topic: 'pinyin' | 'letter' | 'number' | 'word';
+  topic: 'pinyin' | 'letter' | 'number' | 'word' | 'blend';
   /** 预生成 TTS id（见 tools/tts/manifest.csv） */
   speakId: string;
   /** 屏幕上的题干（家长/识字孩子可读） */
@@ -51,6 +52,11 @@ export const QUESTIONS: QuizQuestion[] = [
   { id: 'n-7', level: 'middle', topic: 'number', speakId: 'num_7', prompt: '听一听，哪个是七？', options: [{ label: '7' }, { label: '2' }], answer: 0 },
   { id: 'n-9', level: 'middle', topic: 'number', speakId: 'num_9', prompt: '听一听，哪个是九？', options: [{ label: '9' }, { label: '6' }], answer: 0 },
 
+  // ===== 中班：语音拼读（听 b—a—ba，自己合起来）=====
+  { id: 'blend-ba-m', level: 'middle', topic: 'blend', speakId: 'blend_ba', prompt: 'b + a 拼一拼，是哪个？', options: [{ label: 'ba' }, { label: 'ma' }], answer: 0 },
+  { id: 'blend-ma-m', level: 'middle', topic: 'blend', speakId: 'blend_ma', prompt: 'm + a 拼一拼，是哪个？', options: [{ label: 'ma' }, { label: 'ba' }], answer: 0 },
+  { id: 'blend-bo-m', level: 'middle', topic: 'blend', speakId: 'blend_bo', prompt: 'b + o 拼一拼，是哪个？', options: [{ label: 'bo' }, { label: 'po' }], answer: 0 },
+
   // ===== 大班：三选一（听音/拼读/数字）=====
   { id: 's-py-b', level: 'senior', topic: 'pinyin', speakId: 'py_b', prompt: '听一听，哪个是 b？', options: [{ label: 'b' }, { label: 'p' }, { label: 'd' }], answer: 0 },
   { id: 's-py-p', level: 'senior', topic: 'pinyin', speakId: 'py_p', prompt: '听一听，哪个是 p？', options: [{ label: 'p' }, { label: 'b' }, { label: 'q' }], answer: 0 },
@@ -63,6 +69,19 @@ export const QUESTIONS: QuizQuestion[] = [
   { id: 's-w-cat', level: 'senior', topic: 'word', speakId: 'word_cat', prompt: '听一听，哪个是小猫？', options: [{ label: '小猫', emoji: '🐱' }, { label: '小狗', emoji: '🐶' }, { label: '兔子', emoji: '🐰' }], answer: 0 },
   { id: 's-n-3', level: 'senior', topic: 'number', speakId: 'num_3', prompt: '听一听，哪个是三？', options: [{ label: '3' }, { label: '5' }, { label: '8' }], answer: 0 },
   { id: 's-n-7', level: 'senior', topic: 'number', speakId: 'num_7', prompt: '听一听，哪个是七？', options: [{ label: '7' }, { label: '2' }, { label: '9' }], answer: 0 },
+
+  // ===== 大班：三选一语音拼读 =====
+  { id: 's-blend-ba', level: 'senior', topic: 'blend', speakId: 'blend_ba', prompt: 'b + a = ?', options: [{ label: 'ba' }, { label: 'pa' }, { label: 'ma' }], answer: 0 },
+  { id: 's-blend-ma', level: 'senior', topic: 'blend', speakId: 'blend_ma', prompt: 'm + a = ?', options: [{ label: 'ma' }, { label: 'ba' }, { label: 'na' }], answer: 0 },
+  { id: 's-blend-pa', level: 'senior', topic: 'blend', speakId: 'blend_pa', prompt: 'p + a = ?', options: [{ label: 'pa' }, { label: 'ba' }, { label: 'bo' }], answer: 0 },
+  { id: 's-blend-po', level: 'senior', topic: 'blend', speakId: 'blend_po', prompt: 'p + o = ?', options: [{ label: 'po' }, { label: 'bo' }, { label: 'mo' }], answer: 0 },
+  { id: 's-blend-mi', level: 'senior', topic: 'blend', speakId: 'blend_mi', prompt: 'm + i = ?', options: [{ label: 'mi' }, { label: 'ni' }, { label: 'mu' }], answer: 0 },
+  { id: 's-blend-ni', level: 'senior', topic: 'blend', speakId: 'blend_ni', prompt: 'n + i = ?', options: [{ label: 'ni' }, { label: 'mi' }, { label: 'na' }], answer: 0 },
+  { id: 's-blend-da', level: 'senior', topic: 'blend', speakId: 'blend_da', prompt: 'd + a = ?', options: [{ label: 'da' }, { label: 'ta' }, { label: 'na' }], answer: 0 },
+  { id: 's-blend-ta', level: 'senior', topic: 'blend', speakId: 'blend_ta', prompt: 't + a = ?', options: [{ label: 'ta' }, { label: 'da' }, { label: 'la' }], answer: 0 },
+  { id: 's-blend-gu', level: 'senior', topic: 'blend', speakId: 'blend_gu', prompt: 'g + u = ?', options: [{ label: 'gu' }, { label: 'ku' }, { label: 'hu' }], answer: 0 },
+  { id: 's-blend-ku', level: 'senior', topic: 'blend', speakId: 'blend_ku', prompt: 'k + u = ?', options: [{ label: 'ku' }, { label: 'gu' }, { label: 'hu' }], answer: 0 },
+  { id: 's-blend-hu', level: 'senior', topic: 'blend', speakId: 'blend_hu', prompt: 'h + u = ?', options: [{ label: 'hu' }, { label: 'gu' }, { label: 'ku' }], answer: 0 },
 ];
 
 /** 所有需要预加载的 TTS id */
@@ -71,8 +90,9 @@ export const ALL_SPEAK_IDS: string[] = [
 ];
 
 export function questionsForLevel(level: KidLevel): QuizQuestion[] {
+  // 小班复用中班题池（全部是 2 选 1），大班/一年级用三选一
   const pool = QUESTIONS.filter((q) =>
-    level === 'senior' ? q.level === 'senior' : q.level === 'middle'
+    level === 'senior' || level === 'grade1' ? q.level === 'senior' : q.level === 'middle'
   );
   const arr = [...pool];
   for (let i = arr.length - 1; i > 0; i--) {

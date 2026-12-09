@@ -18,6 +18,9 @@ import type { LevelConfig } from '@/types/config';
 import { Plant } from '@entities/plants/Plant';
 import { Zombie } from '@entities/zombies/Zombie';
 import { AudioManager } from '@managers/AudioManager';
+
+/** 手势模式：屏幕顶部这一比例映射到 HUD（植物卡/铲子/暂停） */
+const GESTURE_HUD_RATIO = 0.16;
 import { SoundEffect, BackgroundMusic } from '@config/AudioConfig';
 import { ProjectilePool } from '@game/utils/ObjectPool';
 import { SunDisplay } from '@ui/hud/SunDisplay';
@@ -71,6 +74,14 @@ export class GameScene extends BaseScene {
   private selectedPlant: string | null = null;
   private selectedPlantCost: number = 0;
   private isPaused: boolean = false;
+  // 遥控/键盘的格子光标
+  private kbRow = 2;
+  private kbCol = 4;
+  private kbCursor: Phaser.GameObjects.Graphics | null = null;
+  // 手势吸附的格子（孩子只需把高亮移到目标，不必精确点）
+  private gestureCell: { row: number; col: number } | null = null;
+  private gestureG: Phaser.GameObjects.Graphics | null = null;
+  private gestureScrollTarget = 0;
   private isGameOver: boolean = false;
 
   private plantPreview: Phaser.GameObjects.Container | null = null;
@@ -85,6 +96,7 @@ export class GameScene extends BaseScene {
   private quizActive: boolean = false;
   private quizQueue: QuizQuestion[] = [];
   private quizLoop: Phaser.Time.TimerEvent | null = null;
+  private rescueTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -173,8 +185,9 @@ export class GameScene extends BaseScene {
 
     this.projectileLayer?.children.iterate((c: any) => {
       if (c.active && c.update) {
+        // 先记旧位置，再移动：下一帧用「旧→新」线段做碰撞
+        (c as { __prevX?: number }).__prevX = c.x;
         c.update();
-        // 填充到对应的路
         this.projectilesByRow.get(c.getRow())?.push(c);
       }
       return true;
@@ -182,8 +195,37 @@ export class GameScene extends BaseScene {
 
     this.updatePlantPreview();
 
+    // 手势高亮格子时，相机平滑跟随，保证 9 列里靠右的格子也能看到
+    if (this.gestureCell) {
+      const cam = this.cameras.main;
+      if (Math.abs(cam.scrollX - this.gestureScrollTarget) > 0.6) {
+        cam.scrollX = Phaser.Math.Linear(cam.scrollX, this.gestureScrollTarget, 0.16);
+        this.drawGestureCell();
+      }
+    }
+
     // 执行分路碰撞检测
     this.handleLaneCollisions();
+
+    // 调试/自动化：观察战斗是否在推进（每 32 帧一次，避免 GC 压力）
+    if ((this.game.loop.frame & 31) === 0) {
+      (window as any).__kidQuestDebug = {
+        paused: this.isPaused,
+        plants: this.plants.size,
+        zombies: this.zombies.map((z) => ({
+          x: Math.round(z.x),
+          row: z.getRow(),
+          hp: (z as unknown as { currentHealth?: number }).currentHealth,
+        })),
+        shots: this.projectileLayer?.children.size ?? 0,
+        rows: [0, 1, 2, 3, 4].map((i) => ({
+          z: (this.zombiesByRow.get(i) ?? []).map((z) => Math.round(z.x)),
+          p: (this.projectilesByRow.get(i) ?? [])
+            .filter((p) => p.active)
+            .map((p) => Math.round(p.x)),
+        })),
+      };
+    }
   }
 
   private handleLaneCollisions(): void {
@@ -231,8 +273,11 @@ export class GameScene extends BaseScene {
       for (const proj of rowProjectiles) {
         if (!proj.active) continue; // Might have been recycled by torchwood
         for (const zombie of rowZombies) {
-          // AABB 碰撞检测
-          if (Math.abs(proj.x - zombie.x) < 40) {
+          // 扫掠碰撞：低帧率下子弹一帧可能跨过僵尸，不能只比较当前点
+          const prevX = (proj as unknown as { __prevX?: number }).__prevX ?? proj.x;
+          const lo = Math.min(prevX, proj.x) - 30;
+          const hi = Math.max(prevX, proj.x) + 30;
+          if (zombie.x >= lo && zombie.x <= hi) {
             zombie.takeDamage(proj.getDamage(), proj.getProjectileType());
             if (proj.getIsSlowing()) zombie.applySlow(3000);
 
@@ -285,8 +330,8 @@ export class GameScene extends BaseScene {
     graphics.setDepth(-5);
 
     for (let row = 0; row < ROWS; row++) {
-      // 绘制行与行之间的深色分割线，增强道路区分度
-      graphics.lineStyle(4, 0x000000, 0.1);
+      // 绘制行与行之间的浅色分割线，增强道路区分度
+      graphics.lineStyle(2.4, 0xffffff, 0.16);
       graphics.strokeLineShape(
         new Phaser.Geom.Line(
           OFFSET_X,
@@ -300,31 +345,24 @@ export class GameScene extends BaseScene {
         const x = OFFSET_X + col * CELL_WIDTH;
         const y = OFFSET_Y + row * CELL_HEIGHT;
 
-        // 使用交替色块，但增加边框感
-        if ((row + col) % 2 === 0) {
-          graphics.fillStyle(0x000000, 0.1);
-          graphics.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
-        }
-
-        // 绘制方块细边框
-        graphics.lineStyle(1, 0x000000, 0.1);
-        graphics.strokeRect(x, y, CELL_WIDTH, CELL_HEIGHT);
-
+        // 交替的浅色格子直接画在可交互方块上，确保一定可见
+        const even = (row + col) % 2 === 0;
         const cell = this.add.rectangle(
           x + CELL_WIDTH / 2,
           y + CELL_HEIGHT / 2,
-          CELL_WIDTH,
-          CELL_HEIGHT,
-          0xffffff,
-          0
+          CELL_WIDTH - 2,
+          CELL_HEIGHT - 2,
+          even ? 0xffffff : 0x2f8f46,
+          even ? 0.12 : 0.05
         );
+        cell.setStrokeStyle(2, 0xffffff, 0.45);
         cell.setInteractive({ useHandCursor: true });
         cell.on('pointerdown', () => this.onGridCellClick(row, col));
       }
     }
 
     // 最后一条水平分割线
-    graphics.lineStyle(4, 0x000000, 0.1);
+    graphics.lineStyle(2.4, 0xffffff, 0.16);
     graphics.strokeLineShape(
       new Phaser.Geom.Line(
         OFFSET_X,
@@ -492,6 +530,8 @@ export class GameScene extends BaseScene {
   }
 
   private createUI(): void {
+    this.bindGestureInput();
+    this.bindKeyboardPlanting();
     this.sunDisplayComp = new SunDisplay(this, 80, 40);
     this.uiLayer?.add(this.sunDisplayComp);
     this.registerGameEvent(GameEvents.SUN_CHANGED, (sun: number) =>
@@ -531,8 +571,181 @@ export class GameScene extends BaseScene {
     this.uiLayer?.add(pauseBtn);
   }
 
-  private startGame(): void {
-    if (!this.levelData) return;
+  /**
+   * 手势体感：DOM 光标派发屏幕坐标。
+   *
+   * 幼儿不需要"精确点到某一格"：手势移动时把整块屏幕映射成 9×5 的靶区，
+   * 自动高亮最近格子并让相机跟过去；孩子看清高亮后捏一下即可。
+   */
+  private bindGestureInput(): void {
+    this.gestureG = this.add.graphics().setDepth(64);
+
+    const readPoint = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ x: number; y: number }>).detail;
+      if (!detail) return null;
+      return { sx: detail.x, sy: detail.y };
+    };
+
+    const moveHandler = (ev: Event) => {
+      const p = readPoint(ev);
+      if (!p || this.isPaused || this.isGameOver) return;
+      const nx = Phaser.Math.Clamp(p.sx / window.innerWidth, 0, 0.999);
+      const ny = Phaser.Math.Clamp(p.sy / window.innerHeight, 0, 0.999);
+      if (ny < GESTURE_HUD_RATIO) {
+        this.gestureCell = null;
+        this.gestureG?.clear();
+        return;
+      }
+      const col = Phaser.Math.Clamp(
+        Math.floor(nx * GRID_CONFIG.COLS),
+        0,
+        GRID_CONFIG.COLS - 1
+      );
+      const row = Phaser.Math.Clamp(
+        Math.floor(((ny - GESTURE_HUD_RATIO) / (1 - GESTURE_HUD_RATIO)) * GRID_CONFIG.ROWS),
+        0,
+        GRID_CONFIG.ROWS - 1
+      );
+      this.gestureCell = { row, col };
+      this.drawGestureCell();
+
+      // 9 列比画布宽，相机跟着高亮走，孩子才看得见
+      const cx = GRID_CONFIG.OFFSET_X + col * GRID_CONFIG.CELL_WIDTH + GRID_CONFIG.CELL_WIDTH / 2;
+      const maxScroll = Math.max(
+        0,
+        GRID_CONFIG.OFFSET_X + GRID_CONFIG.COLS * GRID_CONFIG.CELL_WIDTH - this.scale.width
+      );
+      this.gestureScrollTarget = Phaser.Math.Clamp(cx - this.scale.width * 0.55, 0, maxScroll);
+    };
+
+    const tapHandler = (ev: Event) => {
+      const p = readPoint(ev);
+      if (!p || this.isPaused || this.isGameOver) return;
+      const ny = p.sy / window.innerHeight;
+      const nx = p.sx / window.innerWidth;
+
+      // 顶部：植物卡 / 铲子 / 暂停（屏幕顶部比例映射到 HUD 条，孩子抬手就够得到）
+      if (ny < GESTURE_HUD_RATIO) {
+        const gx = nx * this.scale.width;
+        const gy = (ny / GESTURE_HUD_RATIO) * 95;
+        this.handleHudTap(gx, gy);
+        return;
+      }
+
+      // 草坪：优先用已经高亮的格子
+      if (this.gestureCell) {
+        this.onGridCellClick(this.gestureCell.row, this.gestureCell.col);
+        return;
+      }
+      this.gestureCell = {
+        row: Math.floor(((ny - GESTURE_HUD_RATIO) / (1 - GESTURE_HUD_RATIO)) * GRID_CONFIG.ROWS),
+        col: Math.floor(nx * GRID_CONFIG.COLS),
+      };
+      this.onGridCellClick(this.gestureCell.row, this.gestureCell.col);
+    };
+
+    window.addEventListener('kidquest:gesture-move', moveHandler);
+    window.addEventListener('kidquest:gesture-tap', tapHandler);
+    const off = () => {
+      window.removeEventListener('kidquest:gesture-move', moveHandler);
+      window.removeEventListener('kidquest:gesture-tap', tapHandler);
+    };
+    this.events.once('shutdown', off);
+    this.events.once('destroy', off);
+  }
+
+  private handleHudTap(gx: number, gy: number): void {
+    const ids = (this.levelData?.availablePlants ?? []).slice(0, 2);
+    for (let i = 0; i < ids.length; i++) {
+      const x0 = 160 + i * 70;
+      if (gx >= x0 && gx <= x0 + 60 && gy >= 5 && gy <= 85) {
+        const cfg = plantConfigs[ids[i]];
+        if (cfg) this.selectPlant(ids[i], cfg.cost);
+        return;
+      }
+    }
+    if (gx >= 570 && gx <= 630 && gy >= 10 && gy <= 70) {
+      this.selectedPlant = 'shovel';
+      this.showPlantPreview();
+      return;
+    }
+    if (gx >= 755 && gx <= 805 && gy >= 15 && gy <= 65) {
+      this.pauseGame();
+    }
+  }
+
+  private drawGestureCell(): void {
+    const g = this.gestureG;
+    if (!g) return;
+    if (!this.gestureCell) {
+      g.clear();
+      return;
+    }
+    const { OFFSET_X, OFFSET_Y, CELL_WIDTH, CELL_HEIGHT } = GRID_CONFIG;
+    const x = OFFSET_X + this.gestureCell.col * CELL_WIDTH;
+    const y = OFFSET_Y + this.gestureCell.row * CELL_HEIGHT;
+    g.clear();
+    g.fillStyle(0xffd45c, 0.2);
+    g.fillRoundedRect(x + 3, y + 3, CELL_WIDTH - 6, CELL_HEIGHT - 6, 12);
+    g.lineStyle(5, 0xffd45c, 0.95);
+    g.strokeRoundedRect(x + 3, y + 3, CELL_WIDTH - 6, CELL_HEIGHT - 6, 12);
+    g.lineStyle(2, 0xffffff, 0.9);
+    g.strokeRoundedRect(x + 6, y + 6, CELL_WIDTH - 12, CELL_HEIGHT - 12, 10);
+  }
+
+  /** 电视遥控 / 键盘：方向键移动格子光标，数字键 1-3 选植物，Enter 种植 */
+  private bindKeyboardPlanting(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    this.kbRow = 2;
+    this.kbCol = 4;
+    this.kbCursor = this.add.graphics().setDepth(60);
+    this.drawKbCursor();
+
+    const move = (dr: number, dc: number) => {
+      if (this.isPaused || this.isGameOver) return;
+      this.kbRow = Phaser.Math.Clamp(this.kbRow + dr, 0, GRID_CONFIG.ROWS - 1);
+      this.kbCol = Phaser.Math.Clamp(this.kbCol + dc, 0, GRID_CONFIG.COLS - 1);
+      this.drawKbCursor();
+    };
+    kb.on('keydown-LEFT', () => move(0, -1));
+    kb.on('keydown-RIGHT', () => move(0, 1));
+    kb.on('keydown-UP', () => move(-1, 0));
+    kb.on('keydown-DOWN', () => move(1, 0));
+    kb.on('keydown-ENTER', () => {
+      if (!this.isPaused && !this.isGameOver) this.onGridCellClick(this.kbRow, this.kbCol);
+    });
+    kb.on('keydown-SPACE', () => {
+      if (!this.isPaused && !this.isGameOver) this.onGridCellClick(this.kbRow, this.kbCol);
+    });
+    kb.on('keydown-ONE', () => this.selectQuickPlant(0));
+    kb.on('keydown-TWO', () => this.selectQuickPlant(1));
+    kb.on('keydown-THREE', () => this.selectQuickPlant(2));
+    kb.on('keydown-ESC', () => this.game.events.emit('kidquest:home'));
+  }
+
+  private selectQuickPlant(index: number): void {
+    if (this.isPaused || this.isGameOver) return;
+    const id = (this.levelData?.availablePlants ?? [])[index];
+    if (!id) return;
+    const cfg = plantConfigs[id];
+    if (cfg) this.selectPlant(id, cfg.cost);
+  }
+
+  private drawKbCursor(): void {
+    const g = this.kbCursor;
+    if (!g) return;
+    const { OFFSET_X, OFFSET_Y, CELL_WIDTH, CELL_HEIGHT } = GRID_CONFIG;
+    const x = OFFSET_X + this.kbCol * CELL_WIDTH;
+    const y = OFFSET_Y + this.kbRow * CELL_HEIGHT;
+    g.clear();
+    g.lineStyle(4, 0xffffff, 0.92);
+    g.strokeRoundedRect(x + 4, y + 4, CELL_WIDTH - 8, CELL_HEIGHT - 8, 10);
+    g.lineStyle(2.4, 0x2fbf61, 0.85);
+    g.strokeRoundedRect(x + 1.5, y + 1.5, CELL_WIDTH - 3, CELL_HEIGHT - 3, 12);
+  }
+
+  private startGame(): void {    if (!this.levelData) return;
 
     this.audioManager?.playBgm(BackgroundMusic.MENU);
     this.cameras.main.scrollX = 0;
@@ -550,18 +763,19 @@ export class GameScene extends BaseScene {
       }
     }
 
-    this.time.delayedCall(500, () => {
+    // 儿童版：入场巡游缩短到 ~1.8 秒，尽快让孩子开始种花
+    this.time.delayedCall(150, () => {
       this.tweens.add({
         targets: this.cameras.main,
-        scrollX: 600, // 向右滑得更远
-        duration: 2000,
+        scrollX: 600,
+        duration: 800,
         ease: 'Cubic.easeInOut',
         onComplete: () => {
-          this.time.delayedCall(1000, () => {
+          this.time.delayedCall(150, () => {
             this.tweens.add({
               targets: this.cameras.main,
-              scrollX: 180, // 滑回到 180，使视角更聚焦在草地上
-              duration: 1500,
+              scrollX: 180,
+              duration: 800,
               ease: 'Cubic.easeInOut',
               onComplete: () => {
                 // 清理预览僵尸
@@ -605,14 +819,99 @@ export class GameScene extends BaseScene {
       this.economySystem.start();
       this.waveSystem.loadLevel(levelConfig);
       this.waveSystem.start();
+      // 儿童保底：先给每行一棵小豌豆，孩子不操作也不会立刻输
+      this.seedBaseDefense();
+      this.startRescueWatch();
       this.startQuizFlow();
     });
   }
 
-  /** 儿童模式：自动选前 3 个植物并开始 */
+  /** 开局保底防御：每行第 1 列免费种一棵豌豆 */
+  private seedBaseDefense(): void {
+    if (!this.levelData) return;
+    const type = this.levelData.availablePlants.includes('peashooter')
+      ? 'peashooter'
+      : this.levelData.availablePlants[0];
+    if (!type) return;
+    for (let row = 0; row < GRID_CONFIG.ROWS; row++) {
+      this.autoPlantFree(row, 1, type);
+    }
+  }
+
+  /** 每 6 秒检查一次：哪行有僵尸却一棵植物都没有，就免费补一棵 */
+  private startRescueWatch(): void {
+    this.rescueTimer?.remove();
+    this.rescueTimer = this.time.addEvent({
+      delay: 6000,
+      loop: true,
+      callback: () => this.rescueIfNeeded(),
+    });
+  }
+
+  private rescueIfNeeded(): void {
+    if (this.isGameOver) return;
+    const rows = new Set<number>();
+    for (const z of this.zombies) {
+      if (z.active && z.x < 980) rows.add(z.getRow());
+    }
+    for (const row of rows) {
+      let count = 0;
+      for (let c = 0; c < GRID_CONFIG.COLS; c++) {
+        if (this.gridSystem.getPlant(row, c)) count++;
+      }
+      if (count < 2) {
+        const type = this.levelData?.availablePlants.includes('peashooter')
+          ? 'peashooter'
+          : (this.levelData?.availablePlants[0] ?? 'peashooter');
+        if (this.autoPlantFree(row, 1, type)) {
+          this.showNotification('小豌豆来帮忙啦！', 1200);
+        }
+      }
+    }
+  }
+
+  /** 免费种一棵（保底/奖励用，不扣阳光） */
+  private autoPlantFree(row: number, col: number, id: string): boolean {
+    if (row < 0 || row >= GRID_CONFIG.ROWS || col < 0 || col >= GRID_CONFIG.COLS) return false;
+    if (this.gridSystem.getPlant(row, col)) return false;
+    const plant = this.plantFactory.createPlant(id, row, col);
+    if (!plant) return false;
+    this.plantLayer?.add(plant);
+    this.plants.set(`${row}-${col}`, plant);
+    this.gridSystem.setPlant(row, col, id);
+    this.audioManager?.playSfx(SoundEffect.PLANT);
+    return true;
+  }
+
+  /** 答对题的奖励：在最危险的一行补种一棵豌豆 */
+  private rewardPlant(): void {
+    let targetRow = 2;
+    let danger = Infinity;
+    for (const z of this.zombies) {
+      if (z.active && z.x < danger) {
+        danger = z.x;
+        targetRow = z.getRow();
+      }
+    }
+    const order = [targetRow];
+    for (let r = 0; r < GRID_CONFIG.ROWS; r++) if (r !== targetRow) order.push(r);
+    const type = this.levelData?.availablePlants.includes('peashooter')
+      ? 'peashooter'
+      : (this.levelData?.availablePlants[0] ?? 'peashooter');
+    for (const row of order) {
+      for (let col = GRID_CONFIG.COLS - 2; col >= 0; col--) {
+        if (this.autoPlantFree(row, col, type)) {
+          this.showNotification('答对啦，小豌豆种下啦！', 1400);
+          return;
+        }
+      }
+    }
+  }
+
+  /** 儿童模式：自动选关卡给的前 2 个植物并开始 */
   private autoStartForKids(): void {
     if (!this.levelData) return;
-    const available = this.levelData.availablePlants.slice(0, 3).map((id) => {
+    const available = this.levelData.availablePlants.slice(0, 2).map((id) => {
       const cfg = plantConfigs[id];
       return {
         id,
@@ -624,13 +923,13 @@ export class GameScene extends BaseScene {
     this.startLevelFlow(this.levelData, available);
   }
 
-  /** 答题流程：开局 3 秒第一题，之后每 20 秒一题 */
+  /** 答题流程：8 秒后第一题，之后每 25 秒一题（给孩子留出看花园的时间） */
   private startQuizFlow(): void {
     this.quizQueue = questionsForLevel(loadSave().settings.level);
-    this.time.delayedCall(3000, () => this.showQuiz());
+    this.time.delayedCall(8000, () => this.showQuiz());
     this.quizLoop?.remove();
     this.quizLoop = this.time.addEvent({
-      delay: 20000,
+      delay: 18000,
       loop: true,
       callback: () => this.showQuiz(),
     });
@@ -664,6 +963,8 @@ export class GameScene extends BaseScene {
       };
       if (correct) {
         this.economySystem.addSun(50);
+        // 答对直接变成花园里的植物：孩子看得到自己的学习成果
+        this.rewardPlant();
       }
     });
   }
@@ -690,6 +991,22 @@ export class GameScene extends BaseScene {
   private updatePlantPreview(): void {
     if (!this.plantPreview || !this.selectedPlant) return;
 
+    // 手势模式：预览跟着高亮格子，孩子看到哪格，种的就是哪格
+    if (this.gestureCell) {
+      const { OFFSET_X, OFFSET_Y, CELL_WIDTH, CELL_HEIGHT } = GRID_CONFIG;
+      const snapX = OFFSET_X + this.gestureCell.col * CELL_WIDTH + CELL_WIDTH / 2;
+      const snapY = OFFSET_Y + this.gestureCell.row * CELL_HEIGHT + CELL_HEIGHT / 2;
+      this.plantPreview.setPosition(snapX, snapY);
+      const rect = this.plantPreview.list[0] as Phaser.GameObjects.Rectangle;
+      rect.fillColor =
+        this.selectedPlant === 'shovel'
+          ? 0xffffff
+          : this.canPlaceAt(this.gestureCell.row, this.gestureCell.col)
+            ? 0x4ade80
+            : 0xef4444;
+      return;
+    }
+
     const pointer = this.input.activePointer;
     // 使用 worldX 和 worldY 替代 x 和 y
     const gridPos = this.gridSystem.screenToGrid(
@@ -709,25 +1026,7 @@ export class GameScene extends BaseScene {
       if (this.selectedPlant === 'shovel') {
         rect.fillColor = 0xffffff;
       } else {
-        const cfg = this.plantFactory.getPlantConfig(this.selectedPlant);
-        let canPlace = false;
-        if (cfg) {
-          const terrain = this.gridSystem.getTerrainType(
-            gridPos.row,
-            gridPos.col
-          );
-          const hasLily = this.gridSystem.hasLilyPad(gridPos.row, gridPos.col);
-          const rules = cfg.placement || ['grass'];
-
-          canPlace =
-            rules.includes(terrain) ||
-            (terrain === 'water' && hasLily && rules.includes('lilypad'));
-          const existing = this.gridSystem.getPlant(gridPos.row, gridPos.col);
-          if (existing && cfg.id !== 'lilypad') canPlace = false;
-          if (cfg.id === 'lilypad' && hasLily) canPlace = false;
-        }
-
-        rect.fillColor = canPlace ? 0x4ade80 : 0xef4444; // Green for valid, Red for invalid
+        rect.fillColor = this.canPlaceAt(gridPos.row, gridPos.col) ? 0x4ade80 : 0xef4444;
       }
     } else {
       // Free follow if out of bounds (using world coordinates)
@@ -735,6 +1034,23 @@ export class GameScene extends BaseScene {
       const rect = this.plantPreview.list[0] as Phaser.GameObjects.Rectangle;
       rect.fillColor = this.selectedPlant === 'shovel' ? 0xffffff : 0xef4444;
     }
+  }
+
+  private canPlaceAt(row: number, col: number): boolean {
+    const id = this.selectedPlant;
+    if (!id || id === 'shovel') return true;
+    const cfg = this.plantFactory.getPlantConfig(id);
+    if (!cfg) return false;
+    const terrain = this.gridSystem.getTerrainType(row, col);
+    const hasLily = this.gridSystem.hasLilyPad(row, col);
+    const rules = cfg.placement || ['grass'];
+    let ok =
+      rules.includes(terrain) ||
+      (terrain === 'water' && hasLily && rules.includes('lilypad'));
+    const existing = this.gridSystem.getPlant(row, col);
+    if (existing && cfg.id !== 'lilypad') ok = false;
+    if (cfg.id === 'lilypad' && hasLily) ok = false;
+    return ok;
   }
 
   private onGridCellClick(row: number, col: number): void {
@@ -839,6 +1155,13 @@ export class GameScene extends BaseScene {
     proj.setRecycleHandler((i) => this.projectilePool.recycle(i as any));
     proj.setPosition(data.x, data.y).setProjectileData(data);
     this.projectileLayer?.add(proj);
+    // 加入 group 后再设一次速度：group.add 可能重建/暂停 body
+    const body = proj.body as Phaser.Physics.Arcade.Body | undefined;
+    if (body) {
+      body.enable = true;
+      body.reset(data.x, data.y);
+      proj.setVelocityX(data.speed ?? 400);
+    }
     this.audioManager?.playSfx(SoundEffect.SHOOT);
   }
 
@@ -912,6 +1235,7 @@ export class GameScene extends BaseScene {
   }
   gameOver(win: boolean): void {
     this.isGameOver = true;
+    (window as any).__kidQuestResult = win ? 'win' : 'lose';
     this.audioManager?.playBgm(
       win ? BackgroundMusic.VICTORY : BackgroundMusic.DEFEAT
     );
@@ -923,6 +1247,8 @@ export class GameScene extends BaseScene {
   protected onShutdown(): void {
     this.quizLoop?.remove();
     this.quizLoop = null;
+    this.rescueTimer?.remove();
+    this.rescueTimer = null;
     this.gameEventListeners.forEach((l) =>
       this.game.events.off(l.event, l.handler)
     );
