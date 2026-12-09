@@ -47,10 +47,11 @@ export interface HandTrackerOptions {
   fpsCap?: number;
 }
 
-const PINCH_DOWN = 0.34;
-const PINCH_UP = 0.55;
+const PINCH_DOWN = 0.38;
+const PINCH_UP = 0.56;
 const FIST_ENTER = 0.82;
 const FIST_EXIT = 1.02;
+const FRAME_CARRY_MS = 140;
 
 /** 1€ 滤波器：速度越大截止频率越高，兼顾"静止不抖"和"快动不拖" */
 class LowPass {
@@ -76,10 +77,16 @@ class OneEuro {
   private lastX = 0;
   private lastT = 0;
   constructor(
-    private readonly minCutoff = 1.6,
-    private readonly beta = 12.0,
-    private readonly dCutoff = 1.0
+    private minCutoff = 2.6,
+    private beta = 26.0,
+    private dCutoff = 1.2
   ) {}
+
+  setParams(minCutoff: number, beta: number, dCutoff = 1.2): void {
+    this.minCutoff = minCutoff;
+    this.beta = beta;
+    this.dCutoff = dCutoff;
+  }
 
   private alpha(cutoff: number, dt: number): number {
     const tau = 1 / (2 * Math.PI * cutoff);
@@ -125,18 +132,36 @@ export class HandTracker {
   private openHeld = false;
   private running = false;
   private state: TrackerState = 'idle';
-  private filterX = new OneEuro();
-  private filterY = new OneEuro();
-  private filterPX = new OneEuro();
-  private filterPY = new OneEuro();
+  private filterX = new OneEuro(2.6, 26.0, 1.2);
+  private filterY = new OneEuro(2.6, 26.0, 1.2);
+  private filterPX = new OneEuro(2.8, 28.0, 1.2);
+  private filterPY = new OneEuro(2.8, 28.0, 1.2);
   private lastScale = 0.1;
   private lastInferAt: number | null = null;
   private startToken = 0;
+  private pinchConfirmFrames = 0;
+  private lastValidAt = 0;
+  private lastValidFrame: HandFrame | null = null;
+  private missedFrames = 0;
 
   constructor(
     private readonly cbs: TrackerCallbacks,
     private readonly opts: HandTrackerOptions = {}
   ) {}
+
+  setResponsiveness(mode: 'menu' | 'scene'): void {
+    if (mode === 'scene') {
+      this.filterX.setParams(3.0, 30.0, 1.2);
+      this.filterY.setParams(3.0, 30.0, 1.2);
+      this.filterPX.setParams(3.2, 32.0, 1.2);
+      this.filterPY.setParams(3.2, 32.0, 1.2);
+    } else {
+      this.filterX.setParams(2.2, 18.0, 1.1);
+      this.filterY.setParams(2.2, 18.0, 1.1);
+      this.filterPX.setParams(2.4, 22.0, 1.1);
+      this.filterPY.setParams(2.4, 22.0, 1.1);
+    }
+  }
 
   getState(): TrackerState {
     return this.state;
@@ -176,8 +201,8 @@ export class HandTracker {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('当前环境不支持摄像头');
       }
-      const width = this.opts.lowPower ? 640 : 960;
-      const height = this.opts.lowPower ? 480 : 540;
+      const width = this.opts.lowPower ? 480 : 640;
+      const height = this.opts.lowPower ? 360 : 480;
       acquiredStream = await navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: width },
@@ -309,9 +334,42 @@ export class HandTracker {
 
     const now = performance.now() / 1000;
     if (!hand || hand.length < 21) {
+      if (this.lastValidFrame && this.lastValidAt > 0 && nowMs - this.lastValidAt <= FRAME_CARRY_MS) {
+        this.missedFrames += 1;
+        const decay = Math.pow(0.78, this.missedFrames);
+        const dtCarry = 1 / 45;
+        const clamp = (v: number) => Math.max(0, Math.min(1, v));
+        const vx = this.lastValidFrame.velocity.x * decay;
+        const vy = this.lastValidFrame.velocity.y * decay;
+        const nextPalm = this.lastValidFrame.palm
+          ? {
+              x: clamp(this.lastValidFrame.palm.x + vx * dtCarry),
+              y: clamp(this.lastValidFrame.palm.y + vy * dtCarry),
+            }
+          : null;
+        const nextPointer = this.lastValidFrame.pointer
+          ? {
+              x: clamp(this.lastValidFrame.pointer.x + vx * dtCarry),
+              y: clamp(this.lastValidFrame.pointer.y + vy * dtCarry),
+            }
+          : null;
+        const carried: HandFrame = {
+          ...this.lastValidFrame,
+          palm: nextPalm,
+          pointer: nextPointer,
+          velocity: { x: vx, y: vy },
+        };
+        this.lastValidFrame = carried;
+        this.cbs.onFrame(carried);
+        return;
+      }
+
+      this.pinchConfirmFrames = 0;
       this.pinchHeld = false;
       this.fistHeld = false;
       this.openHeld = false;
+      this.lastValidFrame = null;
+      this.missedFrames = 0;
       this.drawOverlay(null);
       this.cbs.onFrame({
         present: false,
@@ -326,6 +384,9 @@ export class HandTracker {
       });
       return;
     }
+
+    this.missedFrames = 0;
+    this.lastValidAt = nowMs;
 
     // 中指根（9）比"腕+四指根平均"更稳，也更接近手掌视觉中心
     const cx = hand[9]!.x;
@@ -347,13 +408,19 @@ export class HandTracker {
     const vx = this.filterX.derivative;
     const vy = this.filterY.derivative;
 
-    // 捏合：拇指尖 4 ↔ 食指尖 8
+    // 捏合：拇指尖 4 ↔ 食指尖 8（2 帧确认防单帧误抖）
     const pinchRatio =
       Math.hypot(hand[4]!.x - hand[8]!.x, hand[4]!.y - hand[8]!.y) / palmSize;
     if (this.pinchHeld) {
-      if (pinchRatio > PINCH_UP) this.pinchHeld = false;
+      if (pinchRatio > PINCH_UP) {
+        this.pinchHeld = false;
+        this.pinchConfirmFrames = 0;
+      }
     } else if (pinchRatio < PINCH_DOWN) {
-      this.pinchHeld = true;
+      this.pinchConfirmFrames += 1;
+      if (this.pinchConfirmFrames >= 2) this.pinchHeld = true;
+    } else {
+      this.pinchConfirmFrames = 0;
     }
 
     // 握拳：四指尖到掌心平均距离
@@ -372,7 +439,7 @@ export class HandTracker {
 
     this.drawOverlay(hand);
     const mirroredLandmarks = hand.map((pt) => ({ x: 1 - pt.x, y: pt.y }));
-    this.cbs.onFrame({
+    const frame: HandFrame = {
       present: true,
       palm: { x: fx, y: fy },
       pointer: { x: fpx, y: fpy },
@@ -383,7 +450,9 @@ export class HandTracker {
       velocity: { x: vx, y: vy },
       scale: palmSize,
       landmarks: mirroredLandmarks,
-    });
+    };
+    this.lastValidFrame = frame;
+    this.cbs.onFrame(frame);
   };
 
   private drawOverlay(hand: { x: number; y: number }[] | null): void {
@@ -459,6 +528,10 @@ export class HandTracker {
     this.filterPY.reset();
     this.lastInferAt = null;
     this.lastVideoTime = -1;
+    this.lastValidAt = 0;
+    this.lastValidFrame = null;
+    this.missedFrames = 0;
+    this.pinchConfirmFrames = 0;
     if (this.state !== 'error') this.setState('idle');
   }
 }
