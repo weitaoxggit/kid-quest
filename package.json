@@ -1,8 +1,8 @@
 {
   "name": "kid-quest",
   "private": true,
-  "version": "0.1.0",
-  "description": "宝贝闯关：学龄前儿童多模态教育游戏",
+  "version": "0.5.0",
+  "description": "豆豆岛：给 4-6 岁孩子的纸艺绘本游戏（IndexTTS 情感语音 + 体感/语音多模态）",
   "scripts": {
     "dev:hand": "pnpm -C spikes/hand-tracking dev",
     "bench:asr": "pnpm -C spikes/asr-bench bench"
