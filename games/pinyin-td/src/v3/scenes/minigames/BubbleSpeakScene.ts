@@ -1,8 +1,18 @@
+import { Graphics } from 'pixi.js';
 import { buildSessionItems } from '../../core/CurriculumEngine';
 import { V3_AGE_PROFILES } from '../../core/SaveStore';
+import { LiveMascotRig } from '../../engine/LiveMascotRig';
+import { PixiStage } from '../../engine/PixiStage';
 import { renderArt } from '../../render/Artwork';
 import { createSceneShell, type V3SceneApi, type V3SceneHandle } from './SceneTypes';
 
+const WAVE_COLORS = [0xff6b5b, 0xffd23f, 0x56cc7d, 0x4ab3ff, 0xa87bff, 0xff7ea8];
+
+/**
+ * Voice Bubble Speak (`bubble_speak`):
+ * Enhanced with Chrome Music Lab-inspired live rainbow PixiJS soundwave visualizer
+ * and a living Doudou mascot whose mouth opens in real time with microphone RMS!
+ */
 export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHandle {
   const items = buildSessionItems(api.level, api.save);
   const profile = V3_AGE_PROFILES[api.save.ageBand];
@@ -14,6 +24,9 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
   let cancelSeq: (() => void) | null = null;
   let stopMonitor: (() => void) | null = null;
   let loudFrames = 0;
+  let currentRms = 0;
+  let waveStage: PixiStage | null = null;
+  let doudouRig: LiveMascotRig | null = null;
   const timers: number[] = [];
 
   const later = (fn: () => void, ms: number) => {
@@ -28,11 +41,21 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
     stopMonitor?.();
     stopMonitor = null;
     loudFrames = 0;
+    currentRms = 0;
+    doudouRig?.setVoiceRms(0);
+  };
+
+  const cleanupVisuals = () => {
+    waveStage?.destroy();
+    waveStage = null;
+    doudouRig?.destroy();
+    doudouRig = null;
   };
 
   const renderRound = () => {
     if (destroyed) return;
     cleanupMic();
+    cleanupVisuals();
     if (roundIdx >= items.length) {
       api.onComplete(3);
       return;
@@ -44,23 +67,78 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
     shell.setPrompt(item.promptText);
 
     shell.body.innerHTML = `
-      <button type="button" class="v3-bubble-giant" data-act="pop">
-        <div style="width:130px;height:130px">${renderArt(item.artId)}</div>
-        <div class="v3-card-token" style="font-size:52px;margin-top:4px">${item.targetValue}</div>
-      </button>
+      <div class="v3-speak-arena">
+        <div class="v3-speak-doudou-slot"></div>
+        <button type="button" class="v3-bubble-giant" data-act="pop">
+          <div style="width:130px;height:130px">${renderArt(item.artId)}</div>
+          <div class="v3-card-token" style="font-size:52px;margin-top:4px">${item.targetValue}</div>
+        </button>
+      </div>
+      <div class="v3-soundwave-host" aria-label="声波可视化"></div>
       <div class="v3-mic-ring" aria-label="声波倾听中">🎤</div>
-      <div style="font-size:22px;opacity:0.85" class="v3-speak-status">先听豆豆示范读一遍…</div>
+      <div style="font-size:22px;opacity:0.88" class="v3-speak-status">先听豆豆示范读一遍…</div>
     `;
 
     const bubbleBtn = shell.body.querySelector<HTMLButtonElement>('[data-act="pop"]')!;
     const micRing = shell.body.querySelector<HTMLElement>('.v3-mic-ring')!;
     const statusEl = shell.body.querySelector<HTMLElement>('.v3-speak-status')!;
+    const doudouSlot = shell.body.querySelector<HTMLElement>('.v3-speak-doudou-slot')!;
+    const waveHost = shell.body.querySelector<HTMLElement>('.v3-soundwave-host')!;
+
+    // Live Doudou listening & lip-syncing
+    doudouRig = new LiveMascotRig({
+      host: doudouSlot,
+      kind: 'doudou',
+      size: 138,
+      initialState: 'talk',
+      lowPower: api.save.qualityMode === 'tv',
+    });
+    doudouRig.setLookTarget(0.7, 0);
+
+    // Chrome Music Lab-inspired rainbow soundwave bars in PixiJS
+    const W = 520;
+    const H = 76;
+    const stage = new PixiStage({
+      host: waveHost,
+      width: W,
+      height: H,
+      className: 'v3-soundwave-canvas',
+      lowPower: api.save.qualityMode === 'tv',
+    });
+    waveStage = stage;
+    const waveGfx = new Graphics();
+    stage.root.addChild(waveGfx);
+
+    void stage.whenReady().then((ok) => {
+      if (!ok || destroyed) return;
+      stage.onTick((_dt, elapsed) => {
+        waveGfx.clear();
+        const barCount = 18;
+        const barW = 16;
+        const gap = 11;
+        const startX = (W - (barCount * (barW + gap) - gap)) / 2;
+        const energy = Math.max(0.12, currentRms * 2.2);
+        for (let i = 0; i < barCount; i += 1) {
+          const centerDist = Math.abs(i - (barCount - 1) / 2) / (barCount / 2);
+          const env = 1 - centerDist * 0.55;
+          const h = Math.max(
+            12,
+            (16 + Math.abs(Math.sin(elapsed * 7 + i * 0.55)) * 46 * energy) * env
+          );
+          const x = startX + i * (barW + gap);
+          const y = (H - h) / 2;
+          const color = WAVE_COLORS[i % WAVE_COLORS.length]!;
+          waveGfx.roundRect(x, y, barW, h, 8).fill(color).stroke({ color: 0x4a342a, width: 2.5 });
+        }
+      });
+    });
 
     const popBubble = (byVoice: boolean) => {
       if (locked || destroyed) return;
       locked = true;
       cleanupMic();
       if (byVoice) api.onSpeakSuccess();
+      doudouRig?.setState('celebrate');
       const r = bubbleBtn.getBoundingClientRect();
       bubbleBtn.style.transform = 'scale(1.28)';
       bubbleBtn.style.opacity = '0';
@@ -76,9 +154,17 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
 
     bubbleBtn.addEventListener('click', () => popBubble(false));
 
+    const onLevel = (rms: number) => {
+      currentRms = rms;
+      micRing.style.setProperty('--rms', rms.toFixed(2));
+      bubbleBtn.style.transform = `scale(${(1 + rms * 0.16).toFixed(2)})`;
+      doudouRig?.setVoiceRms(rms);
+    };
+
     const startDemoAndListen = () => {
       cleanupMic();
       cancelSeq?.();
+      doudouRig?.setState('talk');
       statusEl.textContent = '先听豆豆读一遍～';
       cancelSeq = api.audio.playSequence(
         [
@@ -87,26 +173,20 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
         ],
         () => {
           if (destroyed || locked) return;
+          doudouRig?.setState('idle');
           statusEl.textContent = '🎤 大声读出来吹破泡泡！（也可以挥手/点泡泡）';
           const candidates = [item.targetValue, ...(item.speakAliases ?? [])];
           void api.asr
-            .listenForCandidates(candidates, 6500, {
-              onLevel: (rms) => {
-                micRing.style.setProperty('--rms', rms.toFixed(2));
-                bubbleBtn.style.transform = `scale(${(1 + rms * 0.14).toFixed(2)})`;
-              },
-            })
+            .listenForCandidates(candidates, 6500, { onLevel })
             .then(async (res) => {
               if (destroyed || locked) return;
               if (res && res.index >= 0) {
                 popBubble(true);
                 return;
               }
-              // Fallback: lightweight volume monitor when ASR sidecar is offline
               stopMonitor = await api.asr.startMicMonitor((rms) => {
                 if (destroyed || locked) return;
-                micRing.style.setProperty('--rms', rms.toFixed(2));
-                bubbleBtn.style.transform = `scale(${(1 + rms * 0.16).toFixed(2)})`;
+                onLevel(rms);
                 if (rms > 0.36) {
                   loudFrames += 1;
                   if (loudFrames >= 5) popBubble(true);
@@ -121,7 +201,6 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
     startDemoAndListen();
   };
 
-  // Wave/pat or clap fallback pops bubble cleanly without mouse
   const unsubPat = api.hand.on('pat', () => {
     if (!locked) shell.body.querySelector<HTMLButtonElement>('[data-act="pop"]')?.click();
   });
@@ -144,6 +223,7 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
       timers.forEach((t) => window.clearTimeout(t));
       cancelSeq?.();
       cleanupMic();
+      cleanupVisuals();
       unsubPat();
       unsubClap();
       window.removeEventListener('keydown', onKey);

@@ -16,6 +16,7 @@ import {
 import { ISLANDS } from './data/islands';
 import { HandEngine, type HandEngineState } from './multimodal/HandEngine';
 import { preloadSyncedIcons } from './render/Artwork';
+import { MaskTransition } from './engine/MaskTransition';
 import { JuiceFX } from './render/JuiceFX';
 import { openExitConfirmModal, openParentModal } from './scenes/ParentGateModal';
 import { mountPetHouse } from './scenes/PetHouseScene';
@@ -82,6 +83,8 @@ export function startKidQuestV3(): void {
   const asr = new VoiceAsrBridge();
   const fx = new JuiceFX();
   fx.attach(shellEl);
+  const transition = new MaskTransition(shellEl);
+  let hasMountedOnce = false;
 
   const hand = new HandEngine({
     stageWidth: window.innerWidth || 1280,
@@ -248,14 +251,22 @@ export function startKidQuestV3(): void {
     return false;
   };
 
-  const mountScene = (factory: () => V3SceneHandle) => {
-    closeModal();
-    activeScene?.destroy();
-    activeScene = null;
-    audio.stopVoice();
-    asr.stop();
-    clearDwell();
-    activeScene = factory();
+  const mountScene = (factory: () => V3SceneHandle, useTransition = true) => {
+    const performSwap = () => {
+      closeModal();
+      activeScene?.destroy();
+      activeScene = null;
+      audio.stopVoice();
+      asr.stop();
+      clearDwell();
+      activeScene = factory();
+    };
+    if (useTransition && hasMountedOnce) {
+      transition.play(performSwap);
+    } else {
+      hasMountedOnce = true;
+      performSwap();
+    }
   };
 
   const requestExit = () => {
@@ -500,6 +511,7 @@ export function startKidQuestV3(): void {
       activeScene?.destroy();
       hand.stop();
       asr.stop();
+      transition.destroy();
       fx.destroy();
       audio.destroy();
     },
