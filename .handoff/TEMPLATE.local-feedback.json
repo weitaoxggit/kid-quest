@@ -1,0 +1,22 @@
+{
+  "contractVersion": "2.0",
+  "feedbackId": "fb-YYYY-MM-DD-short-slug-01",
+  "forTaskId": "YYYY-MM-DD-short-slug",
+  "producer": "local-agent",
+  "repo": "weitaoxggit/kid-quest",
+  "branch": "feat/example-branch",
+  "verifiedCommitSha": "0000000",
+  "createdAt": "2026-12-10T00:00:00Z",
+  "outcome": "needs_remote_fix",
+  "summary": "一句话总结本地验证结果",
+  "overallRunStatus": "FAIL",
+  "reportPath": ".handoff/reports/YYYY-MM-DD-short-slug-report.md",
+  "stepResults": [],
+  "localFixes": [],
+  "manualCheckResults": {
+    "passed": [],
+    "failed": []
+  },
+  "issuesFound": [],
+  "nextRequests": []
+}

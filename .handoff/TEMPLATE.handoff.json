@@ -1,8 +1,11 @@
 {
-  "contractVersion": "1.0",
+  "contractVersion": "2.0",
   "taskId": "YYYY-MM-DD-short-slug",
+  "round": 1,
+  "basedOnFeedbackId": null,
   "title": "任务标题",
   "status": "ready_for_local_verification",
+  "nextActor": "local",
   "producer": "remote-agent",
   "createdAt": "2026-12-10T00:00:00Z",
   "updatedAt": "2026-12-10T00:00:00Z",
@@ -32,18 +35,26 @@
       "timeoutSec": 120
     },
     {
-      "id": "unit-test",
-      "name": "单元测试",
+      "id": "lint",
+      "name": "ESLint 检查",
+      "cwd": "games/pinyin-td",
+      "command": "npm run lint",
+      "required": true,
+      "timeoutSec": 120
+    },
+    {
+      "id": "unit-all",
+      "name": "全量单元测试",
       "cwd": "games/pinyin-td",
       "command": "npx vitest run",
       "required": true,
       "timeoutSec": 180
     },
     {
-      "id": "build",
-      "name": "生产构建",
+      "id": "build-desktop",
+      "name": "相对路径生产构建",
       "cwd": "games/pinyin-td",
-      "command": "npm run build",
+      "command": "npm run build:desktop",
       "required": true,
       "timeoutSec": 180
     }
