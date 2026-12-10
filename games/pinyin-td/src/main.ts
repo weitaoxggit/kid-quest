@@ -13,6 +13,8 @@ if (params.has('legacy')) {
   void import('./kid/kid.css')
     .then(() => import('./kid/main'))
     .then(({ startKid }) => startKid());
-} else {
+} else if (params.has('v2')) {
   void import('./quest/main').then(({ startQuest }) => startQuest());
+} else {
+  void import('./v3/main').then(({ startKidQuestV3 }) => startKidQuestV3());
 }

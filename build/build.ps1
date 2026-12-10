@@ -1,4 +1,5 @@
-﻿# 宝贝闯关 构建编排脚本（供 GUI 与命令行共用）
+﻿
+# 宝贝闯关 构建编排脚本（供 GUI 与命令行共用）
 # 用法：
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Help
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,test"
@@ -35,6 +36,22 @@ $ElectronZipDir = Join-Path $env:LOCALAPPDATA "electron\Cache"
 function Write-Step([string]$msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Ok([string]$msg) { Write-Host "OK  $msg" -ForegroundColor Green }
 function Write-Warn2([string]$msg) { Write-Host "!!  $msg" -ForegroundColor Yellow }
+
+# 计算文件 SHA256（兼容缺失 Microsoft.PowerShell.Utility\Get-FileHash 的精简 Windows PowerShell 环境）
+function Get-Sha256Hex([string]$Path) {
+    if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) {
+        return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = $sha.ComputeHash($stream)
+        return ([System.BitConverter]::ToString($bytes) -replace '-', '')
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
 
 # 更新（而不是追加）SHA256SUMS 中某个产物的记录，避免多次构建重复行
 function Update-Sums([string]$dir, [string]$name, [string]$hash) {
@@ -240,7 +257,7 @@ if ($targetList -contains "tv") {
     New-Item -ItemType Directory -Force -Path $outVersionDir | Out-Null
     $apkDst = Join-Path $outVersionDir "KidQuest-tv-debug.apk"
     Copy-Item $apkSrc $apkDst -Force
-    $hash = (Get-FileHash -Algorithm SHA256 -Path $apkDst).Hash
+    $hash = Get-Sha256Hex $apkDst
     Update-Sums $outVersionDir "KidQuest-tv-debug.apk" $hash
     Write-Ok "TV APK: $apkDst"
     Write-Host "      体积: $([Math]::Round((Get-Item $apkDst).Length / 1MB, 1)) MB"
@@ -324,7 +341,7 @@ function Build-Desktop {
     [System.IO.File]::WriteAllText((Join-Path $appDir "启动宝贝闯关.bat"), $launcher, [System.Text.UTF8Encoding]::new($false))
 
     # 校验和
-    $hash = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash
+    $hash = Get-Sha256Hex $exe
     Update-Sums $outVersionDir "KidQuest.exe" $hash
 
     Write-Ok "桌面版产物: $appDir"
@@ -395,7 +412,7 @@ function Build-Installer {
 
     $setup = Join-Path (Join-Path $OutRoot $Version) "KidQuest-Setup-$Version.exe"
     if (-not (Test-Path $setup)) { throw "编译完成但未找到 $setup" }
-    $hash = (Get-FileHash -Algorithm SHA256 -Path $setup).Hash
+    $hash = Get-Sha256Hex $setup
     Update-Sums (Join-Path $OutRoot $Version) "KidQuest-Setup-$Version.exe" $hash
 
     Write-Ok "安装包: $setup"
