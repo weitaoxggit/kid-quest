@@ -197,7 +197,8 @@ export function startKidQuestV3(): void {
 
   const unsubSwipe = hand.on('swipe', ({ dir }) => {
     if (route.kind !== 'map' || activeModal) return;
-    const idx = ISLANDS.findIndex((i) => i.id === route.island);
+    const currentIsland = route.island;
+    const idx = ISLANDS.findIndex((i) => i.id === currentIsland);
     const nextIdx = (idx + (dir === 'left' ? 1 : -1) + ISLANDS.length) % ISLANDS.length;
     const nextIsland = ISLANDS[nextIdx]!.id;
     fx.playSfx('tap');
