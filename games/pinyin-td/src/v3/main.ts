@@ -34,6 +34,12 @@ type RouteState =
   | { kind: 'pet' }
   | { kind: 'play'; level: V3LevelDef };
 
+function gestureButtonLabel(state: HandEngineState): string {
+  if (state === 'ready') return '✋ 体感开启';
+  if (state === 'loading') return '✋ 连接中';
+  return '✋ 开体感';
+}
+
 export function startKidQuestV3(): void {
   const root = document.getElementById('kid-root');
   if (!root) throw new Error('Missing #kid-root');
@@ -186,7 +192,12 @@ export function startKidQuestV3(): void {
         d.gestureOn = false;
       });
     }
-    if (route.kind === 'map') showMap(route.island);
+    // Update the gesture toggle badge in-place so async camera state changes
+    // never interrupt an open modal or parent long-press interaction.
+    const gestureBtn = stageHost.querySelector<HTMLElement>('[data-act="gesture"]');
+    if (gestureBtn) {
+      gestureBtn.textContent = gestureButtonLabel(state);
+    }
   });
 
   const unsubFist = hand.on('fistBack', ({ progress, confirmed }) => {
@@ -211,7 +222,8 @@ export function startKidQuestV3(): void {
       save = updateV3Save((d) => {
         d.gestureOn = false;
       });
-      if (route.kind === 'map') showMap(route.island);
+      const gestureBtn = stageHost.querySelector<HTMLElement>('[data-act="gesture"]');
+      if (gestureBtn) gestureBtn.textContent = gestureButtonLabel('idle');
     } else {
       void hand.start(camBox);
     }
@@ -279,7 +291,37 @@ export function startKidQuestV3(): void {
               save = next;
               audio.setMusicOn(save.musicOn);
               hand.setGain(save.gestureGain);
-              if (route.kind === 'map') showMap(route.island);
+              if (route.kind === 'map') {
+                const currentIsland = route.island;
+                // Re-render map behind modal while preserving the open parent modal
+                const prevModal = activeModal;
+                activeScene?.destroy();
+                activeScene = null;
+                activeModal = prevModal;
+                save = updateV3Save((d) => {
+                  d.activeIsland = currentIsland;
+                });
+                activeScene = mountWorldMap(stageHost, {
+                  save,
+                  audio,
+                  fx,
+                  gestureState,
+                  onSelectIsland: (n) => showMap(n),
+                  onStartLevel: (lvl) => startLevel(lvl),
+                  onOpenPetHouse: () => showPetHouse(),
+                  onOpenParent: () => {},
+                  onToggleGesture: toggleGesture,
+                  onToggleSound: () => {
+                    save = updateV3Save((d) => {
+                      d.soundOn = !d.soundOn;
+                    });
+                    audio.setSoundOn(save.soundOn);
+                    fx.setSoundOn(save.soundOn);
+                    showMap(currentIsland);
+                  },
+                  onRequestExit: requestExit,
+                });
+              }
             },
             onQuitApp: () => void exitApplication(),
           });

@@ -1,28 +1,48 @@
-import HanziWriter from 'hanzi-writer';
+import HanziWriter, { type CharacterJson } from 'hanzi-writer';
 import { buildSessionItems } from '../../core/CurriculumEngine';
 import { V3_AGE_PROFILES } from '../../core/SaveStore';
 import { renderArt } from '../../render/Artwork';
 import { createSceneShell, type V3SceneApi, type V3SceneHandle } from './SceneTypes';
 
+function isValidCharacterJson(data: unknown): data is CharacterJson {
+  if (!data || typeof data !== 'object') return false;
+  const rec = data as Partial<CharacterJson>;
+  return Array.isArray(rec.strokes) && Array.isArray(rec.medians);
+}
+
 /**
  * Pictograph Hanzi Stroke Tracing (`hanzi_trace`):
- * Speaks target Hanzi immediately, displays pictograph & mnemonic, and loads offline stroke JSON
- * from `public/data/hanzi/<char>.json` into HanziWriter.
+ * Speaks target Hanzi immediately, displays pictograph & mnemonic, and pre-loads offline stroke JSON
+ * from `public/data/hanzi/<char>.json` before mounting HanziWriter (with safe glyph fallback).
  */
 export function mountHanziTrace(host: HTMLElement, api: V3SceneApi): V3SceneHandle {
   const items = buildSessionItems(api.level, api.save);
   const shell = createSceneShell(host, api, items.length);
 
   let roundIdx = 0;
+  let roundToken = 0;
   let destroyed = false;
   let writer: HanziWriter | null = null;
   const timers: number[] = [];
 
   const baseUrl = (import.meta.env?.BASE_URL ?? './').replace(/\/?$/, '/');
 
-  const renderRound = () => {
-    if (destroyed) return;
+  const cancelWriter = () => {
+    if (!writer) return;
+    try {
+      writer.cancelQuiz?.();
+    } catch {
+      /* ignore */
+    }
     writer = null;
+  };
+
+  const renderRound = async () => {
+    if (destroyed) return;
+    cancelWriter();
+    roundToken += 1;
+    const token = roundToken;
+
     if (roundIdx >= items.length) {
       api.onComplete(3);
       return;
@@ -49,22 +69,40 @@ export function mountHanziTrace(host: HTMLElement, api: V3SceneApi): V3SceneHand
 
     const targetBox = shell.body.querySelector<HTMLElement>('#v3-hanzi-target')!;
     const finishChar = () => {
-      if (destroyed) return;
+      if (destroyed || token !== roundToken) return;
+      roundToken += 1;
+      cancelWriter();
       const r = targetBox.getBoundingClientRect();
       api.fx.burst(r.left + r.width / 2, r.top + r.height / 2, 24, 'star');
       api.fx.playSfx('correct');
-      api.audio.playVoice('good', `写得真好看！`);
+      api.audio.playVoice('good', '写得真好看！');
       timers.push(
         window.setTimeout(() => {
           if (!destroyed) {
             roundIdx += 1;
-            renderRound();
+            void renderRound();
           }
         }, 1050)
       );
     };
 
+    shell.body.querySelector('[data-act="demo"]')?.addEventListener('click', () => {
+      api.fx.playSfx('tap');
+      void writer?.animateCharacter();
+    });
+    shell.body.querySelector('[data-act="done"]')?.addEventListener('click', finishChar);
+    shell.promptBtn.onclick = () => api.audio.playVoice(item.targetAudioId, hz.char);
+
+    // Speak target Hanzi right at round start!
+    api.audio.playVoice(item.targetAudioId, hz.char);
+
     try {
+      const res = await fetch(`${baseUrl}data/hanzi/${encodeURIComponent(hz.char)}.json`);
+      if (!res.ok) throw new Error(`Missing hanzi JSON ${hz.char}`);
+      const parsed: unknown = await res.json();
+      if (!isValidCharacterJson(parsed)) throw new Error(`Invalid hanzi JSON ${hz.char}`);
+      if (destroyed || token !== roundToken) return;
+
       writer = HanziWriter.create(targetBox, hz.char, {
         width: 300,
         height: 300,
@@ -76,43 +114,31 @@ export function mountHanziTrace(host: HTMLElement, api: V3SceneApi): V3SceneHand
         highlightColor: '#FF7A59',
         drawingColor: '#FF6B5B',
         drawingWidth: 26,
-        charDataLoader: async (char: string) => {
-          const res = await fetch(`${baseUrl}data/hanzi/${encodeURIComponent(char)}.json`);
-          if (!res.ok) throw new Error(`Missing hanzi JSON ${char}`);
-          return res.json();
-        },
+        charDataLoader: (_ch, onComplete) => onComplete(parsed),
       });
-      writer.quiz({
+      void writer.quiz({
         leniency: 1.5,
         showHintAfterMisses: 1,
         onCorrectStroke: () => {
-          api.fx.playSfx('pop');
+          if (!destroyed && token === roundToken) api.fx.playSfx('pop');
         },
         onComplete: () => {
           finishChar();
         },
       });
     } catch {
+      if (destroyed || token !== roundToken) return;
       targetBox.innerHTML = `<div style="font-size:190px;line-height:300px;text-align:center">${hz.char}</div>`;
     }
-
-    shell.body.querySelector('[data-act="demo"]')?.addEventListener('click', () => {
-      api.fx.playSfx('tap');
-      void writer?.animateCharacter();
-    });
-    shell.body.querySelector('[data-act="done"]')?.addEventListener('click', finishChar);
-    shell.promptBtn.onclick = () => api.audio.playVoice(item.targetAudioId, hz.char);
-
-    // Speak target Hanzi right at round start!
-    api.audio.playVoice(item.targetAudioId, hz.char);
   };
 
-  renderRound();
+  void renderRound();
 
   return {
     destroy() {
       destroyed = true;
-      writer = null;
+      roundToken += 1;
+      cancelWriter();
       timers.forEach((t) => window.clearTimeout(t));
       shell.wrap.remove();
     },

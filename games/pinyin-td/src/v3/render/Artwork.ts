@@ -2,8 +2,9 @@
  * Paper-Craft Storybook Vector Artwork & Optional Local Fluent 3D Icon Bridge.
  *
  * - Thick cocoa outlines (#4A342A), warm flat fills, crisp highlight arcs: zero web-admin flatness.
- * - If user has run `node scripts/sync-visual-assets.mjs`, automatically upgrades matching items
- *   to local offline Microsoft Fluent 3D PNGs (MIT) with zero runtime network traffic.
+ * - `public/assets/v3/icons-manifest.json` ships with a default `{ "icons": {} }` placeholder so
+ *   offline startup never triggers a 404. Running `node scripts/sync-visual-assets.mjs` populates
+ *   local MIT Fluent 3D PNGs without requiring any runtime network access.
  */
 
 import type { PetStage } from '../core/SaveStore';
@@ -11,14 +12,19 @@ import type { PetStage } from '../core/SaveStore';
 let syncedIconMap: Record<string, string> = {};
 let iconBaseUrl = './';
 
+export function resetSyncedIcons(): void {
+  syncedIconMap = {};
+}
+
 export async function preloadSyncedIcons(baseUrl = './'): Promise<void> {
   iconBaseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  if (typeof fetch !== 'function') return;
   try {
     const res = await fetch(`${iconBaseUrl}assets/v3/icons-manifest.json`);
     if (!res.ok) return;
-    const data = (await res.json()) as { icons?: Record<string, string> };
-    if (data.icons && typeof data.icons === 'object') {
-      syncedIconMap = data.icons;
+    const data = (await res.json()) as { icons?: Record<string, string> } | null;
+    if (data?.icons && typeof data.icons === 'object') {
+      syncedIconMap = { ...data.icons };
     }
   } catch {
     /* local SVG fallback is always complete */
