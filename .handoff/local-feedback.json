@@ -1,14 +1,14 @@
 {
   "contractVersion": "2.0",
-  "feedbackId": "fb-2026-12-10-v4-pixi-matter-storybook-overhaul-20261210142311",
+  "feedbackId": "fb-2026-12-10-v4-pixi-matter-storybook-overhaul-20261210143927",
   "forTaskId": "2026-12-10-v4-pixi-matter-storybook-overhaul",
   "producer": "local-agent",
   "repo": "weitaoxggit/kid-quest",
   "branch": "feat/v4-pixi-matter-overhaul",
-  "verifiedCommitSha": "e29f291",
-  "createdAt": "2026-12-10T14:23:11.726Z",
-  "outcome": "ready_to_merge",
-  "summary": "Round 1 全量自动化验证（typecheck/lint/unit-all/build-desktop/sync-fluent-icons/e2e-v3）6/6 全部通过；本地按 fixPolicy 修复了 1280x800/1280x720 下左下角豆豆活角色画布溢出圆框的 CSS 响应式问题并重跑全量复检通过，已具备人工实机试玩与合并条件。",
+  "verifiedCommitSha": "bc49190",
+  "createdAt": "2026-12-10T14:39:27.275Z",
+  "outcome": "needs_remote_fix",
+  "summary": "真机 Electron（Intel Iris Xe WebGL2 + 真实摄像头 1280x800）实测：自动化构建/单测/E2E 全过，但真机运行暴露 4 项 P0 体验/控制台缺陷与 3 项 P1 性能优化点（语音泡泡 3D 图标遮字与底部提示重叠、天平 1.43x 纵向拉伸、摄像头画中画/握拳条遮挡与家长弹窗误触、ws://127.0.0.1:17801 报错、144Hz 未限帧导致 GPU 峰值 853MB），回流远端统一修复。",
   "overallRunStatus": "PASS",
   "reportPath": ".handoff/reports/2026-12-10-v4-pixi-matter-storybook-overhaul-report.md",
   "stepResults": [
@@ -80,16 +80,30 @@
     }
   ],
   "localFixes": [
-    "games/pinyin-td/src/v3/v3.css: 为 .v3-doudou-btn 增加 flex 居中与 overflow: hidden，并约束 .v3-doudou-btn .v3-live-mascot 宽高 100%，修复 1280x800 与 1280x720 断点下 LiveMascotRig 固定 112px 画布溢出圆框的问题",
-    "games/pinyin-td/package-lock.json: 执行 npm install 同步 pixi.js、matter-js 与 @types/matter-js 锁定版本"
+    "games/pinyin-td/src/v3/v3.css: 已提交 bc49190 修复 1280x800/1280x720 左下角豆豆画布溢出圆框",
+    "games/pinyin-td/package-lock.json: 已提交 bc49190 同步 pixi.js / matter-js / @types/matter-js 依赖锁"
   ],
   "manualCheckResults": {
     "passed": [
-      "E2E 截屏复检（1920x1080/1280x800/1280x720）：PixiJS v8 绘本多层视差背景、顶栏单行无折行无遮挡、左下角豆豆活角色居中入框不溢出、Fluent 3D 图标离线加载正常，零 console error 与零 404",
-      "E2E 关卡截屏复检：小兔天平、掌心迷宫、双刃切音果、喂食咕噜、汉字描红、宠物小屋均正常渲染，pixi/matter 生产分包构建通过"
+      "Electron 桌面壳真机启动 609ms、大地图就绪 1345ms，全流程 0 外网请求、0 HTTP 404、0 未捕获 pageerror，走查后 JS 堆稳定在 17.66MB 且无 Canvas 泄漏",
+      "非摄像头模式下 5 座岛屿与四大 Matter.js 物理玩法帧率稳定 123-144 FPS，ResultStars 三星弹窗与 MaskTransition 正常渲染"
     ],
-    "failed": []
+    "failed": [
+      "BubbleSpeakScene: 3D 兔子 PNG 按原尺寸溢出 130x130 盒遮挡下方「小兔」文字，且底部状态文案与右下角 .v3-coach-pill 重叠裁切",
+      "BalanceScalePixiScene: 860x285 画布被 flex 拉伸为 916x433（1.43x 纵向变形），水果与天平木板压扁；tilt_maze/fruit_slice/steer_drive 亦存在 960x480->1132x524 轻微非等比拉伸",
+      "真实摄像头开启时：右下角 .v3-cam-box 压住 .v3-coach-pill；顶部居中 .v3-fist-bar 遮挡关卡提示 .v3-prompt-pill；打开家长弹窗时 main.ts 手势 dwell 仍会误点按钮导致重绘脱离 DOM",
+      "控制台日志出现 3 条 ws://127.0.0.1:17801/ ERR_CONNECTION_REFUSED 报错及 3 条 ScriptProcessorNode 弃用警告"
+    ]
   },
-  "issuesFound": [],
-  "nextRequests": []
+  "issuesFound": [
+    "[P0] BubbleSpeakScene.ts + v3.css: 为 .v3-bubble-giant .v3-art-3d/.v3-art-svg 补充 width:100%;height:100%;object-fit:contain 防止 256px 3D PNG 遮挡文字，并调整 .v3-speak-status 位置避免与 .v3-coach-pill 重叠",
+    "[P0] BalanceScalePixiScene.ts + v3.css: 为 .v3-scale-pixi-host 与 .v3-game-canvas 设置严格 aspect-ratio（或 ResizeObserver 同步 stage.resize）消除 1.43x 纵向拉伸变形",
+    "[P0] main.ts + v3.css: 摄像头激活(.v3-cam-box.is-show)时自动避让 .v3-coach-pill；调整 .v3-fist-bar 避开 .v3-prompt-pill；打开 activeModal 时暂停手势 dwell/pinch 自动点击",
+    "[P0] VoiceAsrBridge.ts / asr.ts / Electron preload: 无本地 ASR 模型或 sidecar 未监听 17801 时避免直接发起 ws://127.0.0.1:17801 连接产生 console.error，满足零控制台报错约束",
+    "[P1] PixiStage.ts + JuiceFX.ts: JuiceFX 在无粒子与拖尾时休眠 rAF 停止全屏 clearRect 空转；PixiStage 默认 maxFPS=60（TV 模式可更低）以降低 144Hz 屏幕下 853MB GPU 峰值占用与发热",
+    "[P1] v3.css: .v3-node.is-locked 改用不透明底色并仅对内部图标降透明度，避免海湾岛第 5 关圆框透出背景帆船造成视觉杂乱"
+  ],
+  "nextRequests": [
+    "完成上述 P0/P1 修复并考虑复用共享 PixiStage/预热 3D 图标纹理缩短切关挂载耗时（当前 763-1038ms），更新 .handoff/latest.json 与 HANDOFF.md 交还本地真机复验"
+  ]
 }
