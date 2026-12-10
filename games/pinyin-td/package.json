@@ -48,13 +48,16 @@
     "@types/yaml": "^1.9.6",
     "hanzi-writer": "^3.7.3",
     "hanzi-writer-data": "^2.0.1",
+    "matter-js": "^0.20.0",
     "phaser": "^3.70.0",
+    "pixi.js": "^8.23.0",
     "three": "^0.187.0",
     "yaml": "^2.8.2",
     "zustand": "^4.4.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.53.1",
+    "@types/matter-js": "^0.19.8",
     "@types/node": "^20.0.0",
     "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.33.1",
