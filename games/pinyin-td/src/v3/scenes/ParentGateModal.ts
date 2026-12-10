@@ -2,6 +2,9 @@ import type { AudioDirector } from '../../quest/audio/AudioDirector';
 import { updateV3Save, V3_AGE_PROFILES, type AgeBand, type V3Save } from '../core/SaveStore';
 import type { JuiceFX } from '../render/JuiceFX';
 
+const EXIT_ICON_SVG =
+  '<svg class="v3-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
+
 export interface ParentGateOptions {
   save: V3Save;
   audio: AudioDirector;
@@ -71,7 +74,7 @@ export function openParentModal(host: HTMLElement, opts: ParentGateOptions): { c
 
         <div class="v3-modal-row">
           <button type="button" class="v3-btn is-green" data-act="close">✓ 完成返回</button>
-          <button type="button" class="v3-btn is-coral" data-act="quit">🚪 退出应用</button>
+          <button type="button" class="v3-btn is-coral" data-act="quit">${EXIT_ICON_SVG} 退出应用</button>
         </div>
       </div>
     `;
@@ -153,7 +156,7 @@ export function openExitConfirmModal(
       <p style="font-size:22px;margin:0 0 22px">进度和贴纸都已经保存好啦～</p>
       <div class="v3-modal-row">
         <button type="button" class="v3-btn is-green" data-gesture-target data-act="stay">🎮 继续玩</button>
-        <button type="button" class="v3-btn is-coral" data-gesture-target data-act="quit">🚪 确认退出</button>
+        <button type="button" class="v3-btn is-coral" data-gesture-target data-act="quit">${EXIT_ICON_SVG} 确认退出</button>
       </div>
     </div>
   `;

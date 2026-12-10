@@ -158,6 +158,7 @@ export const ISLANDS: IslandDef[] = [
 /**
  * 5 Themed Islands × 6 Adventure Nodes = 30 Progressive Levels.
  * Every promptAudioId / targetAudioId / fusion audioId is verified against AUDIO_MANIFEST.
+ * Map node Y positions keep the bottom-left Doudou dock area (x < 42%, y > 68%) clear on 1280x800/720p.
  */
 export const V3_LEVELS: V3LevelDef[] = [
   // ===================== 1. 声音森林 (forest) =====================
@@ -171,7 +172,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'cat',
     rewardStickerId: 'cat',
-    mapPos: { x: 14, y: 66 },
+    mapPos: { x: 13, y: 42 },
     items: [
       { id: 'f1-cat', promptText: '喵喵，喂小猫', promptAudioId: 'feed_intro', targetAudioId: 'q_snd_cat', targetValue: '小猫', distractors: ['小狗', '小鸭', '青蛙'], artId: 'cat', distractorArts: ['dog', 'duck', 'frog'] },
       { id: 'f1-dog', promptText: '汪汪，喂小狗', promptAudioId: 'feed_intro', targetAudioId: 'q_snd_dog', targetValue: '小狗', distractors: ['小猫', '小猪', '小兔'], artId: 'dog', distractorArts: ['cat', 'pig', 'rabbit'] },
@@ -190,7 +191,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'apple',
     rewardStickerId: 'apple',
-    mapPos: { x: 29, y: 40 },
+    mapPos: { x: 28, y: 26 },
     items: [
       { id: 'f2-a', promptText: '拍出韵母 ā', promptAudioId: 'guide_whack', targetAudioId: 'phonics_py_a', targetValue: 'a', distractors: ['o', 'e', 'i'], artId: 'apple' },
       { id: 'f2-o', promptText: '拍出韵母 ō', promptAudioId: 'guide_whack', targetAudioId: 'phonics_py_o', targetValue: 'o', distractors: ['a', 'u', 'e'], artId: 'orange' },
@@ -210,7 +211,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'rabbit',
     rewardStickerId: 'rabbit',
     milestoneChest: true,
-    mapPos: { x: 45, y: 62 },
+    mapPos: { x: 44, y: 52 },
     items: [
       { id: 'f3-cat', promptText: '跟我读：小猫', promptAudioId: 'guide_bubble', targetAudioId: 'q_name_cat', targetValue: '小猫', artId: 'cat' },
       { id: 'f3-dog', promptText: '跟我读：小狗', promptAudioId: 'guide_bubble', targetAudioId: 'q_name_dog', targetValue: '小狗', artId: 'dog' },
@@ -229,7 +230,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'slide',
     nodeArt: 'flower',
     rewardStickerId: 'flower',
-    mapPos: { x: 60, y: 36 },
+    mapPos: { x: 59, y: 28 },
     items: [
       { id: 'f4-ba', promptText: '拼一拼 b + ā', promptAudioId: 'guide_fusion_pinyin', targetAudioId: 'phonics_py_ba1', targetValue: 'bā', distractors: ['p', 'ō'], artId: 'star', fusion: { left: 'b', right: 'ā', result: 'bā', leftAudioId: 'phonics_py_init_b', rightAudioId: 'phonics_py_a1', meaning: '八' } },
       { id: 'f4-ma', promptText: '拼一拼 m + ā', promptAudioId: 'guide_fusion_pinyin', targetAudioId: 'phonics_py_ma1', targetValue: 'mā', distractors: ['f', 'ō'], artId: 'flower', fusion: { left: 'm', right: 'ā', result: 'mā', leftAudioId: 'phonics_py_init_m', rightAudioId: 'phonics_py_a1', meaning: '妈妈' } },
@@ -248,7 +249,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'speak',
     nodeArt: 'watermelon',
     rewardStickerId: 'watermelon',
-    mapPos: { x: 75, y: 60 },
+    mapPos: { x: 74, y: 52 },
     items: [
       { id: 'f5-ba', promptText: '大声读：bā', promptAudioId: 'guide_bubble', targetAudioId: 'phonics_py_ba1', targetValue: 'bā', artId: 'star' },
       { id: 'f5-ma', promptText: '大声读：mā', promptAudioId: 'guide_bubble', targetAudioId: 'phonics_py_ma1', targetValue: 'mā', artId: 'flower' },
@@ -268,7 +269,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'wave',
     rewardStickerId: 'wave',
     milestoneChest: true,
-    mapPos: { x: 87, y: 38 },
+    mapPos: { x: 87, y: 30 },
     items: [
       { id: 'f6-da', promptText: '拼出 dā', promptAudioId: 'guide_fusion_pinyin', targetAudioId: 'phonics_py_da1', targetValue: 'dā', distractors: ['t', 'ī'], artId: 'train', fusion: { left: 'd', right: 'ā', result: 'dā', leftAudioId: 'phonics_py_init_d', rightAudioId: 'phonics_py_a1', meaning: '搭积木' } },
       { id: 'f6-ta', promptText: '拼出 tā', promptAudioId: 'guide_fusion_pinyin', targetAudioId: 'phonics_py_ta1', targetValue: 'tā', distractors: ['d', 'ū'], artId: 'bear', fusion: { left: 't', right: 'ā', result: 'tā', leftAudioId: 'phonics_py_init_t', rightAudioId: 'phonics_py_a1', meaning: '他' } },
@@ -289,7 +290,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'sun',
     rewardStickerId: 'sun',
-    mapPos: { x: 14, y: 64 },
+    mapPos: { x: 13, y: 44 },
     items: [
       { id: 'v1-ri', promptText: '猜一猜：日', promptAudioId: 'guide_shadow', targetAudioId: 'phonics_hz_ri', targetValue: '日', distractors: ['月', '山', '水'], artId: 'sun' },
       { id: 'v1-yue', promptText: '猜一猜：月', promptAudioId: 'guide_shadow', targetAudioId: 'phonics_hz_yue', targetValue: '月', distractors: ['日', '水', '火'], artId: 'moon' },
@@ -308,7 +309,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'trace',
     nodeArt: 'moon',
     rewardStickerId: 'moon',
-    mapPos: { x: 29, y: 38 },
+    mapPos: { x: 28, y: 26 },
     items: [
       { id: 'v2-ri', promptText: '写一写：日', promptAudioId: 'guide_trace', targetAudioId: 'phonics_hz_ri', targetValue: '日', artId: 'sun', hanzi: { char: '日', pinyin: 'rì', mnemonic: '圆圆红太阳，中间有一横' } },
       { id: 'v2-yue', promptText: '写一写：月', promptAudioId: 'guide_trace', targetAudioId: 'phonics_hz_yue', targetValue: '月', artId: 'moon', hanzi: { char: '月', pinyin: 'yuè', mnemonic: '弯弯小月牙，两横像云彩' } },
@@ -327,7 +328,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'fire',
     rewardStickerId: 'fire',
     milestoneChest: true,
-    mapPos: { x: 45, y: 64 },
+    mapPos: { x: 44, y: 52 },
     items: [
       { id: 'v3-ri', promptText: '太阳：日', promptAudioId: 'guide_memory', targetAudioId: 'phonics_hz_ri', targetValue: '日', artId: 'sun' },
       { id: 'v3-yue', promptText: '月亮：月', promptAudioId: 'guide_memory', targetAudioId: 'phonics_hz_yue', targetValue: '月', artId: 'moon' },
@@ -345,7 +346,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'trace',
     nodeArt: 'tree',
     rewardStickerId: 'tree',
-    mapPos: { x: 60, y: 38 },
+    mapPos: { x: 59, y: 28 },
     items: [
       { id: 'v4-huo', promptText: '写一写：火', promptAudioId: 'guide_trace', targetAudioId: 'phonics_hz_huo', targetValue: '火', artId: 'fire', hanzi: { char: '火', pinyin: 'huǒ', mnemonic: '两点跳火苗，中间一个人' } },
       { id: 'v4-mu', promptText: '写一写：木', promptAudioId: 'guide_trace', targetAudioId: 'phonics_hz_mu', targetValue: '木', artId: 'tree', hanzi: { char: '木', pinyin: 'mù', mnemonic: '横像树枝竖像干，撇捺是树根' } },
@@ -363,7 +364,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'slide',
     nodeArt: 'water',
     rewardStickerId: 'water',
-    mapPos: { x: 75, y: 62 },
+    mapPos: { x: 74, y: 52 },
     items: [
       { id: 'v5-ming', promptText: '日 + 月 = 明', promptAudioId: 'guide_fusion_hanzi', targetAudioId: 'phonics_hz_ming', targetValue: '明', distractors: ['氵', '木'], artId: 'sun', fusion: { left: '日', right: '月', result: '明', leftAudioId: 'phonics_hz_ri', rightAudioId: 'phonics_hz_yue', meaning: '明亮' } },
       { id: 'v5-qing', promptText: '氵 + 青 = 清', promptAudioId: 'guide_fusion_hanzi', targetAudioId: 'phonics_hz_qing', targetValue: '清', distractors: ['木', '日'], artId: 'water', fusion: { left: '氵', right: '青', result: '清', leftAudioId: 'phonics_hz_rad_shui', rightAudioId: 'phonics_hz_qing', meaning: '清水' } },
@@ -383,7 +384,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'cloud',
     rewardStickerId: 'cloud',
     milestoneChest: true,
-    mapPos: { x: 87, y: 38 },
+    mapPos: { x: 87, y: 30 },
     items: [
       { id: 'v6-p1', promptText: '拍手念：日 月 山 水', promptAudioId: 'story', targetAudioId: 'phonics_hz_ri', targetValue: '日月山水', artId: 'sun', beats: ['日', '月', '山', '水'] },
       { id: 'v6-p2', promptText: '拍手念：天 地 云 雨', promptAudioId: 'story', targetAudioId: 'phonics_hz_yun', targetValue: '天地云雨', artId: 'cloud', beats: ['天', '地', '云', '雨'] },
@@ -403,7 +404,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'fingers',
     nodeArt: 'apple',
     rewardStickerId: 'apple',
-    mapPos: { x: 14, y: 62 },
+    mapPos: { x: 13, y: 42 },
     items: [
       { id: 'o1-1', promptText: '摘 1 个苹果', promptAudioId: 'guide_fingers', targetAudioId: 'num_1', targetValue: '1', artId: 'apple', math: { target: 1 } },
       { id: 'o1-2', promptText: '摘 2 个苹果', promptAudioId: 'guide_fingers', targetAudioId: 'num_2', targetValue: '2', artId: 'apple', math: { target: 2 } },
@@ -421,7 +422,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'fingers',
     nodeArt: 'strawberry',
     rewardStickerId: 'strawberry',
-    mapPos: { x: 29, y: 36 },
+    mapPos: { x: 28, y: 26 },
     items: [
       { id: 'o2-2', promptText: '摘 2 颗草莓', promptAudioId: 'guide_fingers', targetAudioId: 'num_2', targetValue: '2', artId: 'strawberry', math: { target: 2 } },
       { id: 'o2-4', promptText: '摘 4 颗草莓', promptAudioId: 'guide_fingers', targetAudioId: 'num_4', targetValue: '4', artId: 'strawberry', math: { target: 4 } },
@@ -440,7 +441,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'train',
     rewardStickerId: 'train',
     milestoneChest: true,
-    mapPos: { x: 45, y: 64 },
+    mapPos: { x: 44, y: 52 },
     items: [
       { id: 'o3-1', promptText: '下一节放什么水果？', promptAudioId: 'pick', targetAudioId: 'word_apple', targetValue: 'apple', artId: 'apple', pattern: { sequence: ['apple', 'banana', 'apple', '?'], answerArt: 'banana', choices: ['banana', 'apple', 'orange'] } },
       { id: 'o3-2', promptText: '找出规律放上车！', promptAudioId: 'pick', targetAudioId: 'word_cat', targetValue: 'cat', artId: 'cat', pattern: { sequence: ['cat', 'dog', 'cat', '?'], answerArt: 'dog', choices: ['dog', 'cat', 'duck'] } },
@@ -458,7 +459,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'fingers',
     nodeArt: 'peach',
     rewardStickerId: 'peach',
-    mapPos: { x: 60, y: 38 },
+    mapPos: { x: 59, y: 28 },
     items: [
       { id: 'o4-1', promptText: '1 加几等于 3？', promptAudioId: 'pick', targetAudioId: 'num_2', targetValue: '2', artId: 'apple', math: { target: 3, leftA: 1, missingB: 2 } },
       { id: 'o4-2', promptText: '2 加几等于 4？', promptAudioId: 'pick', targetAudioId: 'num_2', targetValue: '2', artId: 'orange', math: { target: 4, leftA: 2, missingB: 2 } },
@@ -476,7 +477,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'grape',
     rewardStickerId: 'grape',
-    mapPos: { x: 75, y: 60 },
+    mapPos: { x: 74, y: 52 },
     items: [
       { id: 'o5-1', promptText: '3 加几等于 6？', promptAudioId: 'pick', targetAudioId: 'num_3', targetValue: '3', artId: 'apple', math: { target: 6, leftA: 3, missingB: 3 } },
       { id: 'o5-2', promptText: '4 加几等于 7？', promptAudioId: 'pick', targetAudioId: 'num_3', targetValue: '3', artId: 'banana', math: { target: 7, leftA: 4, missingB: 3 } },
@@ -496,7 +497,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'candy',
     rewardStickerId: 'candy',
     milestoneChest: true,
-    mapPos: { x: 87, y: 38 },
+    mapPos: { x: 87, y: 30 },
     items: [
       { id: 'o6-3', promptText: '拍出数字 3', promptAudioId: 'guide_whack', targetAudioId: 'num_3', targetValue: '3', distractors: ['5', '2', '8'], artId: 'candy' },
       { id: 'o6-6', promptText: '拍出数字 6', promptAudioId: 'guide_whack', targetAudioId: 'num_6', targetValue: '6', distractors: ['9', '4', '2'], artId: 'apple' },
@@ -517,7 +518,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'star',
     rewardStickerId: 'star',
-    mapPos: { x: 14, y: 64 },
+    mapPos: { x: 13, y: 44 },
     items: [
       { id: 'b1-circle', promptText: '把圆形放进沙堡', promptAudioId: 'beach_intro', targetAudioId: 'beach_pick', targetValue: 'circle', artId: 'sun', shape: 'circle' },
       { id: 'b1-square', promptText: '把正方形放进沙堡', promptAudioId: 'beach_intro', targetAudioId: 'beach_pick', targetValue: 'square', artId: 'chest', shape: 'square' },
@@ -535,7 +536,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'duck',
     rewardStickerId: 'duck',
-    mapPos: { x: 29, y: 38 },
+    mapPos: { x: 28, y: 26 },
     items: [
       { id: 'b2-cat', promptText: '影子是谁？小猫', promptAudioId: 'guide_shadow', targetAudioId: 'q_name_cat', targetValue: '小猫', distractors: ['小狗', '小鸭', '青蛙'], artId: 'cat', distractorArts: ['dog', 'duck', 'frog'] },
       { id: 'b2-rabbit', promptText: '影子是谁？小兔', promptAudioId: 'guide_shadow', targetAudioId: 'q_name_rabbit', targetValue: '小兔', distractors: ['小熊', '小猪', '小鱼'], artId: 'rabbit', distractorArts: ['bear', 'pig', 'fish'] },
@@ -554,7 +555,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'frog',
     rewardStickerId: 'frog',
     milestoneChest: true,
-    mapPos: { x: 45, y: 64 },
+    mapPos: { x: 44, y: 52 },
     items: [
       { id: 'b3-cat', promptText: '小猫', promptAudioId: 'guide_memory', targetAudioId: 'q_name_cat', targetValue: '小猫', artId: 'cat' },
       { id: 'b3-dog', promptText: '小狗', promptAudioId: 'guide_memory', targetAudioId: 'q_name_dog', targetValue: '小狗', artId: 'dog' },
@@ -572,7 +573,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tilt',
     nodeArt: 'chest',
     rewardStickerId: 'chest',
-    mapPos: { x: 60, y: 38 },
+    mapPos: { x: 59, y: 28 },
     items: [
       { id: 'b4-apple', promptText: '滚到苹果宝箱！', promptAudioId: 'lets_go', targetAudioId: 'word_apple', targetValue: '苹果', artId: 'apple', distractorArts: ['banana', 'orange'] },
       { id: 'b4-star', promptText: '滚到星星宝箱！', promptAudioId: 'lets_go', targetAudioId: 'phonics_en_star', targetValue: '星星', artId: 'star', distractorArts: ['moon', 'cloud'] },
@@ -590,7 +591,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'diamond' in {} ? 'star' : 'trophy',
     rewardStickerId: 'trophy',
-    mapPos: { x: 75, y: 62 },
+    mapPos: { x: 74, y: 52 },
     items: [
       { id: 'b5-heart', promptText: '把爱心放进城堡', promptAudioId: 'beach_intro', targetAudioId: 'beach_pick', targetValue: 'heart', artId: 'flower', shape: 'heart' },
       { id: 'b5-diamond', promptText: '把菱形放进城堡', promptAudioId: 'beach_intro', targetAudioId: 'beach_pick', targetValue: 'diamond', artId: 'star', shape: 'diamond' },
@@ -610,7 +611,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'bus',
     rewardStickerId: 'bus',
     milestoneChest: true,
-    mapPos: { x: 87, y: 38 },
+    mapPos: { x: 87, y: 30 },
     items: [
       { id: 'b6-1', promptText: '按规律找下一辆！', promptAudioId: 'pick', targetAudioId: 'phonics_en_red', targetValue: 'car', artId: 'car', pattern: { sequence: ['car', 'bus', 'rocket', 'car', 'bus', '?'], answerArt: 'rocket', choices: ['rocket', 'car', 'bus'] } },
       { id: 'b6-2', promptText: '找水果三连规律！', promptAudioId: 'pick', targetAudioId: 'phonics_en_apple', targetValue: 'apple', artId: 'apple', pattern: { sequence: ['apple', 'orange', 'grape', 'apple', 'orange', '?'], answerArt: 'grape', choices: ['grape', 'apple', 'banana'] } },
@@ -630,7 +631,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'tap_pat',
     nodeArt: 'dog',
     rewardStickerId: 'dog',
-    mapPos: { x: 14, y: 64 },
+    mapPos: { x: 13, y: 42 },
     items: [
       { id: 'd1-cat', promptText: '拍出 Cat（小猫）', promptAudioId: 'guide_whack', targetAudioId: 'phonics_en_cat', targetValue: 'cat', distractors: ['dog', 'duck', 'pig'], artId: 'cat', distractorArts: ['dog', 'duck', 'pig'] },
       { id: 'd1-dog', promptText: '拍出 Dog（小狗）', promptAudioId: 'guide_whack', targetAudioId: 'phonics_en_dog', targetValue: 'dog', distractors: ['cat', 'frog', 'bear'], artId: 'dog', distractorArts: ['cat', 'frog', 'bear'] },
@@ -648,7 +649,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'slice',
     nodeArt: 'banana',
     rewardStickerId: 'banana',
-    mapPos: { x: 29, y: 38 },
+    mapPos: { x: 28, y: 26 },
     items: [
       { id: 'd2-a', promptText: '切出字母 A', promptAudioId: 'guide_slice', targetAudioId: 'phonics_en_A', targetValue: 'A', distractors: ['B', 'C', 'D'], artId: 'apple' },
       { id: 'd2-b', promptText: '切出字母 B', promptAudioId: 'guide_slice', targetAudioId: 'phonics_en_B', targetValue: 'B', distractors: ['A', 'D', 'E'], artId: 'banana' },
@@ -668,7 +669,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'car',
     rewardStickerId: 'car',
     milestoneChest: true,
-    mapPos: { x: 45, y: 64 },
+    mapPos: { x: 44, y: 52 },
     items: [
       { id: 'd3-apple', promptText: '开向 Apple！', promptAudioId: 'guide_catch', targetAudioId: 'phonics_en_apple', targetValue: 'apple', distractors: ['banana', 'orange'], artId: 'apple', distractorArts: ['banana', 'orange'] },
       { id: 'd3-sun', promptText: '开向 Sun！', promptAudioId: 'guide_catch', targetAudioId: 'phonics_en_sun', targetValue: 'sun', distractors: ['star', 'fish'], artId: 'sun', distractorArts: ['star', 'fish'] },
@@ -686,7 +687,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'clap',
     nodeArt: 'drum',
     rewardStickerId: 'drum',
-    mapPos: { x: 60, y: 38 },
+    mapPos: { x: 59, y: 28 },
     items: [
       { id: 'd4-1', promptText: '拍手数：One Two Three!', promptAudioId: 'lets_go', targetAudioId: 'phonics_en_one', targetValue: 'One Two Three', artId: 'drum', beats: ['ONE', 'TWO', 'THREE'] },
       { id: 'd4-2', promptText: '拍手唱：Red Blue Green!', promptAudioId: 'lets_go', targetAudioId: 'phonics_en_red', targetValue: 'Red Blue Green', artId: 'star', beats: ['RED', 'BLUE', 'GREEN'] },
@@ -704,7 +705,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     gestureHint: 'speak',
     nodeArt: 'egg',
     rewardStickerId: 'egg',
-    mapPos: { x: 75, y: 62 },
+    mapPos: { x: 74, y: 52 },
     items: [
       { id: 'd5-apple', promptText: '跟我读：Apple', promptAudioId: 'guide_bubble', targetAudioId: 'phonics_en_apple', targetValue: 'apple', artId: 'apple' },
       { id: 'd5-cat', promptText: '跟我读：Cat', promptAudioId: 'guide_bubble', targetAudioId: 'phonics_en_cat', targetValue: 'cat', artId: 'cat' },
@@ -724,7 +725,7 @@ export const V3_LEVELS: V3LevelDef[] = [
     nodeArt: 'rocket',
     rewardStickerId: 'rocket',
     milestoneChest: true,
-    mapPos: { x: 87, y: 38 },
+    mapPos: { x: 87, y: 30 },
     items: [
       { id: 'd6-cat', promptText: '拼出单词 cat', promptAudioId: 'guide_fusion_en', targetAudioId: 'phonics_en_cat', targetValue: 'cat', distractors: ['d', 'og'], artId: 'cat', fusion: { left: 'c', right: 'at', result: 'cat', leftAudioId: 'phonics_en_ph_c', rightAudioId: 'phonics_en_ph_at', meaning: '小猫' } },
       { id: 'd6-dog', promptText: '拼出单词 dog', promptAudioId: 'guide_fusion_en', targetAudioId: 'phonics_en_dog', targetValue: 'dog', distractors: ['c', 'at'], artId: 'dog', fusion: { left: 'd', right: 'og', result: 'dog', leftAudioId: 'phonics_en_ph_d', rightAudioId: 'phonics_en_ph_og', meaning: '小狗' } },

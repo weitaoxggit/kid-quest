@@ -5,7 +5,8 @@
  * - 家长门禁（短按防误触 + 1.8s 长按打开 + 分龄切换 + 解锁全 30 关）
  * - 代表性多学科关卡进入/渲染/退出（喂怪兽/汉字描红/天平/迷宫/切音果/驾驶舱/拍手）
  * - 退出确认弹层（防误触）
- * - 1920x1080 & 1280x720 视口零横向溢出、零 console error、零 HTTP 404
+ * - 1920x1080、1280x800（桌面端）与 1280x720（TV 端）布局回归断言：
+ *   零横向溢出、顶栏单行不换行不重叠、关卡标题不被豆豆组件遮挡、握拳返回条完全隐藏、退出按钮使用 SVG 图标
  *
  * 运行：
  *   node e2e/v3-verify.mjs                       # 自动探测 4173，未启动时自动拉起 vite preview
@@ -75,6 +76,84 @@ async function launchBrowser() {
   }
 }
 
+async function checkMapLayout(page, label) {
+  const report = await page.evaluate(() => {
+    const overflowX = document.documentElement.scrollWidth - window.innerWidth;
+
+    const tabs = [...document.querySelectorAll('.v3-island-tab')].map((el) => el.getBoundingClientRect());
+    const tabTops = tabs.map((r) => r.top);
+    const tabsRowSpread = tabTops.length ? Math.max(...tabTops) - Math.min(...tabTops) : 0;
+
+    const actionBtns = [...document.querySelectorAll('.v3-top-actions .v3-btn')].map((el) =>
+      el.getBoundingClientRect()
+    );
+    const maxActionHeight = actionBtns.length ? Math.max(...actionBtns.map((r) => r.height)) : 0;
+
+    const tabsNav = document.querySelector('.v3-island-tabs')?.getBoundingClientRect();
+    const actionsBox = document.querySelector('.v3-top-actions')?.getBoundingClientRect();
+    const topbarOverlap = tabsNav && actionsBox ? tabsNav.right - actionsBox.left : 0;
+
+    const dock = document.querySelector('.v3-doudou-dock')?.getBoundingClientRect();
+    const labelCollisions = [];
+    if (dock) {
+      document.querySelectorAll('.v3-node-label').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const intersects =
+          r.right > dock.left && r.left < dock.right && r.bottom > dock.top && r.top < dock.bottom;
+        if (intersects) {
+          labelCollisions.push(el.textContent?.trim() ?? '');
+        }
+      });
+    }
+
+    const fistEl = document.querySelector('.v3-fist-bar');
+    let fistHiddenOk = true;
+    let fistDetail = null;
+    if (fistEl) {
+      const fr = fistEl.getBoundingClientRect();
+      const op = getComputedStyle(fistEl).opacity;
+      fistHiddenOk = fr.bottom <= 0 && op === '0';
+      fistDetail = { bottom: Math.round(fr.bottom), opacity: op };
+    }
+
+    const exitBtn = document.querySelector('[data-act="exit"]');
+    const exitHasSvg = Boolean(exitBtn?.querySelector('svg'));
+    const exitHasDoorEmoji = Boolean(exitBtn?.textContent?.includes('🚪'));
+
+    return {
+      overflowX,
+      tabsRowSpread: Math.round(tabsRowSpread),
+      maxActionHeight: Math.round(maxActionHeight),
+      topbarOverlap: Math.round(topbarOverlap),
+      labelCollisions,
+      fistHiddenOk,
+      fistDetail,
+      exitHasSvg,
+      exitHasDoorEmoji,
+    };
+  });
+
+  const failures = [];
+  if (report.overflowX > 0) failures.push(`overflowX=${report.overflowX}`);
+  if (report.tabsRowSpread > 6) failures.push(`tabsRowSpread=${report.tabsRowSpread}px`);
+  if (report.maxActionHeight > 96) failures.push(`maxActionHeight=${report.maxActionHeight}px`);
+  if (report.topbarOverlap > 1) failures.push(`topbarOverlap=${report.topbarOverlap}px`);
+  if (report.labelCollisions.length > 0) {
+    failures.push(`doudouOccludesLabels=[${report.labelCollisions.join(', ')}]`);
+  }
+  if (!report.fistHiddenOk) {
+    failures.push(`fistBarPeeking=${JSON.stringify(report.fistDetail)}`);
+  }
+  if (!report.exitHasSvg || report.exitHasDoorEmoji) {
+    failures.push(`exitIconInvalid(svg=${report.exitHasSvg}, doorEmoji=${report.exitHasDoorEmoji})`);
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`[Layout ${label}] ${failures.join('; ')}`);
+  }
+  return report;
+}
+
 const previewProc = await ensurePreviewServer(BASE);
 let browser;
 
@@ -99,9 +178,7 @@ try {
   await page.waitForSelector('.v3-map-screen .v3-node', { timeout: 12000 });
   await page.waitForTimeout(600);
 
-  const overflow1080 = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth
-  );
+  const layout1080 = await checkMapLayout(page, '1920x1080');
   await page.screenshot({ path: path.join(OUT, '01-map-1080p.png') });
 
   // 2. Verify all 5 islands switch cleanly and show 6 nodes each
@@ -184,30 +261,48 @@ try {
     await page.waitForSelector('.v3-map-screen', { timeout: 5000 });
   }
 
-  // 6. Exit confirm modal guard (stay)
+  // 6. Exit confirm modal guard (stay) + verify SVG exit icon in modal
   await page.click('[data-act="exit"]');
   await page.waitForSelector('.v3-modal [data-act="quit"]', { timeout: 4000 });
+  const modalExitOk = await page.evaluate(() => {
+    const q = document.querySelector('.v3-modal [data-act="quit"]');
+    return Boolean(q?.querySelector('svg')) && !q?.textContent?.includes('🚪');
+  });
+  if (!modalExitOk) throw new Error('Exit confirm modal quit button missing SVG icon or still contains door emoji');
   await page.click('.v3-modal [data-act="stay"]');
   await page.waitForFunction(() => !document.querySelector('.v3-modal-backdrop'));
 
-  // 7. 1280x720 TV viewport verification
+  // 7. 1280x800 Desktop Electron viewport verification across all 5 islands
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(400);
+  const layout1280x800 = {};
+  for (const id of islandIds) {
+    await page.click(`.v3-island-tab[data-island="${id}"]`);
+    await page.waitForSelector(`.v3-island-tab[data-island="${id}"].is-active`, { timeout: 4000 });
+    await page.waitForTimeout(150);
+    layout1280x800[id] = await checkMapLayout(page, `1280x800:${id}`);
+  }
+  await page.click('.v3-island-tab[data-island="forest"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(OUT, '10-map-1280x800-desktop.png') });
+
+  // 8. 1280x720 TV viewport verification
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(400);
   await page.waitForSelector('.v3-map-screen .v3-node', { timeout: 5000 });
-  const overflow720 = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth
-  );
-  await page.screenshot({ path: path.join(OUT, '10-map-720p-tv.png') });
+  const layout720 = await checkMapLayout(page, '1280x720');
+  await page.screenshot({ path: path.join(OUT, '11-map-720p-tv.png') });
 
   const summary = {
-    ok: errors.length === 0 && http404.length === 0 && overflow1080 <= 0 && overflow720 <= 0,
+    ok: errors.length === 0 && http404.length === 0,
     base: BASE,
     islandsChecked,
     petFedCount,
     unlockAllLevels,
     levelsTested,
-    overflow1080,
-    overflow720,
+    layout1080,
+    layout1280x800,
+    layout720,
     errors,
     http404,
   };
