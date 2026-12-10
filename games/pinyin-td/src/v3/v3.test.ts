@@ -34,6 +34,11 @@ import { mountBalanceScale, mountFingerPick } from './scenes/minigames/FingerOrc
 import { mountHanziTrace, mountSlideBlend } from './scenes/minigames/HanziAndSlideScene';
 import { mountPatternTrain, mountShapeCastle, mountTiltMaze } from './scenes/minigames/PatternAndShapeScene';
 import type { V3SceneApi, V3SceneHandle } from './scenes/minigames/SceneTypes';
+import { LiveMascotRig } from './engine/LiveMascotRig';
+import { MaskTransition } from './engine/MaskTransition';
+import { PixiStage } from './engine/PixiStage';
+import { openWinModal } from './scenes/minigames/SceneTypes';
+
 import { mountMemoryPair, mountWhackOrShadow } from './scenes/minigames/WhackZoneScene';
 
 function makeMemoryStorage(initial: Record<string, string> = {}): Storage {
@@ -566,4 +571,61 @@ describe('v3 All 15 Minigame Templates + WorldMap + PetHouse Mount & Teardown', 
       expect(host.querySelector('.v3-scene')).toBeNull();
     }
   );
+});
+
+describe('v4 Plan A Core Engine (PixiStage, MaskTransition, LiveMascotRig & ResultStars)', () => {
+  it('initializes PixiStage, MaskTransition, and LiveMascotRig cleanly with safe jsdom fallback', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const stage = new PixiStage({ host, width: 640, height: 360, className: 'test-stage' });
+    expect(host.querySelector('canvas.test-stage')).toBeTruthy();
+    stage.shake(8, 0.2);
+    stage.hitStop(0.06);
+    stage.resize(800, 450);
+    expect(await stage.whenReady()).toBe(false);
+    stage.destroy();
+    expect(host.querySelector('canvas.test-stage')).toBeNull();
+
+    const transition = new MaskTransition(host);
+    const swapped = vi.fn();
+    transition.play(swapped);
+    expect(swapped).toHaveBeenCalledTimes(1);
+    transition.destroy();
+
+    const mascotHost = document.createElement('div');
+    host.appendChild(mascotHost);
+    const rig = new LiveMascotRig({ host: mascotHost, kind: 'gulu', size: 140, initialState: 'open' });
+    expect(mascotHost.querySelector('.v3-live-mascot.is-gulu')).toBeTruthy();
+    rig.setLookTarget(0.5, -0.3);
+    rig.setVoiceRms(0.75);
+    rig.setState('chew');
+    rig.setState('celebrate');
+    rig.triggerJump();
+    rig.destroy();
+  });
+
+  it('renders sequential ResultStars victory modal with 3 earned stars and closes cleanly', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const audio = new AudioDirector('./');
+    audio.setSoundOn(false);
+    const fx = new JuiceFX();
+    fx.setSoundOn(false);
+    const onNext = vi.fn();
+
+    const modal = openWinModal(host, {
+      level: V3_LEVELS[0]!,
+      stars: 3,
+      fx,
+      audio,
+      onNext,
+      onReplay: vi.fn(),
+      onMap: vi.fn(),
+    });
+    expect(host.querySelectorAll('.v3-win-star.is-earned').length).toBe(3);
+    host.querySelector<HTMLButtonElement>('[data-act="next"]')!.click();
+    expect(onNext).toHaveBeenCalledTimes(1);
+    modal.close();
+  });
 });

@@ -1,34 +1,43 @@
 {
   "contractVersion": "2.0",
-  "taskId": "2026-12-10-v3-ui-layout-and-build-hash-fix",
-  "round": 3,
-  "basedOnFeedbackId": "fb-2026-12-10-v3-hardening-and-e2e-20261210020303",
-  "title": "豆豆岛 v3：1280×800 桌面端布局/遮挡/图标修复与 build.ps1 SHA256 兼容加固",
-  "status": "verified_pass",
-  "nextActor": "user",
+  "taskId": "2026-12-10-v4-pixi-matter-storybook-overhaul",
+  "round": 1,
+  "title": "豆豆岛方案 A 完整性重构：PixiJS v8 多层视差大地图 + Matter.js 刚体物理四大玩法 + 60fps 骨骼活角色与离线 3D 美术资产",
+  "status": "ready_for_local_verification",
+  "nextActor": "local",
   "producer": "remote-agent",
-  "createdAt": "2026-12-10T03:15:00Z",
-  "updatedAt": "2026-12-10T06:02:11.475Z",
+  "createdAt": "2026-12-10T14:05:00Z",
+  "updatedAt": "2026-12-10T14:05:00Z",
   "repo": "weitaoxggit/kid-quest",
-  "branch": "feat/v3-pixi-overhaul",
+  "branch": "feat/v4-pixi-matter-overhaul",
   "baseBranch": "master",
-  "pullRequest": {
-    "number": 1,
-    "url": "https://github.com/weitaoxggit/kid-quest/pull/1"
-  },
   "environmentRequirements": {
     "node": ">=18",
-    "installRequired": false,
+    "installRequired": true,
     "networkRequiredForCore": false,
-    "notes": "基于本地验证提交 13dc2de8 增量修复（完整保留本地 v3.test.ts 与 verify-remote-task.mjs 修复），未新增任何 npm 依赖，全程离线可运行。"
+    "notes": "新增核心依赖 pixi.js (^8.6.0)、matter-js (^0.20.0) 与 @types/matter-js (^0.19.6)，本地验收前需先在 games/pinyin-td 执行 npm install；同时可选运行 sync-fluent-icons 同步 37 个 MIT 协议 3D 图标（已内置完整零 404 降级）。"
   },
   "deliverables": [
-    "games/pinyin-td/src/v3/v3.css",
-    "games/pinyin-td/src/v3/data/islands.ts",
+    "games/pinyin-td/package.json",
+    "games/pinyin-td/vite.config.ts",
+    "games/pinyin-td/src/v3/engine/PixiStage.ts",
+    "games/pinyin-td/src/v3/engine/MaskTransition.ts",
+    "games/pinyin-td/src/v3/engine/LiveMascotRig.ts",
+    "games/pinyin-td/src/v3/render/IslandBackdropPixi.ts",
     "games/pinyin-td/src/v3/scenes/WorldMapScene.ts",
-    "games/pinyin-td/src/v3/scenes/ParentGateModal.ts",
-    "games/pinyin-td/e2e/v3-verify.mjs",
-    "build/build.ps1",
+    "games/pinyin-td/src/v3/scenes/minigames/FruitSlicePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/BalanceScalePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/TiltMazePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/ShapeCastlePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/ActionArcadeScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/FingerOrchardScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/PatternAndShapeScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/FeedMonsterScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/BubbleSpeakScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/SceneTypes.ts",
+    "games/pinyin-td/src/v3/main.ts",
+    "games/pinyin-td/src/v3/v3.css",
+    "games/pinyin-td/src/v3/v3.test.ts",
     ".handoff/latest.json",
     ".handoff/HANDOFF.md"
   ],
@@ -51,7 +60,7 @@
     },
     {
       "id": "unit-all",
-      "name": "全量单元测试（含 v3 全 15 模板、家长门禁、HandEngine 无摄像头降级与离线零 404）",
+      "name": "全量单元测试（含方案 A PixiStage / MaskTransition / LiveMascotRig / ResultStars 与全 15 模板）",
       "cwd": "games/pinyin-td",
       "command": "npx vitest run",
       "required": true,
@@ -59,57 +68,48 @@
     },
     {
       "id": "build-desktop",
-      "name": "桌面/TV 相对路径生产构建（--base=./）",
+      "name": "桌面/TV 相对路径生产构建（--base=./，校验 pixi/matter 独立分包）",
       "cwd": "games/pinyin-td",
       "command": "npm run build:desktop",
       "required": true,
       "timeoutSec": 180
     },
     {
-      "id": "e2e-v3",
-      "name": "可选：v3 Playwright E2E（含 1920x1080 / 1280x800 / 1280x720 布局、遮挡、握拳条与 SVG 图标回归断言）",
-      "cwd": "games/pinyin-td",
-      "command": "node e2e/v3-verify.mjs",
-      "required": false,
-      "timeoutSec": 240
-    },
-    {
       "id": "sync-fluent-icons",
-      "name": "可选：同步离线 Microsoft Fluent 3D 图标（MIT）",
+      "name": "可选：同步离线 37 枚 Microsoft Fluent 3D 图标（MIT）",
       "cwd": "games/pinyin-td",
       "command": "node scripts/sync-visual-assets.mjs",
       "required": false,
       "timeoutSec": 240
     },
     {
-      "id": "desktop-package",
-      "name": "可选：打包 Windows 桌面版并运行全链路测试（验证 build.ps1 Get-Sha256Hex 兼容兜底）",
-      "cwd": ".",
-      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets \"game,desktop,test\" -SkipInstall",
+      "id": "e2e-v3",
+      "name": "可选：v3/v4 Playwright E2E 视觉与布局回归（1920x1080 / 1280x800 / 1280x720）",
+      "cwd": "games/pinyin-td",
+      "command": "node e2e/v3-verify.mjs",
       "required": false,
-      "timeoutSec": 420
+      "timeoutSec": 240
     }
   ],
   "manualCheckpoints": [
-    "桌面端 1280x800 视口下切换全部 5 大主题岛：第 1 关标题与左下角豆豆组件（.v3-doudou-dock）完全无遮挡",
-    "桌面端 1280x800 与 TV 1280x720 视口下：顶栏 5 个岛屿 Tab 与右侧功能按钮保持单行，无 2 行换行、无“体感开启”折行、无“退出”竖排",
-    "大地图右上角“退出”、家长控制中心“退出应用”、退出确认弹层“确认退出”均渲染粗描边 SVG 门图标，Windows Electron 下无缺字方框",
-    "未触发握拳返回手势时，顶部居中无 .v3-fist-bar 残留黑边或阴影露头",
-    "在精简 Windows PowerShell 5.1 环境下执行 desktop-package 步骤：成功生成 KidQuest.exe 与 SHA256SUMS.txt，不再报 Get-FileHash 未找到"
+    "进入大地图后切换全部 5 座主题岛（森林/山谷/果园/海湾/探索岛）：确认 PixiJS v8 多层视差绘本背景、旋转风车/航行帆船/热气球/樱花飘落与鼠标视差跟随顺滑运行，且 1280x800/1280x720 顶栏与豆豆组件零遮挡",
+    "观察左下角豆豆与喂食咕噜关卡中的咕噜：确认 60fps 连续呼吸、眨眼、眼神跟随指针/手势与喂食咀嚼弹跳正常",
+    "试玩 4 大 Matter.js 物理玩法：双刃切音果（一刀切开两半旋转飞出+果汁飞溅+微震屏顿帧）、小兔天平（真实重力杠杆与水果掉落平衡）、掌心迷宫（木质斜坡重力滚球与弹跳光轨）、形状沙堡（真实拖拽物理沙砖磁吸嵌入）",
+    "试玩语音泡泡与驾驶舱小车：确认彩虹声波可视化+豆豆口型联动，以及绘本公路卡通敞篷车顺滑转向",
+    "过关后观察 MaskTransition 圆形遮罩转场与 ResultStars 三星逐颗弹出动效"
   ],
   "knownRisks": [
-    "若在 Windows 下运行 e2e/v3-verify.mjs 时 4173 端口被占用，可通过 V3_BASE=http://127.0.0.1:4174/ 覆盖。",
-    "若本机屏幕缩放（DPI）或字体度量导致 1280px 顶栏在特定系统字体下偏宽，可按 fixPolicy 在 v3.css @media (max-width: 1440px) 中微调 .v3-island-tab 的 padding 或 font-size。",
-    "本次改动未触碰 shells/desktop/，Electron 壳保持 contextIsolation: true、nodeIntegration: false 与离线运行。"
+    "新增了 pixi.js 与 matter-js 依赖，本地首次验收前必须先在 games/pinyin-td 执行 npm install。",
+    "在极老旧无 WebGL 支持的虚拟环境中，PixiStage 会静默降级不抛错，保留可访问 DOM 控件与 SVG 兜底。",
+    "本次未修改 shells/desktop/，Electron 壳继续保持 contextIsolation: true、nodeIntegration: false 与全离线运行。"
   ],
   "fixPolicy": {
     "autoFixAllowed": true,
     "maxAutoFixRounds": 2,
     "allowedScopes": [
       "TS 严格类型、ESLint 与导入路径修复",
-      "v3.css 1280x800 / 1280x720 响应式间距与字号微调",
-      "e2e/v3-verify.mjs 布局阈值与等待时序微调",
-      "build/build.ps1 局部 PowerShell 5.1 兼容性微调"
+      "v3.css 响应式与动效细节微调",
+      "e2e/v3-verify.mjs 等待时序或断言阈值微调"
     ],
     "forbiddenActions": [
       "未经用户确认合并到 master",

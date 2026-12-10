@@ -1,46 +1,33 @@
-# 远端交接说明 · 豆豆岛 v3 桌面端视觉布局修复与构建脚本兼容加固（`feat/v3-pixi-overhaul`）
+# 豆豆岛方案 A 完整性重构交接单（feat/v4-pixi-matter-overhaul）
 
-- **Task ID**：`2026-12-10-v3-ui-layout-and-build-hash-fix`（Round 3，契约版本 `2.0`）
-- **已消费本地反馈 (`basedOnFeedbackId`)**：`fb-2026-12-10-v3-hardening-and-e2e-20261210020303`
-- **当前接力棒 (`nextActor`)**：`local`
-- **目标分支**：`feat/v3-pixi-overhaul`（已基于本地验证提交 `13dc2de8` 增量提交，完整保留本地修复）
-- **关联 PR**：[#1](https://github.com/weitaoxggit/kid-quest/pull/1)
-- **机读契约**：[`.handoff/latest.json`](./latest.json)
+- **任务 ID**：`2026-12-10-v4-pixi-matter-storybook-overhaul`（Round 1）
+- **目标分支**：`feat/v4-pixi-matter-overhaul`（基于 `master` 增量开发，未合并 `master`）
+- **核心架构**：`PixiJS v8` + `Matter.js` + `60fps 骨骼状态机活角色（LiveMascotRig）` + `MaskTransition / ResultStars 商业级游戏壳层`
 
----
+## 本轮核心交付清单
 
-## 一、本次修复完成项（对应 Round 2 本地反馈全部 5 项问题）
+1. **统一 PixiJS v8 游戏引擎与商业级过场壳层**
+   - `games/pinyin-td/src/v3/engine/PixiStage.ts`：统一 WebGL2 舞台封装，内置 TV 低功耗 DPR 控制、微震屏（`shake`）、击中顿帧（`hitStop`）、本地离线 3D 贴图缓存加载与 jsdom 零报错静默降级。
+   - `games/pinyin-td/src/v3/engine/MaskTransition.ts`：借鉴 `pixijs/open-games`，实现丝滑圆形光圈过场遮罩。
+   - `games/pinyin-td/src/v3/scenes/minigames/SceneTypes.ts`：升级 `openWinModal` 为逐颗弹跳三星（`ResultStars`）+ 交错音效 + 浮动物品奖励盒。
+   - `games/pinyin-td/vite.config.ts`：为 `pixi` 与 `matter` 拆分独立生产分包。
 
-1. **左下角 `.v3-doudou-dock` 遮挡第 1 关标题（1280×800 桌面端）**
-   - 调整 `games/pinyin-td/src/v3/data/islands.ts` 全部 5 座岛的 S 形路线坐标：第 1 关节点 `y` 从 `62–66%` 抬高至 `42–44%`，整条路线避开左下角豆豆停靠区（`x < 42%, y > 68%`）；
-   - 在 `games/pinyin-td/src/v3/v3.css` 为 `@media (max-width: 1440px), (max-height: 840px)` 收紧 `.v3-doudou-dock` 尺寸与气泡字号（按钮 `92px`、气泡最大宽 `280px`）。
-2. **1280px 宽度下 `.v3-topbar` 换行拥挤与按钮文字竖排**
-   - 为 `.v3-island-tab` 与 `.v3-top-actions .v3-btn` 增加 `white-space: nowrap; flex-shrink: 0;`；
-   - 在 `v3.css` 新增 `@media (max-width: 1440px)` 紧凑规则，使 5 个主题岛 Tab 与右侧 5 个功能按钮在 `1280×800` / `1280×720` 下保持单行、零折行、零重叠，并保留 `<= 1024px` 窄屏安全换行兜底。
-3. **Windows Electron 下退出按钮 `🚪` Emoji 渲染为缺字方框**
-   - 在 `WorldMapScene.ts` 与 `ParentGateModal.ts`（家长中心与退出确认弹层）将 `🚪` 替换为纸艺粗描边内联 SVG 退出门图标（`.v3-ui-icon`）；
-   - 在 `v3.css` 为 `--v3-font` 补充 `'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji'` 字体回退链。
-4. **顶部居中 `.v3-fist-bar` 隐藏态黑边与阴影露头**
-   - 将 `.v3-fist-bar` 默认隐藏位移改为 `translateX(-50%) translateY(calc(-100% - 36px))` 并叠加 `opacity: 0; pointer-events: none;`，仅在 `.is-show` 时平滑滑出显示。
-5. **精简 Windows PowerShell 5.1 缺失 `Get-FileHash` 导致 `desktop-package` 失败**
-   - 在 `build/build.ps1` 新增 `Get-Sha256Hex` 辅助函数：优先调用 `Get-FileHash`，若当前环境缺失则自动回退到 .NET `[System.Security.Cryptography.SHA256]::Create()` + `File::OpenRead` 流式计算；替换 `tv`、`desktop`、`installer` 全部 3 处哈希计算调用。
-6. **补齐 Playwright E2E 视觉布局回归断言**
-   - 更新 `games/pinyin-td/e2e/v3-verify.mjs`：在 `1920×1080`、`1280×800`（遍历全部 5 岛）与 `1280×720` 视口自动断言零横向溢出、顶栏单行不换行不重叠、关卡标题与 `.v3-doudou-dock` 零碰撞、`.v3-fist-bar` 完全移出视口且透明、退出按钮渲染 SVG 且无 `🚪` 字符。
+2. **5 座主题岛 PixiJS v8 多层视差绘本大地图**
+   - `games/pinyin-td/src/v3/render/IslandBackdropPixi.ts` & `WorldMapScene.ts`：彻底替换双色 CSS 背景与静态方框云朵，为森林、山谷、果园、海湾、探索岛分别构建多层视差山峦、太阳光芒、体积飘云、动态风车、摇曳果树、海浪帆船灯塔、热气球与环境粒子，支持指针/体感微视差运镜。
 
----
+3. **60fps 骨骼/状态机“活角色”系统（豆豆 & 咕噜）**
+   - `games/pinyin-td/src/v3/engine/LiveMascotRig.ts`：连续呼吸挤压、自然眨眼、耳朵/小角微摆、360° 眼球与头部追踪、麦克风 RMS 实时口型联动、张嘴吞食与跳跃撒花。
+   - 已接入 `WorldMapScene`（豆豆）、`FeedMonsterScene`（咕噜眼神跟随选项+咀嚼弹跳）与 `BubbleSpeakScene`（豆豆口型联动+彩虹声波可视化）。
 
-## 二、本地推荐验证与回流步骤
+4. **Matter.js 真实刚体物理四大旗舰玩法 + 绘本公路驾驶舱**
+   - `FruitSlicePixiScene.ts`（`fruit_slice` + `steer_drive`）：切中水果真实分裂为两半旋转飞出 + 果汁飞溅 + 微震屏与 65ms 顿帧；驾驶舱升级为绘本公路、滚动标线、路边摇曳树木与卡通敞篷车。
+   - `BalanceScalePixiScene.ts`（`balance_scale`）：真实支点约束杠杆 + 重力水果掉落弹跳 + 选对数字雨点般落果平衡发光。
+   - `TiltMazePixiScene.ts`（`tilt_maze`）：手掌倾角/指针/方向键实时驱动 `Matter.Engine` 重力矢量、木纹迷宫墙壁弹性反弹与发光弹珠拖尾。
+   - `ShapeCastlePixiScene.ts`（`shape_castle`）：阳光沙滩沙堡 + 物理重力沙砖，支持直接拖拽磁吸嵌入城堡窗户（同时保留低龄单点兜底）。
 
-```bash
-# 1. 运行必需验收 + v3 E2E + Windows 桌面打包回归
-node tools/handoff/verify-remote-task.mjs run --only typecheck,lint,unit-all,build-desktop,e2e-v3,desktop-package
+## 本地验收指引
 
-# 2. 验证结束后打包回流契约（生成 .handoff/local-feedback.json 与 .handoff/FEEDBACK.md）
-node tools/handoff/verify-remote-task.mjs pack-feedback \
-  --summary "<一句话总结 Round 3 验证结果>"
-
-# 3. 推送回分支
-git add .handoff/
-git commit -m "chore(handoff): 回传本地验证反馈 (2026-12-10-v3-ui-layout-and-build-hash-fix)"
-git push origin feat/v3-pixi-overhaul
-```
+由于新增了 `pixi.js` 与 `matter-js` 依赖，请本地 Agent 执行：
+1. `cd games/pinyin-td && npm install`
+2. `node scripts/sync-visual-assets.mjs`（一键同步 37 枚 MIT 协议离线 Fluent 3D 图标到 `public/assets/v3/icons/`）
+3. `node tools/handoff/verify-remote-task.mjs run --include-optional`
