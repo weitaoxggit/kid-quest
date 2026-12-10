@@ -1,0 +1,68 @@
+{
+  "contractVersion": "1.0",
+  "taskId": "YYYY-MM-DD-short-slug",
+  "title": "任务标题",
+  "status": "ready_for_local_verification",
+  "producer": "remote-agent",
+  "createdAt": "2026-12-10T00:00:00Z",
+  "updatedAt": "2026-12-10T00:00:00Z",
+  "repo": "weitaoxggit/kid-quest",
+  "branch": "feat/example-branch",
+  "baseBranch": "master",
+  "pullRequest": null,
+  "planDoc": "docs/superpowers/plans/example.md",
+  "entrypoints": {
+    "default": "/",
+    "fallbacks": []
+  },
+  "environmentRequirements": {
+    "node": ">=18",
+    "installRequired": false,
+    "networkRequiredForCore": false,
+    "notes": ""
+  },
+  "deliverables": [],
+  "verificationSteps": [
+    {
+      "id": "typecheck",
+      "name": "TypeScript 类型检查",
+      "cwd": "games/pinyin-td",
+      "command": "npm run type-check",
+      "required": true,
+      "timeoutSec": 120
+    },
+    {
+      "id": "unit-test",
+      "name": "单元测试",
+      "cwd": "games/pinyin-td",
+      "command": "npx vitest run",
+      "required": true,
+      "timeoutSec": 180
+    },
+    {
+      "id": "build",
+      "name": "生产构建",
+      "cwd": "games/pinyin-td",
+      "command": "npm run build",
+      "required": true,
+      "timeoutSec": 180
+    }
+  ],
+  "manualCheckpoints": [],
+  "knownRisks": [],
+  "fixPolicy": {
+    "autoFixAllowed": true,
+    "maxAutoFixRounds": 2,
+    "allowedScopes": [
+      "类型错误与导入路径修正",
+      "单元测试断言或资源键名对齐",
+      "局部样式微调"
+    ],
+    "forbiddenActions": [
+      "未经用户确认合并到 master",
+      "使用 git push --force 覆盖远端历史",
+      "破坏 Electron contextIsolation 安全配置",
+      "引入运行时外网强依赖"
+    ]
+  }
+}
