@@ -1,7 +1,14 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
-const BASE = process.env.QUEST_BASE ?? 'http://127.0.0.1:3010/';
+const RAW_BASE = process.env.QUEST_BASE ?? 'http://127.0.0.1:3010/?v2';
+const BASE = (() => {
+  const u = new URL(RAW_BASE);
+  if (!u.searchParams.has('v2') && !u.searchParams.has('kid') && !u.searchParams.has('legacy')) {
+    u.searchParams.set('v2', '1');
+  }
+  return u.toString();
+})();
 const OUT = 'e2e/screenshots/quest';
 mkdirSync(OUT, { recursive: true });
 
@@ -299,6 +306,7 @@ await page.screenshot({ path: `${OUT}/08-lobby-720p-tv.png` });
 console.log(
   JSON.stringify(
     {
+      base: BASE,
       defProgress,
       toneProgress,
       whackProgress,

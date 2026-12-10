@@ -1,11 +1,11 @@
 {
   "contractVersion": "1.0",
-  "taskId": "2026-12-10-v3-world-map-overhaul",
-  "title": "豆豆岛 v3：5 大主题岛 30 关大地图、纸艺质感升级与双循环双手体感引擎",
+  "taskId": "2026-12-10-v3-hardening-and-e2e",
+  "title": "豆豆岛 v3 收口加固：离线零 404、全 15 模板单测、家长门禁与 v3/v2 Playwright E2E 对齐",
   "status": "ready_for_local_verification",
   "producer": "remote-agent",
-  "createdAt": "2026-12-10T00:55:00Z",
-  "updatedAt": "2026-12-10T01:05:00Z",
+  "createdAt": "2026-12-10T01:15:00Z",
+  "updatedAt": "2026-12-10T01:20:00Z",
   "repo": "weitaoxggit/kid-quest",
   "branch": "feat/v3-pixi-overhaul",
   "baseBranch": "master",
@@ -26,35 +26,18 @@
     "node": ">=18",
     "installRequired": false,
     "networkRequiredForCore": false,
-    "notes": "本次落地未新增任何 npm 依赖，复用现有依赖与离线音频/笔顺/MediaPipe 资产；仅运行可选步骤 sync-fluent-icons 时需要联网。"
+    "notes": "基于 b499820 增量收口，未新增任何 npm 依赖；默认附带离线占位 public/assets/v3/icons-manifest.json，核心验证全程离线零 404。"
   },
   "deliverables": [
-    "docs/superpowers/plans/2026-12-10-v3-world-map-overhaul.md",
-    "CREDITS.md",
-    "README.md",
-    "games/pinyin-td/scripts/sync-visual-assets.mjs",
-    "games/pinyin-td/src/main.ts",
-    "games/pinyin-td/src/v3/main.ts",
-    "games/pinyin-td/src/v3/v3.css",
-    "games/pinyin-td/src/v3/core/SaveStore.ts",
-    "games/pinyin-td/src/v3/core/CurriculumEngine.ts",
-    "games/pinyin-td/src/v3/data/islands.ts",
-    "games/pinyin-td/src/v3/multimodal/HandEngine.ts",
-    "games/pinyin-td/src/v3/multimodal/HandSynthetic.ts",
-    "games/pinyin-td/src/v3/render/JuiceFX.ts",
+    "games/pinyin-td/public/assets/v3/icons-manifest.json",
     "games/pinyin-td/src/v3/render/Artwork.ts",
-    "games/pinyin-td/src/v3/scenes/WorldMapScene.ts",
-    "games/pinyin-td/src/v3/scenes/PetHouseScene.ts",
-    "games/pinyin-td/src/v3/scenes/ParentGateModal.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/SceneTypes.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/FeedMonsterScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/BubbleSpeakScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/WhackZoneScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/FingerOrchardScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/PatternAndShapeScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/ActionArcadeScene.ts",
+    "games/pinyin-td/src/v3/main.ts",
     "games/pinyin-td/src/v3/scenes/minigames/HanziAndSlideScene.ts",
-    "games/pinyin-td/src/v3/v3.test.ts"
+    "games/pinyin-td/src/v3/v3.test.ts",
+    "games/pinyin-td/e2e/quest-verify.mjs",
+    "games/pinyin-td/e2e/v3-verify.mjs",
+    ".handoff/latest.json",
+    ".handoff/HANDOFF.md"
   ],
   "verificationSteps": [
     {
@@ -66,28 +49,36 @@
       "timeoutSec": 120
     },
     {
-      "id": "unit-v3",
-      "name": "v3 专项单测（存档迁移/30关零404/双手手势/场景冒烟）",
+      "id": "lint",
+      "name": "ESLint 语法与规则检查",
       "cwd": "games/pinyin-td",
-      "command": "npx vitest run src/v3/v3.test.ts",
+      "command": "npm run lint",
       "required": true,
       "timeoutSec": 120
     },
     {
       "id": "unit-all",
-      "name": "全量单元测试回归（确保 v2/旧测试无破坏）",
+      "name": "全量单元测试（含 v3 全 15 模板、家长门禁、HandEngine 无摄像头降级与离线零 404）",
       "cwd": "games/pinyin-td",
       "command": "npx vitest run",
       "required": true,
       "timeoutSec": 180
     },
     {
-      "id": "build-game",
-      "name": "前端 Vite 生产构建",
+      "id": "build-desktop",
+      "name": "桌面/TV 相对路径生产构建（--base=./）",
       "cwd": "games/pinyin-td",
-      "command": "npm run build",
+      "command": "npm run build:desktop",
       "required": true,
       "timeoutSec": 180
+    },
+    {
+      "id": "e2e-v3",
+      "name": "可选：v3 专用 Playwright E2E（5岛/宠物屋/家长长按/5代表关卡/1080p+720p/零404）",
+      "cwd": "games/pinyin-td",
+      "command": "node e2e/v3-verify.mjs",
+      "required": false,
+      "timeoutSec": 240
     },
     {
       "id": "sync-fluent-icons",
@@ -99,40 +90,40 @@
     },
     {
       "id": "desktop-package",
-      "name": "可选：打包 Windows 桌面版并跑构筑自检",
+      "name": "可选：打包 Windows 桌面版并运行全链路测试（含已对齐 /?v2 的 quest-verify.mjs）",
       "cwd": ".",
       "command": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets \"game,desktop,test\" -SkipInstall",
       "required": false,
-      "timeoutSec": 360
+      "timeoutSec": 420
     }
   ],
   "manualCheckpoints": [
-    "默认打开 / 进入豆豆岛 v3：5 大主题岛顶部切换流畅，S 形道路与 6 关节点布局无遮挡（检查 1920x1080 与 1280x720）",
-    "点击第 1 关可直接游玩；点击未解锁节点轻摇提示不报错；通关弹出奖励框并增加能量果与贴纸",
-    "进入宠物小屋（🥚按钮）：喂能量果可推进蛋壳裂纹与孵化进化，贴纸本正确点亮已获贴纸",
-    "长按右上角「⚙️ 家长」约 1.8 秒弹出家长控制中心，支持切换三档分龄、灵敏度、一键解锁全 30 关与安全退出",
-    "体验代表性新玩法：伸手指摘果园（orchard-1）、小兔天平（orchard-4）、掌心迷宫（bay-4）、双刃切音果（discovery-2）、方向盘驾驶（discovery-3）、拍手音乐会（valley-6 / discovery-4）",
-    "验证旧版回退路径 /?v2 仍可正常加载，无控制台错误与 404"
+    "默认打开 /（未运行 sync-fluent-icons 时）：Network 面板确认 assets/v3/icons-manifest.json 返回 200，全场 0 个 404 与 0 个 console error",
+    "5 大主题岛（声音森林/魔法字谷/彩虹果园/奇趣图形湾/奇幻探索岛）在 1920x1080 与 1280x720 均无横向溢出与遮挡",
+    "家长按钮短按不弹出，按住 1.8 秒弹出家长控制中心，支持切换分龄、灵敏度、一键解锁全 30 关与安全退出",
+    "进入代表性关卡（喂怪兽/汉字描红/小兔天平/掌心迷宫/切音果）再点返回，无残留定时器或音频重叠",
+    "验证旧版 /?v2 入口与 e2e/quest-verify.mjs 仍可正常回归通过"
   ],
   "knownRisks": [
-    "远端未执行真实 tsc/vitest/vite，需重点核验 src/v3/data/islands.ts 中 30 关引用的 AUDIO_MANIFEST 键名（如 num_1..10、beach_intro、word_apple 等）是否与磁盘文件完全一致，v3.test.ts 会自动全量校验。",
-    "vitest.config.ts 默认环境如未安装 jsdom 依赖，v3.test.ts 顶部的 @vitest-environment jsdom 可能需要与项目现有测试环境（如 happy-dom 或 quest/ui/ui.test.ts 的配置）保持一致。",
-    "旧 Playwright 脚本（如 e2e/quest-verify.mjs）若直接访问 / 而不是 /?v2，因为默认入口已切换至 v3，可能需要单独更新选择器或指定 /?v2。"
+    "若在 Windows 下运行 e2e/v3-verify.mjs 时未预先启动 preview，脚本会自动拉起 npx vite preview --port 4173 并在结束时回收；若 4173 已被其他项目占用，可通过 V3_BASE=http://127.0.0.1:4174/ 覆盖。",
+    "e2e/v3-verify.mjs 中检查了 document.documentElement.scrollWidth <= window.innerWidth；如在 1280x720 发现顶栏 5 个岛屿 Tab 换行后略微撑高，可按 fixPolicy 在 v3.css 中收紧 .v3-island-tab 间距。",
+    "桌面端 Electron 壳需继续保持 contextIsolation: true、nodeIntegration: false 与离线运行特性，本次未改动 shells/desktop/。"
   ],
   "fixPolicy": {
     "autoFixAllowed": true,
     "maxAutoFixRounds": 2,
     "allowedScopes": [
-      "TS 严格类型与导入路径修复",
-      "islands.ts 音频键名与 AUDIO_MANIFEST 对齐",
-      "v3.test.ts 测试环境声明与现有 vitest.config.ts 对齐",
-      "局部 CSS 布局与按钮响应微调"
+      "TS 严格类型、ESLint 与导入路径修复",
+      "v3.test.ts 或 e2e/v3-verify.mjs 选择器与等待时序微调",
+      "局部 v3.css 1080p/720p 响应式边距微调",
+      "islands.ts 音频键名与 AUDIO_MANIFEST 对齐"
     ],
     "forbiddenActions": [
       "未经用户确认合并到 master",
       "使用 git push --force 覆盖远端历史",
-      "破坏 Electron contextIsolation 安全配置",
-      "引入运行时外网强依赖"
+      "破坏 Electron contextIsolation: true / nodeIntegration: false 安全配置",
+      "引入运行时外网强依赖",
+      "破坏 3-6 岁零识字/零红叉倒计时惩罚与无摄像头静默降级体验"
     ]
   }
 }
