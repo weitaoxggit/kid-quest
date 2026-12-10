@@ -398,6 +398,10 @@ body.mode-v3 {
   border: 5px solid var(--v3-cocoa);
   background: #fff7e6;
   padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   cursor: pointer;
   box-shadow: 0 8px 0 var(--v3-cocoa);
   animation: v3-breathe 3.2s ease-in-out infinite;
@@ -1175,6 +1179,11 @@ body.mode-v3 {
 /* Living PixiJS Mascot Container */
 .v3-live-mascot {
   pointer-events: none;
+}
+
+.v3-doudou-btn .v3-live-mascot {
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .v3-live-mascot .v3-mascot-fallback {
