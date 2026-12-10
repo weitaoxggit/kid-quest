@@ -307,9 +307,19 @@ body.mode-v3 {
 }
 
 .v3-node.is-locked {
-  background: #dfd7c8;
+  background: #e2d9c8;
+  opacity: 1;
+  filter: none;
+}
+
+.v3-node.is-locked > .v3-art-3d,
+.v3-node.is-locked > .v3-art-svg {
+  opacity: 0.52;
+  filter: grayscale(0.55);
+}
+
+.v3-node.is-locked > .v3-node-stars {
   opacity: 0.72;
-  filter: grayscale(0.45);
 }
 
 .v3-node:hover,
@@ -783,7 +793,7 @@ body.mode-v3 {
 }
 
 .v3-fist-bar.is-show {
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(-50%) translateY(84px);
   opacity: 1;
 }
 
@@ -821,6 +831,10 @@ body.mode-v3 {
   display: block;
 }
 
+.v3-shell.has-cam .v3-coach-pill {
+  right: 210px;
+}
+
 .v3-cam-video,
 .v3-cam-overlay {
   position: absolute;
@@ -853,8 +867,10 @@ body.mode-v3 {
 }
 
 .v3-bubble-giant {
-  width: clamp(220px, 24vw, 310px);
-  height: clamp(220px, 24vw, 310px);
+  width: clamp(220px, 24vw, 300px);
+  height: clamp(220px, 24vw, 300px);
+  padding: 16px;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 6px solid var(--v3-cocoa);
   background: radial-gradient(circle at 30% 25%, #ffffff, #c8f2ff 55%, #e5cbff 100%);
@@ -862,19 +878,56 @@ body.mode-v3 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  overflow: hidden;
   box-shadow: 0 12px 0 var(--v3-cocoa), inset 0 -10px 24px rgba(147, 104, 232, 0.28);
   cursor: pointer;
   animation: v3-breathe 2.6s ease-in-out infinite;
 }
 
+.v3-bubble-art {
+  width: clamp(92px, 10.5vw, 126px);
+  height: clamp(92px, 10.5vw, 126px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v3-bubble-giant .v3-art-3d,
+.v3-bubble-giant .v3-art-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.v3-bubble-token {
+  font-size: clamp(38px, 4.2vw, 52px);
+  margin-top: 2px;
+}
+
+.v3-speak-status {
+  font-size: clamp(18px, 1.8vw, 22px);
+  opacity: 0.9;
+  text-align: center;
+  max-width: min(680px, 68vw);
+  margin-bottom: 10px;
+}
+
 .v3-game-canvas {
-  width: min(1120px, 92vw);
-  height: min(560px, 64vh);
+  width: min(1120px, 92vw, calc(64vh * 2));
+  height: auto;
+  aspect-ratio: 2 / 1;
+  max-height: min(560px, 64vh);
   border-radius: 34px;
   border: 6px solid var(--v3-cocoa);
   background: rgba(255, 250, 238, 0.92);
   box-shadow: 0 12px 0 var(--v3-cocoa);
   display: block;
+  flex-shrink: 0;
 }
 
 .v3-train-track {
@@ -1272,8 +1325,40 @@ body.mode-v3 {
   margin-bottom: 4px;
 }
 
+.v3-scale-beam.v3-scale-pixi-host,
 .v3-scale-pixi-host {
+  width: min(860px, 92vw, calc(42vh * (860 / 285)));
+  height: auto;
+  aspect-ratio: 860 / 285;
+  position: relative;
   margin: 0 auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  display: block;
+  transform: none;
+  flex-shrink: 0;
+}
+
+.v3-scale-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.v3-castle-stage {
+  position: relative;
+  width: min(920px, 94vw, calc(62vh * (920 / 430)));
+  height: auto;
+  aspect-ratio: 920 / 430;
+  flex-shrink: 0;
+}
+
+.v3-castle-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 /* Bubble Speak Rainbow Soundwave & Live Doudou Arena */
@@ -1294,11 +1379,13 @@ body.mode-v3 {
 }
 
 .v3-soundwave-host {
-  width: min(520px, 88vw);
-  height: 76px;
+  width: min(520px, 88vw, calc(76px * (520 / 76)));
+  aspect-ratio: 520 / 76;
+  height: auto;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .v3-soundwave-canvas {
@@ -1325,5 +1412,35 @@ body.mode-v3 {
 }
 
 .v3-art-3d {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
   filter: drop-shadow(0 5px 6px rgba(74, 52, 42, 0.22));
+}
+
+/* Compact vertical rhythm on 1280x800 / 1280x720 so BubbleSpeak status never collides with coach pill */
+@media (max-height: 840px) {
+  .v3-scene-body {
+    gap: 12px;
+  }
+
+  .v3-bubble-giant {
+    width: clamp(192px, 22vw, 240px);
+    height: clamp(192px, 22vw, 240px);
+  }
+
+  .v3-bubble-art {
+    width: 96px;
+    height: 96px;
+  }
+
+  .v3-mic-ring {
+    width: 82px;
+    height: 82px;
+    font-size: 36px;
+  }
+
+  .v3-soundwave-host {
+    width: min(440px, 82vw);
+  }
 }

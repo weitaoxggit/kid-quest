@@ -1,40 +1,34 @@
 {
   "contractVersion": "2.0",
-  "taskId": "2026-12-10-v4-pixi-matter-storybook-overhaul",
-  "round": 1,
-  "title": "豆豆岛方案 A 完整性重构：PixiJS v8 多层视差大地图 + Matter.js 刚体物理四大玩法 + 60fps 骨骼活角色与离线 3D 美术资产",
-  "status": "blocked",
-  "nextActor": "remote",
+  "taskId": "2026-12-10-v4-pixi-matter-real-device-fixes",
+  "round": 2,
+  "basedOnFeedbackId": "fb-2026-12-10-v4-pixi-matter-storybook-overhaul-20261210143927",
+  "title": "第 2 轮真机体验缺陷专项修复：零控制台报错、零画布拉伸、语音泡泡防溢出、摄像头/握拳条防遮挡与 144Hz GPU/空转优化",
+  "status": "ready_for_local_verification",
+  "nextActor": "local",
   "producer": "remote-agent",
-  "createdAt": "2026-12-10T14:05:00Z",
-  "updatedAt": "2026-12-10T14:39:27.275Z",
+  "createdAt": "2026-12-10T14:50:00Z",
+  "updatedAt": "2026-12-10T14:50:00Z",
   "repo": "weitaoxggit/kid-quest",
   "branch": "feat/v4-pixi-matter-overhaul",
   "baseBranch": "master",
   "environmentRequirements": {
     "node": ">=18",
-    "installRequired": true,
+    "installRequired": false,
     "networkRequiredForCore": false,
-    "notes": "新增核心依赖 pixi.js (^8.6.0)、matter-js (^0.20.0) 与 @types/matter-js (^0.19.6)，本地验收前需先在 games/pinyin-td 执行 npm install；同时可选运行 sync-fluent-icons 同步 37 个 MIT 协议 3D 图标（已内置完整零 404 降级）。"
+    "notes": "本轮未新增第三方依赖，无需重复 npm install。改动覆盖 Electron 主进程/preload（保持 contextIsolation: true、nodeIntegration: false）与前端渲染/交互层，建议在本地执行完整验证与 Electron 真机复测。"
   },
   "deliverables": [
-    "games/pinyin-td/package.json",
-    "games/pinyin-td/vite.config.ts",
+    "shells/desktop/main.cjs",
+    "shells/desktop/preload.cjs",
+    "games/pinyin-td/src/quest/input/VoiceAsrBridge.ts",
+    "games/pinyin-td/src/app/speech/asr.ts",
     "games/pinyin-td/src/v3/engine/PixiStage.ts",
-    "games/pinyin-td/src/v3/engine/MaskTransition.ts",
-    "games/pinyin-td/src/v3/engine/LiveMascotRig.ts",
-    "games/pinyin-td/src/v3/render/IslandBackdropPixi.ts",
-    "games/pinyin-td/src/v3/scenes/WorldMapScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/FruitSlicePixiScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/BalanceScalePixiScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/TiltMazePixiScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/ShapeCastlePixiScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/ActionArcadeScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/FingerOrchardScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/PatternAndShapeScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/FeedMonsterScene.ts",
+    "games/pinyin-td/src/v3/render/JuiceFX.ts",
     "games/pinyin-td/src/v3/scenes/minigames/BubbleSpeakScene.ts",
-    "games/pinyin-td/src/v3/scenes/minigames/SceneTypes.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/BalanceScalePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/ShapeCastlePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/ParentGateModal.ts",
     "games/pinyin-td/src/v3/main.ts",
     "games/pinyin-td/src/v3/v3.css",
     "games/pinyin-td/src/v3/v3.test.ts",
@@ -60,7 +54,7 @@
     },
     {
       "id": "unit-all",
-      "name": "全量单元测试（含方案 A PixiStage / MaskTransition / LiveMascotRig / ResultStars 与全 15 模板）",
+      "name": "全量单元测试（含第 2 轮零 WS 报错、AnalyserNode、JuiceFX 空转休眠与弹窗回调回归）",
       "cwd": "games/pinyin-td",
       "command": "npx vitest run",
       "required": true,
@@ -68,23 +62,15 @@
     },
     {
       "id": "build-desktop",
-      "name": "桌面/TV 相对路径生产构建（--base=./，校验 pixi/matter 独立分包）",
+      "name": "桌面/TV 相对路径生产构建（--base=./）",
       "cwd": "games/pinyin-td",
       "command": "npm run build:desktop",
       "required": true,
       "timeoutSec": 180
     },
     {
-      "id": "sync-fluent-icons",
-      "name": "可选：同步离线 37 枚 Microsoft Fluent 3D 图标（MIT）",
-      "cwd": "games/pinyin-td",
-      "command": "node scripts/sync-visual-assets.mjs",
-      "required": false,
-      "timeoutSec": 240
-    },
-    {
       "id": "e2e-v3",
-      "name": "可选：v3/v4 Playwright E2E 视觉与布局回归（1920x1080 / 1280x800 / 1280x720）",
+      "name": "v3/v4 Playwright E2E 视觉与布局回归（1920x1080 / 1280x800 / 1280x720）",
       "cwd": "games/pinyin-td",
       "command": "node e2e/v3-verify.mjs",
       "required": false,
@@ -92,23 +78,22 @@
     }
   ],
   "manualCheckpoints": [
-    "进入大地图后切换全部 5 座主题岛（森林/山谷/果园/海湾/探索岛）：确认 PixiJS v8 多层视差绘本背景、旋转风车/航行帆船/热气球/樱花飘落与鼠标视差跟随顺滑运行，且 1280x800/1280x720 顶栏与豆豆组件零遮挡",
-    "观察左下角豆豆与喂食咕噜关卡中的咕噜：确认 60fps 连续呼吸、眨眼、眼神跟随指针/手势与喂食咀嚼弹跳正常",
-    "试玩 4 大 Matter.js 物理玩法：双刃切音果（一刀切开两半旋转飞出+果汁飞溅+微震屏顿帧）、小兔天平（真实重力杠杆与水果掉落平衡）、掌心迷宫（木质斜坡重力滚球与弹跳光轨）、形状沙堡（真实拖拽物理沙砖磁吸嵌入）",
-    "试玩语音泡泡与驾驶舱小车：确认彩虹声波可视化+豆豆口型联动，以及绘本公路卡通敞篷车顺滑转向",
-    "过关后观察 MaskTransition 圆形遮罩转场与 ResultStars 三星逐颗弹出动效"
+    "Electron 真机打开 DevTools 并依次进入喂食咕噜、语音泡泡、打地鼠关卡：确认 0 条 ws://127.0.0.1:17801 ERR_CONNECTION_REFUSED 报错、0 条 ScriptProcessorNode 废弃警告",
+    "语音泡泡关（forest-3）在 1280x800 与 1920x1080 下检查 256px 3D 图标是否完整收束在泡泡内、不遮挡下方文字（如「小兔」），且底部提示文字与右下角 .v3-coach-pill 零重叠",
+    "依次进入小兔天平（orchard-4）、掌心迷宫（bay-3）、双刃切音果（explore-1）、驾驶舱小车（explore-2）、形状沙堡（bay-1）：确认画布 1:1 等比缩放，无任何纵向/横向拉伸变形",
+    "开启真实摄像头体感：确认右下角摄像头画中画出现后 .v3-coach-pill 自动左移避让；握拳返回条弹出时位于顶部提示条下方不遮挡；打开家长弹窗或退出弹窗期间手势悬停/捏合暂停自动触发，关闭弹窗后恢复正常",
+    "检查海湾岛第 5 关等未解锁节点底色不透明无背景帆船透底；在 144Hz 屏下观察 PixiStage 帧率上限（60fps）与静止态 GPU 占用明显下降"
   ],
   "knownRisks": [
-    "新增了 pixi.js 与 matter-js 依赖，本地首次验收前必须先在 games/pinyin-td 执行 npm install。",
-    "在极老旧无 WebGL 支持的虚拟环境中，PixiStage 会静默降级不抛错，保留可访问 DOM 控件与 SVG 兜底。",
-    "本次未修改 shells/desktop/，Electron 壳继续保持 contextIsolation: true、nodeIntegration: false 与全离线运行。"
+    "Electron 端通过主进程 IPC kidquest:asr-ready 进行 127.0.0.1:17801 本地 TCP 探测（180ms 超时），保持 contextIsolation: true 与 nodeIntegration: false；非 Electron 纯浏览器环境保持原有直连行为以兼容已有单测。",
+    "PixiStage 默认设置 maxFPS = 60（TV 低功耗模式 30fps），如有 144Hz 高刷需求可后续在家长设置增加高刷开关。"
   ],
   "fixPolicy": {
     "autoFixAllowed": true,
     "maxAutoFixRounds": 2,
     "allowedScopes": [
       "TS 严格类型、ESLint 与导入路径修复",
-      "v3.css 响应式与动效细节微调",
+      "v3.css 响应式与布局微调",
       "e2e/v3-verify.mjs 等待时序或断言阈值微调"
     ],
     "forbiddenActions": [
