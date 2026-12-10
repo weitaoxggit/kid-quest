@@ -75,7 +75,7 @@ export function mountBalanceScalePixi(host: HTMLElement, api: V3SceneApi): V3Sce
 
     shell.body.innerHTML = `
       <div class="v3-scale-eq">${leftA} + <span class="v3-eq-blank" style="color:#ff6b5b">?</span> = ${target}</div>
-      <div class="v3-scale-beam v3-scale-pixi-host" style="width:min(880px,92vw);height:285px;position:relative"></div>
+      <div class="v3-scale-beam v3-scale-pixi-host"></div>
       <div class="v3-choice-row" style="margin-top:10px">
         ${choices
           .map(

@@ -70,13 +70,13 @@ export function mountBubbleSpeak(host: HTMLElement, api: V3SceneApi): V3SceneHan
       <div class="v3-speak-arena">
         <div class="v3-speak-doudou-slot"></div>
         <button type="button" class="v3-bubble-giant" data-act="pop">
-          <div style="width:130px;height:130px">${renderArt(item.artId)}</div>
-          <div class="v3-card-token" style="font-size:52px;margin-top:4px">${item.targetValue}</div>
+          <div class="v3-bubble-art">${renderArt(item.artId)}</div>
+          <div class="v3-card-token v3-bubble-token">${item.targetValue}</div>
         </button>
       </div>
       <div class="v3-soundwave-host" aria-label="声波可视化"></div>
       <div class="v3-mic-ring" aria-label="声波倾听中">🎤</div>
-      <div style="font-size:22px;opacity:0.88" class="v3-speak-status">先听豆豆示范读一遍…</div>
+      <div class="v3-speak-status">先听豆豆示范读一遍…</div>
     `;
 
     const bubbleBtn = shell.body.querySelector<HTMLButtonElement>('[data-act="pop"]')!;

@@ -92,7 +92,7 @@ export function mountShapeCastlePixi(host: HTMLElement, api: V3SceneApi): V3Scen
   const W = 920;
   const H = 430;
   shell.body.innerHTML = `
-    <div class="v3-castle-stage" style="position:relative;width:min(920px,94vw);height:min(430px,62vh)">
+    <div class="v3-castle-stage">
       <div class="v3-castle-pixi-host" style="position:absolute;inset:0"></div>
       <div class="v3-castle-slots-a11y" style="position:absolute;left:0;right:0;top:16%;display:flex;justify-content:center;gap:28px;pointer-events:none">
         ${shapes

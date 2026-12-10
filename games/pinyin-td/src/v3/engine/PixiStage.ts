@@ -99,6 +99,8 @@ export class PixiStage {
           return false;
         }
         this.initialized = true;
+        // Cap FPS to avoid unnecessary GPU peak on 144Hz/240Hz desktop monitors
+        app.ticker.maxFPS = this.lowPower ? 30 : 60;
         app.stage.addChild(this.root);
         app.ticker.add(this.handleTick);
         return true;
@@ -227,4 +229,23 @@ export function loadLocalIconTexture(artId: string, baseUrl = './'): Promise<Tex
     .catch(() => null);
   textureCache.set(url, task);
   return task;
+}
+
+/**
+ * Background-warm frequently used local 3D icon textures during idle time
+ * so first minigame mounts decode instantaneously without blocking map interactivity.
+ */
+export function warmLocalIconTextures(artIds: string[], baseUrl = './'): void {
+  if (!canUseWebGLOrCanvas() || artIds.length === 0) return;
+  const run = () => {
+    for (const id of artIds) {
+      void loadLocalIconTexture(id, baseUrl);
+    }
+  };
+  const win = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(run, { timeout: 1500 });
+  } else {
+    window.setTimeout(run, 350);
+  }
 }

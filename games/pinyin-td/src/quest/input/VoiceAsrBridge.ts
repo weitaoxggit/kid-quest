@@ -104,12 +104,34 @@ export function matchSpokenText(transcript: string, candidates: string[]): numbe
   return -1;
 }
 
+type DesktopAsrWindow = Window & {
+  kidDesktop?: {
+    isDesktop?: boolean;
+    isAsrReady?: () => Promise<boolean>;
+  };
+};
+
+function getDesktopAsrProbe(): (() => Promise<boolean>) | null {
+  if (typeof window === 'undefined') return null;
+  const desktop = (window as DesktopAsrWindow).kidDesktop;
+  if (!desktop?.isDesktop) return null;
+  return typeof desktop.isAsrReady === 'function' ? () => desktop.isAsrReady!() : () => Promise.resolve(false);
+}
+
 /** Optional WebSocket bridge to the local Sherpa-ONNX ASR helper (127.0.0.1:17801). */
 export class VoiceAsrBridge {
   private activeStop: (() => void) | null = null;
 
   async isAvailable(timeoutMs = 700): Promise<boolean> {
     if (typeof WebSocket === 'undefined') return false;
+    const probe = getDesktopAsrProbe();
+    if (probe) {
+      try {
+        if (!(await probe())) return false;
+      } catch {
+        return false;
+      }
+    }
     return new Promise((resolve) => {
       let done = false;
       let timer = 0;
@@ -156,6 +178,14 @@ export class VoiceAsrBridge {
   ): Promise<{ index: number; transcript: string } | null> {
     this.stop();
     if (typeof WebSocket === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
+    const probe = getDesktopAsrProbe();
+    if (probe) {
+      try {
+        if (!(await probe())) return null;
+      } catch {
+        return null;
+      }
+    }
 
     return new Promise((resolve) => {
       let done = false;
@@ -254,7 +284,7 @@ export class VoiceAsrBridge {
     });
   }
 
-  /** Optional lightweight mic volume wave watcher when sidecar ASR is unavailable. */
+  /** Optional lightweight mic volume wave watcher when sidecar ASR is unavailable (AnalyserNode, zero deprecation warnings). */
   async startMicMonitor(onLevel: (rms01: number) => void): Promise<() => void> {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') {
       return () => {};
@@ -262,15 +292,17 @@ export class VoiceAsrBridge {
     let stopped = false;
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
-    let proc: ScriptProcessorNode | null = null;
+    let analyser: AnalyserNode | null = null;
+    let pollTimer = 0;
     const stop = () => {
       if (stopped) return;
       stopped = true;
+      if (pollTimer) {
+        window.clearInterval(pollTimer);
+        pollTimer = 0;
+      }
       try {
-        if (proc) {
-          proc.onaudioprocess = null;
-          proc.disconnect();
-        }
+        analyser?.disconnect();
       } catch {
         /* ignore */
       }
@@ -294,20 +326,21 @@ export class VoiceAsrBridge {
       }
       ctx = new AudioContext();
       const src = ctx.createMediaStreamSource(stream);
-      proc = ctx.createScriptProcessor(1024, 1, 1);
-      proc.onaudioprocess = (e) => {
-        if (stopped) return;
-        const input = e.inputBuffer.getChannelData(0);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      pollTimer = window.setInterval(() => {
+        if (stopped || !analyser) return;
+        analyser.getFloatTimeDomainData(samples);
         let sumSq = 0;
-        for (let i = 0; i < input.length; i += 1) {
-          const s = input[i] ?? 0;
+        for (let i = 0; i < samples.length; i += 1) {
+          const s = samples[i] ?? 0;
           sumSq += s * s;
         }
-        const rms = Math.sqrt(sumSq / Math.max(1, input.length));
+        const rms = Math.sqrt(sumSq / Math.max(1, samples.length));
         onLevel(Math.min(1, rms * 7));
-      };
-      src.connect(proc);
-      proc.connect(ctx.destination);
+      }, 50);
     } catch {
       stop();
     }
