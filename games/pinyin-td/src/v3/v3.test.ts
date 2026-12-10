@@ -316,7 +316,9 @@ describe('v3 HandEngine (open-source-hands inspired gestures & silent degradatio
 
 describe('v3 ParentGateModal, WorldMap Long-Press & Exit Confirm', () => {
   it('blocks accidental short taps on parent button and opens after 1.8s long press', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'],
+    });
     const host = document.createElement('div');
     document.body.appendChild(host);
     const audio = new AudioDirector('./');
@@ -339,22 +341,25 @@ describe('v3 ParentGateModal, WorldMap Long-Press & Exit Confirm', () => {
       onRequestExit: vi.fn(),
     });
 
-    const parentBtn = host.querySelector<HTMLButtonElement>('[data-act="parent"]')!;
-    expect(parentBtn).toBeTruthy();
+    try {
+      const parentBtn = host.querySelector<HTMLButtonElement>('[data-act="parent"]')!;
+      expect(parentBtn).toBeTruthy();
 
-    // Short accidental tap (300ms) must NOT open parent modal
-    parentBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    vi.advanceTimersByTime(300);
-    parentBtn.dispatchEvent(new Event('pointerup', { bubbles: true }));
-    expect(onOpenParent).not.toHaveBeenCalled();
+      // Short accidental tap (300ms) must NOT open parent modal
+      parentBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      vi.advanceTimersByTime(300);
+      parentBtn.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      expect(onOpenParent).not.toHaveBeenCalled();
 
-    // Deliberate 1.8s hold opens parent modal
-    parentBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    vi.advanceTimersByTime(1900);
-    parentBtn.dispatchEvent(new Event('pointerup', { bubbles: true }));
-    expect(onOpenParent).toHaveBeenCalledTimes(1);
-
-    mapHandle.destroy();
+      // Deliberate 1.8s hold opens parent modal
+      parentBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      vi.advanceTimersByTime(1900);
+      parentBtn.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      expect(onOpenParent).toHaveBeenCalledTimes(1);
+    } finally {
+      mapHandle.destroy();
+      vi.useRealTimers();
+    }
   });
 
   it('persists ageBand, gestureGain, unlockAllLevels and handles quit in ParentGateModal', () => {
