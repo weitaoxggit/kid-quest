@@ -1,6 +1,7 @@
 import { buildSessionItems, GentleScaffold } from '../../core/CurriculumEngine';
 import { V3_AGE_PROFILES } from '../../core/SaveStore';
-import { renderArt, renderGuluSvg } from '../../render/Artwork';
+import { LiveMascotRig } from '../../engine/LiveMascotRig';
+import { renderArt } from '../../render/Artwork';
 import { createSceneShell, type V3SceneApi, type V3SceneHandle } from './SceneTypes';
 
 export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHandle {
@@ -16,6 +17,7 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
   let timers: number[] = [];
   let cancelAudio: (() => void) | null = null;
   let cardEls: HTMLButtonElement[] = [];
+  let guluRig: LiveMascotRig | null = null;
 
   const later = (fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -26,6 +28,8 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
 
   const renderRound = () => {
     if (destroyed) return;
+    guluRig?.destroy();
+    guluRig = null;
     if (roundIdx >= items.length) {
       api.onComplete(3);
       return;
@@ -50,7 +54,7 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
 
     shell.body.innerHTML = `
       <div class="v3-gulu-stage">
-        <div class="v3-gulu-host">${renderGuluSvg('open')}</div>
+        <div class="v3-gulu-host"></div>
       </div>
       <div class="v3-choice-row">
         ${options
@@ -66,14 +70,20 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
     `;
 
     const guluHost = shell.body.querySelector('.v3-gulu-host') as HTMLElement;
+    guluRig = new LiveMascotRig({
+      host: guluHost,
+      kind: 'gulu',
+      size: 185,
+      initialState: 'open',
+      lowPower: api.save.qualityMode === 'tv',
+    });
+
     cardEls = Array.from(shell.body.querySelectorAll<HTMLButtonElement>('.v3-card'));
 
     const playPrompt = () => {
       cancelAudio?.();
       cancelAudio = api.audio.playSequence(
-        [
-          { id: item.targetAudioId, text: item.targetValue, rate: profile.speechRate, pauseMs: 120 },
-        ],
+        [{ id: item.targetAudioId, text: item.targetValue, rate: profile.speechRate, pauseMs: 120 }],
         () => {
           void api.asr
             .listenForCandidates(
@@ -102,21 +112,25 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
         api.asr.stop();
         api.onRecordWeak(item.id, -1);
         btn.classList.add('is-right');
-        guluHost.innerHTML = renderGuluSvg('happy');
-        api.fx.burst(r.left + r.width / 2, r.top + r.height / 2, 22, 'star');
+        guluRig?.setState('chew');
+        later(() => guluRig?.setState('happy'), 420);
+        api.fx.burst(r.left + r.width / 2, r.top + r.height / 2, 24, 'star');
         api.fx.playSfx('chew');
         api.audio.playVoice('feed_yum', '啊呜！真好吃！');
         later(() => {
           roundIdx += 1;
           renderRound();
-        }, 1050);
+        }, 1100);
       } else {
         api.onRecordWeak(item.id, 1);
         const stage = scaffold.recordMiss();
         btn.classList.add('is-wrong');
-        guluHost.innerHTML = renderGuluSvg('curious');
+        guluRig?.setState('curious');
         api.fx.playSfx('gentle');
-        later(() => btn.classList.remove('is-wrong'), 380);
+        later(() => {
+          btn.classList.remove('is-wrong');
+          if (!locked) guluRig?.setState('open');
+        }, 440);
 
         const targetIdx = options.findIndex((o) => o.isTarget);
         if (stage === 'hint' && targetIdx >= 0) {
@@ -131,7 +145,13 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
       }
     };
 
-    cardEls.forEach((btn, i) => btn.addEventListener('click', () => handlePick(i)));
+    cardEls.forEach((btn, i) => {
+      btn.addEventListener('click', () => handlePick(i));
+      btn.addEventListener('pointerenter', () => {
+        const nx = cardEls.length > 1 ? (i / (cardEls.length - 1) - 0.5) * 1.8 : 0;
+        guluRig?.setLookTarget(nx, 0.55);
+      });
+    });
     shell.promptBtn.onclick = () => playPrompt();
     playPrompt();
   };
@@ -150,6 +170,8 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
         : Math.min(1, cardEls.length - 1);
     activeZoneIdx = idx;
     cardEls.forEach((el, i) => el.classList.toggle('is-zone-active', i === idx));
+    const nx = cardEls.length > 1 ? (idx / (cardEls.length - 1) - 0.5) * 1.8 : 0;
+    guluRig?.setLookTarget(nx, 0.55);
   });
 
   const unsubPat = api.hand.on('pat', () => {
@@ -173,6 +195,7 @@ export function mountFeedMonster(host: HTMLElement, api: V3SceneApi): V3SceneHan
       timers = [];
       cancelAudio?.();
       api.asr.stop();
+      guluRig?.destroy();
       unsubZone();
       unsubPat();
       window.removeEventListener('keydown', onKey);

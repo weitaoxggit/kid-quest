@@ -8,8 +8,10 @@ import {
 } from '../core/CurriculumEngine';
 import { ISLANDS } from '../data/islands';
 import type { IslandId, V3Save } from '../core/SaveStore';
+import { LiveMascotRig } from '../engine/LiveMascotRig';
 import type { HandEngineState } from '../multimodal/HandEngine';
-import { renderArt, renderDoudouSvg } from '../render/Artwork';
+import { renderArt } from '../render/Artwork';
+import { IslandBackdropPixi } from '../render/IslandBackdropPixi';
 import type { JuiceFX } from '../render/JuiceFX';
 
 const EXIT_ICON_SVG =
@@ -42,7 +44,6 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
   }
 
   // Build smooth cubic S-curve SVG path connecting all 6 level nodes
-  const pathPoints = levels.map((l) => `${l.mapPos.x * 10},${l.mapPos.y * 5.6}`);
   let roadD = '';
   for (let i = 0; i < levels.length; i += 1) {
     const cur = levels[i]!;
@@ -58,7 +59,6 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
       roadD += ` C ${mx} ${py}, ${mx} ${cy}, ${cx} ${cy}`;
     }
   }
-  void pathPoints;
 
   const gestureBadge =
     opts.gestureState === 'ready'
@@ -70,11 +70,7 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
   const wrap = document.createElement('div');
   wrap.className = 'v3-map-screen';
   wrap.innerHTML = `
-    <div class="v3-clouds" aria-hidden="true">
-      <div class="v3-cloud c1"></div>
-      <div class="v3-cloud c2"></div>
-      <div class="v3-cloud c3"></div>
-    </div>
+    <div class="v3-map-pixi-host" aria-hidden="true"></div>
 
     <header class="v3-topbar">
       <nav class="v3-island-tabs" aria-label="主题岛屿">
@@ -117,7 +113,7 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
 
     <main class="v3-map-canvas">
       <svg class="v3-map-road" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
-        <path d="${roadD}" fill="none" stroke="#4A342A" stroke-width="26" stroke-linecap="round" opacity="0.22" />
+        <path d="${roadD}" fill="none" stroke="#4A342A" stroke-width="28" stroke-linecap="round" opacity="0.24" />
         <path d="${roadD}" fill="none" stroke="#FFF7E6" stroke-width="18" stroke-linecap="round" stroke-dasharray="22 18" />
       </svg>
 
@@ -144,15 +140,27 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
     </main>
 
     <div class="v3-doudou-dock">
-      <button type="button" class="v3-doudou-btn" data-gesture-target data-act="doudou" aria-label="点一点豆豆">
-        ${renderDoudouSvg('happy')}
-      </button>
+      <button type="button" class="v3-doudou-btn" data-gesture-target data-act="doudou" aria-label="点一点豆豆"></button>
       <div class="v3-doudou-bubble">点发光的圆圈，一起去闯关吧！</div>
     </div>
   `;
 
   host.innerHTML = '';
   host.appendChild(wrap);
+
+  // Mount full-bleed 60fps PixiJS v8 multi-layer parallax storybook backdrop
+  const pixiHost = wrap.querySelector<HTMLElement>('.v3-map-pixi-host')!;
+  const backdrop = new IslandBackdropPixi(pixiHost, island.id, opts.save.qualityMode === 'tv');
+
+  // Mount living 60fps skeletal Doudou mascot
+  const doudouBtn = wrap.querySelector<HTMLElement>('[data-act="doudou"]')!;
+  const doudouRig = new LiveMascotRig({
+    host: doudouBtn,
+    kind: 'doudou',
+    size: 112,
+    initialState: 'idle',
+    lowPower: opts.save.qualityMode === 'tv',
+  });
 
   // Island switching
   wrap.querySelectorAll<HTMLButtonElement>('[data-island]').forEach((btn) => {
@@ -172,14 +180,19 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
       if (!lvl) return;
       if (!isLevelUnlocked(lvl, opts.save)) {
         opts.fx.playSfx('gentle');
+        doudouRig.setState('curious');
         btn.classList.add('is-wrong');
-        window.setTimeout(() => btn.classList.remove('is-wrong'), 360);
+        window.setTimeout(() => {
+          btn.classList.remove('is-wrong');
+          doudouRig.setState('idle');
+        }, 420);
         opts.audio.playVoice('oops', '先玩前面一关哦');
         return;
       }
       const r = btn.getBoundingClientRect();
-      opts.fx.burst(r.left + r.width / 2, r.top + r.height / 2, 16, 'star');
+      opts.fx.burst(r.left + r.width / 2, r.top + r.height / 2, 18, 'star');
       opts.fx.playSfx('pop');
+      doudouRig.setState('celebrate');
       opts.onStartLevel(lvl);
     });
   });
@@ -200,9 +213,12 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
     opts.fx.playSfx('tap');
     opts.onRequestExit();
   });
-  wrap.querySelector('[data-act="doudou"]')?.addEventListener('click', (e) => {
+  doudouBtn.addEventListener('click', (e) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    opts.fx.burst(r.left + r.width / 2, r.top + r.height / 3, 12, 'star');
+    doudouRig.setState('happy');
+    doudouRig.triggerJump();
+    window.setTimeout(() => doudouRig.setState('idle'), 900);
+    opts.fx.burst(r.left + r.width / 2, r.top + r.height / 3, 14, 'star');
     opts.fx.playSfx('pop');
     opts.audio.playVoice('hi', '嗨！我是豆豆，选一关玩吧！');
   });
@@ -239,19 +255,18 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
     parentBtn.addEventListener('pointerup', cancelHold);
     parentBtn.addEventListener('pointerleave', cancelHold);
     parentBtn.addEventListener('pointercancel', cancelHold);
-    // Double-click shortcut for desktop parents & E2E keyboard accessibility
     parentBtn.addEventListener('dblclick', () => {
       cancelHold();
       opts.onOpenParent();
     });
   }
 
-  // Doudou eyes gently follow pointer across the map
+  // Smooth parallax & 360° Doudou pupil tracking
   const onPointerMove = (e: PointerEvent) => {
-    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 6;
-    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 5;
-    wrap.style.setProperty('--look-x', `${nx.toFixed(1)}px`);
-    wrap.style.setProperty('--look-y', `${ny.toFixed(1)}px`);
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+    backdrop.setParallax(nx, ny);
+    doudouRig.setLookTarget(nx, ny);
   };
   window.addEventListener('pointermove', onPointerMove, { passive: true });
 
@@ -259,6 +274,8 @@ export function mountWorldMap(host: HTMLElement, opts: WorldMapOptions): { destr
     destroy() {
       cancelHold();
       window.removeEventListener('pointermove', onPointerMove);
+      doudouRig.destroy();
+      backdrop.destroy();
       wrap.remove();
     },
   };

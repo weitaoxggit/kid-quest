@@ -16,6 +16,8 @@ import {
 import { ISLANDS } from './data/islands';
 import { HandEngine, type HandEngineState } from './multimodal/HandEngine';
 import { preloadSyncedIcons } from './render/Artwork';
+import { MaskTransition } from './engine/MaskTransition';
+import { warmLocalIconTextures } from './engine/PixiStage';
 import { JuiceFX } from './render/JuiceFX';
 import { openExitConfirmModal, openParentModal } from './scenes/ParentGateModal';
 import { mountPetHouse } from './scenes/PetHouseScene';
@@ -75,13 +77,20 @@ export function startKidQuestV3(): void {
   const cursorRing = root.querySelector<HTMLElement>('.v3-hand-ring')!;
 
   const baseUrl = import.meta.env?.BASE_URL ?? './';
-  void preloadSyncedIcons(baseUrl);
+  void preloadSyncedIcons(baseUrl).then(() => {
+    warmLocalIconTextures(
+      ['apple', 'orange', 'watermelon', 'peach', 'banana', 'rabbit', 'cat', 'dog', 'star', 'sun', 'moon'],
+      baseUrl
+    );
+  });
 
   let save: V3Save = loadV3Save();
   const audio = new AudioDirector(baseUrl);
   const asr = new VoiceAsrBridge();
   const fx = new JuiceFX();
   fx.attach(shellEl);
+  const transition = new MaskTransition(shellEl);
+  let hasMountedOnce = false;
 
   const hand = new HandEngine({
     stageWidth: window.innerWidth || 1280,
@@ -124,7 +133,7 @@ export function startKidQuestV3(): void {
   };
 
   const unsubCursor = hand.on('cursor', ({ x, y, vx, vy, present, pinch }) => {
-    if (!present || hand.getMode() !== 'map') {
+    if (!present || hand.getMode() !== 'map' || activeModal || shellEl.querySelector('.v3-modal-backdrop')) {
       cursorEl.classList.remove('is-visible');
       clearDwell();
       wasPinch = false;
@@ -183,6 +192,7 @@ export function startKidQuestV3(): void {
   const unsubState = hand.on('state', ({ state }) => {
     gestureState = state;
     camBox.classList.toggle('is-show', state === 'ready');
+    shellEl.classList.toggle('has-cam', state === 'ready');
     if (state === 'ready') {
       save = updateV3Save((d) => {
         d.gestureOn = true;
@@ -219,6 +229,7 @@ export function startKidQuestV3(): void {
   const toggleGesture = () => {
     if (gestureState === 'ready' || gestureState === 'loading') {
       hand.stop();
+      shellEl.classList.remove('has-cam');
       save = updateV3Save((d) => {
         d.gestureOn = false;
       });
@@ -248,22 +259,40 @@ export function startKidQuestV3(): void {
     return false;
   };
 
-  const mountScene = (factory: () => V3SceneHandle) => {
-    closeModal();
-    activeScene?.destroy();
-    activeScene = null;
-    audio.stopVoice();
-    asr.stop();
-    clearDwell();
-    activeScene = factory();
+  const mountScene = (factory: () => V3SceneHandle, useTransition = true) => {
+    const performSwap = () => {
+      closeModal();
+      activeScene?.destroy();
+      activeScene = null;
+      audio.stopVoice();
+      asr.stop();
+      clearDwell();
+      activeScene = factory();
+    };
+    if (useTransition && hasMountedOnce) {
+      transition.play(performSwap);
+    } else {
+      hasMountedOnce = true;
+      performSwap();
+    }
   };
 
   const requestExit = () => {
     closeModal();
-    activeModal = openExitConfirmModal(shellEl, audio, fx, () => {
-      activeModal = null;
-      void exitApplication();
-    });
+    clearDwell();
+    cursorEl.classList.remove('is-visible');
+    activeModal = openExitConfirmModal(
+      shellEl,
+      audio,
+      fx,
+      () => {
+        activeModal = null;
+        void exitApplication();
+      },
+      () => {
+        activeModal = null;
+      }
+    );
   };
 
   function showMap(island: IslandId = save.activeIsland): void {
@@ -283,6 +312,8 @@ export function startKidQuestV3(): void {
         onOpenPetHouse: () => showPetHouse(),
         onOpenParent: () => {
           closeModal();
+          clearDwell();
+          cursorEl.classList.remove('is-visible');
           activeModal = openParentModal(shellEl, {
             save,
             audio,
@@ -324,6 +355,9 @@ export function startKidQuestV3(): void {
               }
             },
             onQuitApp: () => void exitApplication(),
+            onClose: () => {
+              activeModal = null;
+            },
           });
         },
         onToggleGesture: toggleGesture,
@@ -500,6 +534,7 @@ export function startKidQuestV3(): void {
       activeScene?.destroy();
       hand.stop();
       asr.stop();
+      transition.destroy();
       fx.destroy();
       audio.destroy();
     },

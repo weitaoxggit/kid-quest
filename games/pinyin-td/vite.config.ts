@@ -23,9 +23,11 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        // 手动分包逻辑
+        // 手动分包逻辑：PixiJS v8 与 Matter.js 独立分包，默认入口零加载 phaser/three
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
+            if (id.includes('pixi.js') || id.includes('@pixi/')) return 'pixi';
+            if (id.includes('matter-js')) return 'matter';
             if (id.includes('phaser')) return 'phaser';
             if (id.includes('three')) return 'three';
             if (id.includes('hanzi-writer')) return 'hanzi';

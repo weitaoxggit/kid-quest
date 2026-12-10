@@ -34,6 +34,11 @@ import { mountBalanceScale, mountFingerPick } from './scenes/minigames/FingerOrc
 import { mountHanziTrace, mountSlideBlend } from './scenes/minigames/HanziAndSlideScene';
 import { mountPatternTrain, mountShapeCastle, mountTiltMaze } from './scenes/minigames/PatternAndShapeScene';
 import type { V3SceneApi, V3SceneHandle } from './scenes/minigames/SceneTypes';
+import { LiveMascotRig } from './engine/LiveMascotRig';
+import { MaskTransition } from './engine/MaskTransition';
+import { PixiStage } from './engine/PixiStage';
+import { openWinModal } from './scenes/minigames/SceneTypes';
+
 import { mountMemoryPair, mountWhackOrShadow } from './scenes/minigames/WhackZoneScene';
 
 function makeMemoryStorage(initial: Record<string, string> = {}): Storage {
@@ -566,4 +571,166 @@ describe('v3 All 15 Minigame Templates + WorldMap + PetHouse Mount & Teardown', 
       expect(host.querySelector('.v3-scene')).toBeNull();
     }
   );
+});
+
+describe('v4 Plan A Core Engine (PixiStage, MaskTransition, LiveMascotRig & ResultStars)', () => {
+  it('initializes PixiStage, MaskTransition, and LiveMascotRig cleanly with safe jsdom fallback', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const stage = new PixiStage({ host, width: 640, height: 360, className: 'test-stage' });
+    expect(host.querySelector('canvas.test-stage')).toBeTruthy();
+    stage.shake(8, 0.2);
+    stage.hitStop(0.06);
+    stage.resize(800, 450);
+    expect(await stage.whenReady()).toBe(false);
+    stage.destroy();
+    expect(host.querySelector('canvas.test-stage')).toBeNull();
+
+    const transition = new MaskTransition(host);
+    const swapped = vi.fn();
+    transition.play(swapped);
+    expect(swapped).toHaveBeenCalledTimes(1);
+    transition.destroy();
+
+    const mascotHost = document.createElement('div');
+    host.appendChild(mascotHost);
+    const rig = new LiveMascotRig({ host: mascotHost, kind: 'gulu', size: 140, initialState: 'open' });
+    expect(mascotHost.querySelector('.v3-live-mascot.is-gulu')).toBeTruthy();
+    rig.setLookTarget(0.5, -0.3);
+    rig.setVoiceRms(0.75);
+    rig.setState('chew');
+    rig.setState('celebrate');
+    rig.triggerJump();
+    rig.destroy();
+  });
+
+  it('renders sequential ResultStars victory modal with 3 earned stars and closes cleanly', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const audio = new AudioDirector('./');
+    audio.setSoundOn(false);
+    const fx = new JuiceFX();
+    fx.setSoundOn(false);
+    const onNext = vi.fn();
+
+    const modal = openWinModal(host, {
+      level: V3_LEVELS[0]!,
+      stars: 3,
+      fx,
+      audio,
+      onNext,
+      onReplay: vi.fn(),
+      onMap: vi.fn(),
+    });
+    expect(host.querySelectorAll('.v3-win-star.is-earned').length).toBe(3);
+    host.querySelector<HTMLButtonElement>('[data-act="next"]')!.click();
+    expect(onNext).toHaveBeenCalledTimes(1);
+    modal.close();
+  });
+});
+
+describe('v4 Round 2 Real-Device Regression Guards (Zero WS Errors, AnalyserNode, Idle rAF, Modal onClose)', () => {
+  it('skips WebSocket connection when desktop IPC reports ASR sidecar unavailable and uses AnalyserNode in startMicMonitor', async () => {
+    const wsSpy = vi.fn();
+    vi.stubGlobal('WebSocket', wsSpy as unknown as typeof WebSocket);
+    const origDesktop = (window as unknown as { kidDesktop?: unknown }).kidDesktop;
+    (window as unknown as { kidDesktop?: unknown }).kidDesktop = {
+      isDesktop: true,
+      isAsrReady: vi.fn().mockResolvedValue(false),
+    };
+
+    const createAnalyser = vi.fn(() => ({
+      fftSize: 1024,
+      disconnect: vi.fn(),
+      getFloatTimeDomainData: (arr: Float32Array) => {
+        arr.fill(0.1);
+      },
+    }));
+    const createScriptProcessor = vi.fn();
+    const trackStop = vi.fn();
+    const ctxClose = vi.fn().mockResolvedValue(undefined);
+    const origMediaDevices = navigator.mediaDevices;
+
+    vi.stubGlobal(
+      'AudioContext',
+      vi.fn(() => ({
+        createMediaStreamSource: () => ({ connect: vi.fn() }),
+        createAnalyser,
+        createScriptProcessor,
+        close: ctxClose,
+      })) as unknown as typeof AudioContext
+    );
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: trackStop }],
+        }),
+      },
+    });
+
+    try {
+      const bridge = new VoiceAsrBridge();
+      expect(await bridge.isAvailable()).toBe(false);
+      expect(await bridge.listenForCandidates(['小兔'])).toBeNull();
+      expect(wsSpy).not.toHaveBeenCalled();
+
+      const levels: number[] = [];
+      const stop = await bridge.startMicMonitor((rms) => levels.push(rms));
+      expect(createAnalyser).toHaveBeenCalledTimes(1);
+      expect(createScriptProcessor).not.toHaveBeenCalled();
+      stop();
+      expect(trackStop).toHaveBeenCalledTimes(1);
+      expect(ctxClose).toHaveBeenCalledTimes(1);
+    } finally {
+      (window as unknown as { kidDesktop?: unknown }).kidDesktop = origDesktop;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: origMediaDevices,
+      });
+    }
+  });
+
+  it('keeps JuiceFX rAF idle on attach and wakes only on burst/addTrail', () => {
+    const rafSpy = vi.fn(() => 42);
+    const cancelSpy = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', rafSpy);
+    vi.stubGlobal('cancelAnimationFrame', cancelSpy);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const fx = new JuiceFX();
+    fx.setSoundOn(false);
+    fx.attach(host);
+    expect(rafSpy).not.toHaveBeenCalled();
+
+    fx.burst(100, 100, 6, 'star');
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+
+    fx.detach();
+    expect(cancelSpy).toHaveBeenCalledWith(42);
+  });
+
+  it('invokes ParentGateModal onClose cleanly when dismissed via close button', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const audio = new AudioDirector('./');
+    audio.setSoundOn(false);
+    const fx = new JuiceFX();
+    fx.setSoundOn(false);
+    const onClose = vi.fn();
+
+    openParentModal(host, {
+      save: defaultV3Save(),
+      audio,
+      fx,
+      onUpdate: vi.fn(),
+      onQuitApp: vi.fn(),
+      onClose,
+    });
+    host.querySelector<HTMLButtonElement>('[data-act="close"]')!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('.v3-modal-backdrop')).toBeNull();
+  });
 });

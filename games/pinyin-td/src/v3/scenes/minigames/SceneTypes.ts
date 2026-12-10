@@ -97,6 +97,10 @@ export function createSceneShell(host: HTMLElement, api: V3SceneApi, totalRounds
   };
 }
 
+/**
+ * ResultStars Victory Modal (inspired by pixijs/open-games ResultStars):
+ * Sequential bouncing gold stars with staggered chime SFX, sunburst halo & reward reveal.
+ */
 export function openWinModal(
   host: HTMLElement,
   opts: {
@@ -112,14 +116,20 @@ export function openWinModal(
   opts.fx.celebrate();
   opts.audio.playVoice('yay', `${opts.level.title}，通关啦！`);
 
+  const timers: number[] = [];
   const backdrop = document.createElement('div');
   backdrop.className = 'v3-modal-backdrop';
   const bonusText = opts.level.milestoneChest ? '🎁 打开了惊喜宝箱！+3 颗能量果' : '🍎 获得 1 颗能量果 + 新贴纸！';
   backdrop.innerHTML = `
-    <div class="v3-modal" role="dialog" aria-label="通关奖励">
-      <div style="font-size:52px;color:#f59e0b;letter-spacing:8px">${'★'.repeat(opts.stars)}</div>
+    <div class="v3-modal v3-win-modal" role="dialog" aria-label="通关奖励">
+      <div class="v3-win-stars" aria-label="${opts.stars} 颗星">
+        ${Array.from({ length: 3 }, (_, i) => {
+          const earned = i < opts.stars;
+          return `<span class="v3-win-star ${earned ? 'is-earned' : ''}" style="--star-delay:${i * 180}ms">${earned ? '★' : '☆'}</span>`;
+        }).join('')}
+      </div>
       <h2>${opts.level.title} 通关啦！</h2>
-      <div style="width:140px;height:140px;margin:10px auto">${renderArt(opts.level.rewardStickerId)}</div>
+      <div class="v3-win-reward-wrap">${renderArt(opts.level.rewardStickerId)}</div>
       <p style="font-size:24px;margin:8px 0 22px">${bonusText}</p>
       <div class="v3-modal-row">
         <button type="button" class="v3-btn is-green" data-gesture-target data-act="next">▶ 下一关</button>
@@ -129,7 +139,19 @@ export function openWinModal(
     </div>
   `;
 
-  const close = () => backdrop.remove();
+  // Staggered star pop SFX
+  for (let i = 0; i < opts.stars; i += 1) {
+    timers.push(
+      window.setTimeout(() => {
+        opts.fx.playSfx('pop');
+      }, 140 + i * 190)
+    );
+  }
+
+  const close = () => {
+    timers.forEach((t) => window.clearTimeout(t));
+    backdrop.remove();
+  };
   backdrop.querySelector('[data-act="next"]')?.addEventListener('click', () => {
     opts.fx.playSfx('tap');
     close();

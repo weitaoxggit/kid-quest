@@ -53,6 +53,11 @@ export class JuiceFX {
     this.ctx = c.getContext('2d');
     this.resize();
     this.lastT = performance.now();
+  }
+
+  private ensureLoop(): void {
+    if (this.destroyed || this.raf || !this.canvas) return;
+    this.lastT = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -90,6 +95,7 @@ export class JuiceFX {
         kind,
       });
     }
+    this.ensureLoop();
   }
 
   /** Celebrate across top of viewport. */
@@ -112,6 +118,7 @@ export class JuiceFX {
       color: slot === 0 ? '#FFD23F' : '#5BE7FF',
       life: 0.22,
     });
+    this.ensureLoop();
   }
 
   /** Tactile WebAudio synthesized SFX with +/-8% pitch variance so kids never tire of it. */
@@ -195,8 +202,11 @@ export class JuiceFX {
   }
 
   private tick = (now: number): void => {
-    if (this.destroyed) return;
-    this.raf = requestAnimationFrame(this.tick);
+    if (this.destroyed) {
+      this.raf = 0;
+      return;
+    }
+    this.raf = 0;
     const dt = Math.min(0.05, Math.max(0.004, (now - this.lastT) / 1000));
     this.lastT = now;
 
@@ -270,6 +280,10 @@ export class JuiceFX {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    if (this.particles.length > 0 || this.trails.length > 0) {
+      this.raf = requestAnimationFrame(this.tick);
     }
   };
 

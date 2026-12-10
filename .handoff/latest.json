@@ -1,34 +1,37 @@
 {
   "contractVersion": "2.0",
-  "taskId": "2026-12-10-v3-ui-layout-and-build-hash-fix",
-  "round": 3,
-  "basedOnFeedbackId": "fb-2026-12-10-v3-hardening-and-e2e-20261210020303",
-  "title": "豆豆岛 v3：1280×800 桌面端布局/遮挡/图标修复与 build.ps1 SHA256 兼容加固",
+  "taskId": "2026-12-10-v4-pixi-matter-real-device-fixes",
+  "round": 2,
+  "basedOnFeedbackId": "fb-2026-12-10-v4-pixi-matter-storybook-overhaul-20261210143927",
+  "title": "第 2 轮真机体验缺陷专项修复：零控制台报错、零画布拉伸、语音泡泡防溢出、摄像头/握拳条防遮挡与 144Hz GPU/空转优化",
   "status": "verified_pass",
   "nextActor": "user",
   "producer": "remote-agent",
-  "createdAt": "2026-12-10T03:15:00Z",
-  "updatedAt": "2026-12-10T06:02:11.475Z",
+  "createdAt": "2026-12-10T14:50:00Z",
+  "updatedAt": "2026-12-10T15:08:34.280Z",
   "repo": "weitaoxggit/kid-quest",
-  "branch": "feat/v3-pixi-overhaul",
+  "branch": "feat/v4-pixi-matter-overhaul",
   "baseBranch": "master",
-  "pullRequest": {
-    "number": 1,
-    "url": "https://github.com/weitaoxggit/kid-quest/pull/1"
-  },
   "environmentRequirements": {
     "node": ">=18",
     "installRequired": false,
     "networkRequiredForCore": false,
-    "notes": "基于本地验证提交 13dc2de8 增量修复（完整保留本地 v3.test.ts 与 verify-remote-task.mjs 修复），未新增任何 npm 依赖，全程离线可运行。"
+    "notes": "本轮未新增第三方依赖，无需重复 npm install。改动覆盖 Electron 主进程/preload（保持 contextIsolation: true、nodeIntegration: false）与前端渲染/交互层，建议在本地执行完整验证与 Electron 真机复测。"
   },
   "deliverables": [
-    "games/pinyin-td/src/v3/v3.css",
-    "games/pinyin-td/src/v3/data/islands.ts",
-    "games/pinyin-td/src/v3/scenes/WorldMapScene.ts",
+    "shells/desktop/main.cjs",
+    "shells/desktop/preload.cjs",
+    "games/pinyin-td/src/quest/input/VoiceAsrBridge.ts",
+    "games/pinyin-td/src/app/speech/asr.ts",
+    "games/pinyin-td/src/v3/engine/PixiStage.ts",
+    "games/pinyin-td/src/v3/render/JuiceFX.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/BubbleSpeakScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/BalanceScalePixiScene.ts",
+    "games/pinyin-td/src/v3/scenes/minigames/ShapeCastlePixiScene.ts",
     "games/pinyin-td/src/v3/scenes/ParentGateModal.ts",
-    "games/pinyin-td/e2e/v3-verify.mjs",
-    "build/build.ps1",
+    "games/pinyin-td/src/v3/main.ts",
+    "games/pinyin-td/src/v3/v3.css",
+    "games/pinyin-td/src/v3/v3.test.ts",
     ".handoff/latest.json",
     ".handoff/HANDOFF.md"
   ],
@@ -51,7 +54,7 @@
     },
     {
       "id": "unit-all",
-      "name": "全量单元测试（含 v3 全 15 模板、家长门禁、HandEngine 无摄像头降级与离线零 404）",
+      "name": "全量单元测试（含第 2 轮零 WS 报错、AnalyserNode、JuiceFX 空转休眠与弹窗回调回归）",
       "cwd": "games/pinyin-td",
       "command": "npx vitest run",
       "required": true,
@@ -67,49 +70,31 @@
     },
     {
       "id": "e2e-v3",
-      "name": "可选：v3 Playwright E2E（含 1920x1080 / 1280x800 / 1280x720 布局、遮挡、握拳条与 SVG 图标回归断言）",
+      "name": "v3/v4 Playwright E2E 视觉与布局回归（1920x1080 / 1280x800 / 1280x720）",
       "cwd": "games/pinyin-td",
       "command": "node e2e/v3-verify.mjs",
       "required": false,
       "timeoutSec": 240
-    },
-    {
-      "id": "sync-fluent-icons",
-      "name": "可选：同步离线 Microsoft Fluent 3D 图标（MIT）",
-      "cwd": "games/pinyin-td",
-      "command": "node scripts/sync-visual-assets.mjs",
-      "required": false,
-      "timeoutSec": 240
-    },
-    {
-      "id": "desktop-package",
-      "name": "可选：打包 Windows 桌面版并运行全链路测试（验证 build.ps1 Get-Sha256Hex 兼容兜底）",
-      "cwd": ".",
-      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets \"game,desktop,test\" -SkipInstall",
-      "required": false,
-      "timeoutSec": 420
     }
   ],
   "manualCheckpoints": [
-    "桌面端 1280x800 视口下切换全部 5 大主题岛：第 1 关标题与左下角豆豆组件（.v3-doudou-dock）完全无遮挡",
-    "桌面端 1280x800 与 TV 1280x720 视口下：顶栏 5 个岛屿 Tab 与右侧功能按钮保持单行，无 2 行换行、无“体感开启”折行、无“退出”竖排",
-    "大地图右上角“退出”、家长控制中心“退出应用”、退出确认弹层“确认退出”均渲染粗描边 SVG 门图标，Windows Electron 下无缺字方框",
-    "未触发握拳返回手势时，顶部居中无 .v3-fist-bar 残留黑边或阴影露头",
-    "在精简 Windows PowerShell 5.1 环境下执行 desktop-package 步骤：成功生成 KidQuest.exe 与 SHA256SUMS.txt，不再报 Get-FileHash 未找到"
+    "Electron 真机打开 DevTools 并依次进入喂食咕噜、语音泡泡、打地鼠关卡：确认 0 条 ws://127.0.0.1:17801 ERR_CONNECTION_REFUSED 报错、0 条 ScriptProcessorNode 废弃警告",
+    "语音泡泡关（forest-3）在 1280x800 与 1920x1080 下检查 256px 3D 图标是否完整收束在泡泡内、不遮挡下方文字（如「小兔」），且底部提示文字与右下角 .v3-coach-pill 零重叠",
+    "依次进入小兔天平（orchard-4）、掌心迷宫（bay-3）、双刃切音果（explore-1）、驾驶舱小车（explore-2）、形状沙堡（bay-1）：确认画布 1:1 等比缩放，无任何纵向/横向拉伸变形",
+    "开启真实摄像头体感：确认右下角摄像头画中画出现后 .v3-coach-pill 自动左移避让；握拳返回条弹出时位于顶部提示条下方不遮挡；打开家长弹窗或退出弹窗期间手势悬停/捏合暂停自动触发，关闭弹窗后恢复正常",
+    "检查海湾岛第 5 关等未解锁节点底色不透明无背景帆船透底；在 144Hz 屏下观察 PixiStage 帧率上限（60fps）与静止态 GPU 占用明显下降"
   ],
   "knownRisks": [
-    "若在 Windows 下运行 e2e/v3-verify.mjs 时 4173 端口被占用，可通过 V3_BASE=http://127.0.0.1:4174/ 覆盖。",
-    "若本机屏幕缩放（DPI）或字体度量导致 1280px 顶栏在特定系统字体下偏宽，可按 fixPolicy 在 v3.css @media (max-width: 1440px) 中微调 .v3-island-tab 的 padding 或 font-size。",
-    "本次改动未触碰 shells/desktop/，Electron 壳保持 contextIsolation: true、nodeIntegration: false 与离线运行。"
+    "Electron 端通过主进程 IPC kidquest:asr-ready 进行 127.0.0.1:17801 本地 TCP 探测（180ms 超时），保持 contextIsolation: true 与 nodeIntegration: false；非 Electron 纯浏览器环境保持原有直连行为以兼容已有单测。",
+    "PixiStage 默认设置 maxFPS = 60（TV 低功耗模式 30fps），如有 144Hz 高刷需求可后续在家长设置增加高刷开关。"
   ],
   "fixPolicy": {
     "autoFixAllowed": true,
     "maxAutoFixRounds": 2,
     "allowedScopes": [
       "TS 严格类型、ESLint 与导入路径修复",
-      "v3.css 1280x800 / 1280x720 响应式间距与字号微调",
-      "e2e/v3-verify.mjs 布局阈值与等待时序微调",
-      "build/build.ps1 局部 PowerShell 5.1 兼容性微调"
+      "v3.css 响应式与布局微调",
+      "e2e/v3-verify.mjs 等待时序或断言阈值微调"
     ],
     "forbiddenActions": [
       "未经用户确认合并到 master",

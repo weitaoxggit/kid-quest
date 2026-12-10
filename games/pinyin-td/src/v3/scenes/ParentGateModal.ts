@@ -11,15 +11,20 @@ export interface ParentGateOptions {
   fx: JuiceFX;
   onUpdate: (next: V3Save) => void;
   onQuitApp: () => void;
+  onClose?: () => void;
 }
 
 export function openParentModal(host: HTMLElement, opts: ParentGateOptions): { close(): void } {
   let save = opts.save;
+  let closed = false;
   const backdrop = document.createElement('div');
   backdrop.className = 'v3-modal-backdrop';
 
   const close = () => {
+    if (closed) return;
+    closed = true;
     backdrop.remove();
+    opts.onClose?.();
   };
 
   const render = () => {
@@ -146,7 +151,8 @@ export function openExitConfirmModal(
   host: HTMLElement,
   audio: AudioDirector,
   fx: JuiceFX,
-  onConfirm: () => void
+  onConfirm: () => void,
+  onClose?: () => void
 ): { close(): void } {
   const backdrop = document.createElement('div');
   backdrop.className = 'v3-modal-backdrop';
@@ -160,7 +166,13 @@ export function openExitConfirmModal(
       </div>
     </div>
   `;
-  const close = () => backdrop.remove();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    backdrop.remove();
+    onClose?.();
+  };
   backdrop.querySelector('[data-act="stay"]')?.addEventListener('click', () => {
     fx.playSfx('tap');
     close();

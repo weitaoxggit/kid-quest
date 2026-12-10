@@ -11,8 +11,22 @@ const WS_URL = 'ws://127.0.0.1:17801';
 let socket: WebSocket | null = null;
 let connecting: Promise<WebSocket | null> | null = null;
 
-function ensureSocket(timeoutMs = 900): Promise<WebSocket | null> {
-  if (socket && socket.readyState === WebSocket.OPEN) return Promise.resolve(socket);
+async function isDesktopSidecarReady(): Promise<boolean> {
+  if (typeof window === 'undefined') return true;
+  const desktop = (window as Window & { kidDesktop?: { isDesktop?: boolean; isAsrReady?: () => Promise<boolean> } })
+    .kidDesktop;
+  if (!desktop?.isDesktop) return true;
+  if (typeof desktop.isAsrReady !== 'function') return false;
+  try {
+    return Boolean(await desktop.isAsrReady());
+  } catch {
+    return false;
+  }
+}
+
+async function ensureSocket(timeoutMs = 900): Promise<WebSocket | null> {
+  if (socket && socket.readyState === WebSocket.OPEN) return socket;
+  if (!(await isDesktopSidecarReady())) return null;
   if (connecting) return connecting;
   connecting = new Promise<WebSocket | null>((resolve) => {
     let done = false;
