@@ -16,16 +16,7 @@
     "rootDir": "./src",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@game/*": ["src/game/*"],
-      "@entities/*": ["src/game/entities/*"],
-      "@systems/*": ["src/game/systems/*"],
-      "@managers/*": ["src/game/managers/*"],
-      "@config/*": ["src/game/config/*"],
-      "@data/*": ["src/data/*"],
-      "@ui/*": ["src/ui/*"],
-      "@utils/*": ["src/utils/*"],
-      "@types/*": ["src/types/*"]
+      "@/*": ["src/*"]
     }
   },
   "include": ["src/**/*"],
