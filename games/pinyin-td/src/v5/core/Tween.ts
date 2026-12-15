@@ -40,13 +40,17 @@ interface ActiveTween {
   cancelled: boolean;
 }
 
+export type NumericKeys<T> = {
+  [K in keyof T]: T[K] extends number ? K : never;
+}[keyof T];
+
 /** Deterministic, dependency-free tween engine stepped by Pixi Ticker or unit tests. */
 export class TweenManager {
   private active: ActiveTween[] = [];
 
   to<T extends object>(
     target: T,
-    props: Partial<Record<keyof T, number>>,
+    props: Partial<Record<NumericKeys<T>, number>>,
     opts: TweenOptions
   ): Promise<void> {
     const rec = target as unknown as Record<string, number>;
