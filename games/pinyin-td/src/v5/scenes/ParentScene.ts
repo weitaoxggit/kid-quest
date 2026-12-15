@@ -21,6 +21,7 @@ export class ParentScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
+    this.ctx.setBleed(0x4e7999, 0x4e7999);
     this.ctx.hud.setMode('parent');
     this.confirmReset = false;
     this.renderPanel();
@@ -119,8 +120,8 @@ export class ParentScene implements V5Scene {
       }
     );
 
-    // Section 3: Learning Progress Snapshot
-    this.addSectionLabel(px + 64, py + 506, '学习进度概览');
+    // Section 3: Learning Progress Snapshot (3 roomy progress cards, zero overlap)
+    this.addSectionLabel(px + 64, py + 498, '学习进度概览');
     const tier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
     const tierSummary = ([1, 2, 3] as const).map((t) => {
       const list = FEED_ITEMS.filter((i) => i.tier === t);
@@ -128,36 +129,64 @@ export class ParentScene implements V5Scene {
       return { t, mastered, total: list.length };
     });
 
-    const statsBox = new Graphics();
-    statsBox.roundRect(px + 64, py + 564, pw - 128, 136, 28).fill({ color: 0xf7ebd2 });
-    this.root.addChild(statsBox);
-
-    const names = ['档1 听词识物', '档2 声母饼干', '档3 韵母饼干'];
+    const names = ['档 1 · 听词识物', '档 2 · 声母饼干', '档 3 · 韵母饼干'];
     tierSummary.forEach((row, i) => {
-      const label = new Text({
-        text: `${names[i]}：已掌握 ${row.mastered}/${row.total}`,
+      const cx = px + 64 + i * 392;
+      const cy = py + 554;
+      const cw = 368;
+      const ch = 122;
+      const isCurrent = row.t === tier;
+
+      const box = new Graphics();
+      box
+        .roundRect(cx, cy, cw, ch, 24)
+        .fill({ color: isCurrent ? 0xfff1cc : 0xf6ead2 })
+        .stroke({ color: isCurrent ? 0xffa63d : 0xe4d2b0, width: isCurrent ? 4 : 2 });
+      this.root.addChild(box);
+
+      const heading = new Text({
+        text: names[i]!,
         style: new TextStyle({
           fontFamily: FONT,
-          fontSize: 30,
-          fill: row.t === tier ? 0xd96b27 : 0x5a3a22,
-          fontWeight: row.t === tier ? '700' : '400',
+          fontSize: 28,
+          fill: isCurrent ? 0xc85e16 : 0x5a3a22,
+          fontWeight: '700',
         }),
       });
-      label.position.set(px + 96 + i * 380, py + 592);
-      this.root.addChild(label);
+      heading.position.set(cx + 24, cy + 18);
+      this.root.addChild(heading);
+
+      const countTxt = new Text({
+        text: `${row.mastered} / ${row.total}`,
+        style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42, fontWeight: '700' }),
+      });
+      countTxt.anchor.set(1, 0);
+      countTxt.position.set(cx + cw - 24, cy + 20);
+      this.root.addChild(countTxt);
+
+      // Visual mastery progress bar
+      const ratio = row.total > 0 ? row.mastered / row.total : 0;
+      const bar = new Graphics();
+      bar.roundRect(cx + 24, cy + 74, cw - 48, 22, 11).fill({ color: 0xe6d6b8 });
+      if (ratio > 0) {
+        bar
+          .roundRect(cx + 24, cy + 74, Math.max(22, (cw - 48) * ratio), 22, 11)
+          .fill({ color: isCurrent ? 0xff9a3c : 0x62cc54 });
+      }
+      this.root.addChild(bar);
     });
 
     const stickerStat = new Text({
-      text: `当前推荐：第 ${tier} 档    ·    已收集贴纸：${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 28, fill: 0x7b5c42 }),
+      text: `已收集贴纸：${this.ctx.save.stickers.length} / ${STICKER_CATALOG.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 28, fill: 0x7b5c42, fontWeight: '700' }),
     });
-    stickerStat.position.set(px + 96, py + 646);
+    stickerStat.position.set(px + 440, py + 746);
     this.root.addChild(stickerStat);
 
     // Section 4: Safe two-step Reset button
     this.addPill(
       px + 64,
-      py + 732,
+      py + 724,
       340,
       72,
       this.confirmReset ? '再点一次确认清空' : '重置学习进度',

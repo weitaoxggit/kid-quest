@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-15T15:59:38.617Z",
+  "generatedAt": "2026-12-15T16:15:40.956Z",
   "assets": {
     "bg_map": "assets/v5/clay/bg_map.webp",
     "bg_picnic": "assets/v5/clay/bg_picnic.webp",
@@ -22,6 +22,7 @@
     "prop_bubble": "assets/v5/clay/prop_bubble.png",
     "prop_cookie_blank": "assets/v5/clay/prop_cookie_blank.png",
     "prop_fog_cloud": "assets/v5/clay/prop_fog_cloud.png",
+    "prop_hand_clay": "assets/v5/clay/prop_hand_clay.png",
     "food_apple": "assets/v5/fluent/food_apple.png",
     "food_banana": "assets/v5/fluent/food_banana.png",
     "food_bread": "assets/v5/fluent/food_bread.png",

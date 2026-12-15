@@ -19,4 +19,5 @@ export interface AppContext {
   goFeedGulu(): void;
   goStickerBook(): void;
   goParent(): void;
+  setBleed(topColor: number, bottomColor: number): void;
 }

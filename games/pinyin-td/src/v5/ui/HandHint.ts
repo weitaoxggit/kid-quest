@@ -25,10 +25,10 @@ export class HandHint extends Container {
     this.trail = new Graphics();
     this.addChild(this.trail);
 
-    this.sprite = new Sprite(getTex('prop_hand'));
-    this.sprite.anchor.set(0.45, 0.15);
-    this.sprite.scale.set(0.44);
-    this.sprite.rotation = -0.35;
+    this.sprite = new Sprite(getTex('prop_hand_clay'));
+    this.sprite.anchor.set(0.42, 0.14);
+    this.sprite.scale.set(0.56);
+    this.sprite.rotation = -0.32;
     this.addChild(this.sprite);
   }
 
@@ -70,7 +70,7 @@ export class HandHint extends Container {
     if (this.mode.kind === 'tap') {
       const wave = Math.sin(this.elapsed * 0.0055);
       this.sprite.position.set(this.mode.x + 28, this.mode.y + 38 + wave * 16);
-      this.sprite.scale.set(0.44 - wave * 0.025);
+      this.sprite.scale.set(0.56 - wave * 0.03);
       this.sprite.alpha = 1;
     } else if (this.mode.kind === 'drag') {
       const cycle = (this.elapsed % 1700) / 1700;
@@ -85,7 +85,7 @@ export class HandHint extends Container {
         const px = u * u * fromX + 2 * u * ease * ctrlX + ease * ease * toX;
         const py = u * u * fromY + 2 * u * ease * ctrlY + ease * ease * toY;
         this.sprite.position.set(px + 12, py + 18);
-        this.sprite.scale.set(0.46);
+        this.sprite.scale.set(0.58);
         this.sprite.alpha = Math.min(1, t * 5);
       } else {
         this.sprite.position.set(toX + 12, toY + 18);

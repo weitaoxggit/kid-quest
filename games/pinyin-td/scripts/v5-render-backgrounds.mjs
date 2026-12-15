@@ -426,10 +426,9 @@ async function main() {
       ctx.fillStyle = sun;
       ctx.fillRect(0, 0, w, 650);
 
-      // Clouds
+      // Clouds (keep top-center clean sky for the progress bean bar)
       drawCloud(ctx, 320, 165, 0.9, 0.92);
       drawCloud(ctx, 1520, 145, 1.05, 0.92);
-      drawCloud(ctx, 960, 115, 0.68, 0.75);
 
       // Distant soft clay hill
       const farHill = ctx.createLinearGradient(0, 380, 0, 640);
@@ -767,6 +766,51 @@ async function main() {
       return c.toDataURL('image/png').split(',')[1];
     }
 
+    // ============ 7. prop_hand_clay (260x260) ============
+    function renderClayHand() {
+      const s = 260;
+      const c = document.createElement('canvas');
+      c.width = s; c.height = s;
+      const ctx = c.getContext('2d');
+      ctx.save();
+      ctx.translate(130, 138);
+      // Soft drop shadow
+      ctx.fillStyle = 'rgba(72, 100, 130, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(6, 32, 62, 74, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cute plump white cartoon 3D clay glove pointing up
+      // Cuff / wrist
+      clayBall(ctx, 4, 72, 42, 26, '#FFFFFF', '#EEF5FC', '#CBDCEF');
+      // Folded fingers (right side)
+      clayBall(ctx, 48, 8, 22, 26, '#FFFFFF', '#F5FAFF', '#D5E4F2');
+      clayBall(ctx, 26, -2, 22, 28, '#FFFFFF', '#F7FBFF', '#D8E7F5');
+      clayBall(ctx, 2, -6, 22, 30, '#FFFFFF', '#F8FCFF', '#DAE9F6');
+      // Palm
+      clayBall(ctx, 4, 24, 54, 48, '#FFFFFF', '#F7FBFF', '#D6E6F4');
+      // Thumb on left
+      ctx.save();
+      ctx.translate(-52, 22);
+      ctx.rotate(-0.55);
+      clayBall(ctx, 0, 0, 20, 32, '#FFFFFF', '#F7FBFF', '#D6E6F4');
+      ctx.restore();
+      // Pointing index finger straight up!
+      clayBall(ctx, -20, -56, 20, 56, '#FFFFFF', '#F9FCFF', '#D8E7F5');
+      // Subtle cute glove crease lines
+      ctx.strokeStyle = 'rgba(130, 160, 195, 0.32)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-6, 28);
+      ctx.lineTo(-4, 48);
+      ctx.moveTo(12, 26);
+      ctx.lineTo(14, 46);
+      ctx.stroke();
+      ctx.restore();
+      return c.toDataURL('image/png').split(',')[1];
+    }
+
     return {
       bg_map: renderMapBg(),
       bg_picnic: renderPicnicBg(),
@@ -774,6 +818,7 @@ async function main() {
       prop_bubble: renderBubble(),
       prop_fog_cloud: renderFogCloud(),
       doudou_clay: renderDoudou(),
+      prop_hand_clay: renderClayHand(),
     };
   }, MAP_NODES);
 

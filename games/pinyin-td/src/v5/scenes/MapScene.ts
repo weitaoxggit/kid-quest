@@ -53,6 +53,7 @@ export class MapScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
+    this.ctx.setBleed(0x6bc0f2, 0xdaf3ff);
     this.ctx.hud.setMode('map');
 
     // 1. Pre-rendered high-craft 3D clay island backdrop
@@ -61,15 +62,15 @@ export class MapScene implements V5Scene {
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Ambient slowly drifting 3D clouds in sky
+    // 2. Ambient slowly drifting 3D clay clouds in sky
     const cloudConfigs = [
-      { x: 380, y: 150, scale: 0.42, speed: 12, alpha: 0.72 },
-      { x: 1320, y: 120, scale: 0.36, speed: 9, alpha: 0.65 },
-      { x: 1040, y: 195, scale: 0.3, speed: 15, alpha: 0.55 },
+      { x: 380, y: 145, scale: 0.42, speed: 11, alpha: 0.85 },
+      { x: 1310, y: 115, scale: 0.34, speed: 8, alpha: 0.78 },
+      { x: 960, y: 170, scale: 0.28, speed: 13, alpha: 0.68 },
     ];
     for (let i = 0; i < cloudConfigs.length; i++) {
       const cfg = cloudConfigs[i]!;
-      const sp = new Sprite(getTex('prop_cloud'));
+      const sp = new Sprite(getTex('prop_fog_cloud'));
       sp.anchor.set(0.5);
       sp.position.set(cfg.x, cfg.y);
       sp.scale.set(cfg.scale);
@@ -198,21 +199,21 @@ export class MapScene implements V5Scene {
     const holder = new Container();
     holder.position.set(def.x, def.y);
 
-    // Subtle peeking clay pedestal slightly softened behind fluffy cloud mist
+    // Subtle peeking clay pedestal nestled inside fluffy cloud mist
     const icon = new Sprite(getTex(def.artKey));
     icon.anchor.set(0.5, 0.56);
-    const scale = 196 / Math.max(1, icon.texture.width, icon.texture.height);
+    const scale = 204 / Math.max(1, icon.texture.width, icon.texture.height);
     icon.scale.set(scale);
-    icon.alpha = 0.72;
-    icon.tint = 0xedf6fc;
+    icon.alpha = 0.86;
+    icon.tint = 0xf4faff;
     holder.addChild(icon);
 
-    // Soft fluffy 3D clay cloud puff veiling the upcoming stop (friendly, no harsh lock!)
+    // Soft fluffy 3D clay cloud puff veiling the base of the upcoming stop (friendly, no harsh lock!)
     const cloudWrap = new Container();
     const cloud = new Sprite(getTex('prop_fog_cloud'));
     cloud.anchor.set(0.5);
-    cloud.scale.set(0.68);
-    cloud.position.set(0, 14);
+    cloud.scale.set(0.76, 0.68);
+    cloud.position.set(0, 32);
     cloud.alpha = 0.94;
     cloudWrap.addChild(cloud);
     holder.addChild(cloudWrap);

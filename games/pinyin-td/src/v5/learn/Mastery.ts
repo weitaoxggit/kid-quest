@@ -96,13 +96,16 @@ export function pickSession(
     chosen.push(it);
   };
 
-  // 1. Weak items previously seen (box <= 1), prioritize lowest box then oldest
+  // 1. Weak items in active tier first, then earlier tiers (box <= 1)
   const weak = eligible
     .filter((i) => {
       const m = mastery[i.id];
       return m && m.seen > 0 && m.box <= 1;
     })
     .sort((a, b) => {
+      if ((a.tier === activeTier) !== (b.tier === activeTier)) {
+        return a.tier === activeTier ? -1 : 1;
+      }
       const ma = mastery[a.id]!;
       const mb = mastery[b.id]!;
       if (ma.box !== mb.box) return ma.box - mb.box;
@@ -115,7 +118,8 @@ export function pickSession(
     rng
   );
 
-  const focusQuota = Math.min(3, opts.size);
+  // Reserve 4 slots for active-tier learning/weak focus and up to 1 slot for cross-tier review
+  const focusQuota = Math.min(activeTier > 1 ? 4 : 3, opts.size);
   for (const w of weak) {
     if (chosen.length >= focusQuota) break;
     add(w);
@@ -138,7 +142,15 @@ export function pickSession(
   for (const u of unseen) add(u);
   for (const it of shuffle(eligible, rng)) add(it);
 
-  return shuffle(chosen, rng);
+  const result = shuffle(chosen, rng);
+  // Lead with an active-tier item so advancing tiers immediately showcases the new content
+  const firstActiveIdx = result.findIndex((i) => i.tier === activeTier);
+  if (firstActiveIdx > 0) {
+    const tmp = result[0]!;
+    result[0] = result[firstActiveIdx]!;
+    result[firstActiveIdx] = tmp;
+  }
+  return result;
 }
 
 /** Select `count` same-tier distractors that never duplicate the target. */

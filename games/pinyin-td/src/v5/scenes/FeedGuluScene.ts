@@ -49,6 +49,7 @@ export interface FeedDebugState {
   targetId: string;
   mouth: { x: number; y: number };
   slots: { id: string; isTarget: boolean; x: number; y: number }[];
+  locked: boolean;
   finished: boolean;
 }
 
@@ -96,6 +97,7 @@ export class FeedGuluScene implements V5Scene {
   }
 
   enter(): void {
+    this.ctx.setBleed(0x74c7f7, 0x58a83b);
     this.ctx.hud.setMode('game');
     this.activeTier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
     this.session = pickSession(FEED_ITEMS, this.ctx.save.mastery, {
@@ -405,6 +407,7 @@ export class FeedGuluScene implements V5Scene {
           this.idleTimer.poke();
           this.ctx.sfx.play('pickup');
           this.handHint.hide();
+          slot.halo.visible = false;
         },
         onMove: (_x, _y, magnet) => {
           this.idleTimer.poke();
@@ -428,6 +431,9 @@ export class FeedGuluScene implements V5Scene {
           this.mouthGlow.visible = false;
           if (!hit) {
             this.setGuluPose('idle');
+            if (slot.isTarget && this.scaffold.hadHint) {
+              slot.halo.visible = true;
+            }
             void slot.handle.returnHome(240);
             return;
           }
@@ -531,7 +537,7 @@ export class FeedGuluScene implements V5Scene {
       await this.ctx.tweenMgr.to(this.guluWrap, { y: GULU_Y }, { duration: 260, ease: Ease.outBack });
       if (this.destroyed) return;
 
-      await this.ctx.tweenMgr.wait(650);
+      await this.ctx.tweenMgr.wait(360);
       if (this.destroyed) return;
       this.startRound(false);
     } else {
@@ -635,6 +641,7 @@ export class FeedGuluScene implements V5Scene {
         x: s.node.x,
         y: s.node.y,
       })),
+      locked: this.locked,
       finished: this.finished,
     };
   }

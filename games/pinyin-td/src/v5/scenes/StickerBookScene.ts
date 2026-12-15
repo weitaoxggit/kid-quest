@@ -20,6 +20,7 @@ export class StickerBookScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
+    this.ctx.setBleed(0xa6dfff, 0xa6dfff);
     this.ctx.hud.setMode('book');
     this.ctx.hud.setNewStickerBadge(false);
 
@@ -28,19 +29,19 @@ export class StickerBookScene implements V5Scene {
     bg.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0xa6dfff });
     this.root.addChild(bg);
 
-    // Subtle decorative clouds behind album
-    const c1 = new Sprite(getTex('prop_cloud'));
+    // Subtle decorative 3D clay clouds behind album
+    const c1 = new Sprite(getTex('prop_fog_cloud'));
     c1.anchor.set(0.5);
-    c1.position.set(160, 880);
-    c1.scale.set(1.1);
-    c1.alpha = 0.75;
+    c1.position.set(160, 895);
+    c1.scale.set(0.95);
+    c1.alpha = 0.88;
     this.root.addChild(c1);
 
-    const c2 = new Sprite(getTex('prop_cloud'));
+    const c2 = new Sprite(getTex('prop_fog_cloud'));
     c2.anchor.set(0.5);
-    c2.position.set(1760, 900);
-    c2.scale.set(1.15);
-    c2.alpha = 0.75;
+    c2.position.set(1760, 910);
+    c2.scale.set(1.0);
+    c2.alpha = 0.88;
     this.root.addChild(c2);
 
     // Thick 3D wooden clay album cover

@@ -107,6 +107,20 @@ async function main() {
           trySeed(0, y);
           trySeed(w - 1, y);
         }
+        // Also seed enclosed interior holes (e.g. inside basket handles) with ultra-pure neon chroma key
+        for (let p = 0; p < n; p++) {
+          if (bg[p]) continue;
+          const idx = p * 4;
+          const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+          const isPureKey =
+            key === 'green'
+              ? g > 215 && g - Math.max(r, b) > 130
+              : Math.min(r, b) > 215 && Math.min(r, b) - g > 135;
+          if (isPureKey) {
+            bg[p] = 1;
+            q[tail++] = p;
+          }
+        }
 
         while (head < tail) {
           const p = q[head++];
