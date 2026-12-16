@@ -58,6 +58,27 @@ export const FLUENT_V5_MAP = {
   sticker_rabbit: 'Rabbit%20face/3D/rabbit_face_3d.png',
   sticker_bear: 'Teddy%20bear/3D/teddy_bear_3d.png',
   sticker_rocket: 'Rocket/3D/rocket_3d.png',
+
+  // M2 Hanzi Magic pictograph transformations & Pinyin Train picture clues
+  hz_sun: 'Sun/3D/sun_3d.png',
+  hz_moon: 'Crescent%20moon/3D/crescent_moon_3d.png',
+  hz_mountain: 'Mountain/3D/mountain_3d.png',
+  hz_water: 'Droplet/3D/droplet_3d.png',
+  hz_fire: 'Fire/3D/fire_3d.png',
+  hz_tree: 'Deciduous%20tree/3D/deciduous_tree_3d.png',
+  hz_mouth: 'Mouth/3D/mouth_3d.png',
+  hz_elephant: 'Elephant/3D/elephant_3d.png',
+  hz_chick: 'Hatching%20chick/3D/hatching_chick_3d.png',
+  hz_horse: 'Horse%20face/3D/horse_face_3d.png',
+  hz_seedling: 'Seedling/3D/seedling_3d.png',
+  hz_person: 'Smiling%20face/3D/smiling_face_3d.png',
+  tr_drum: 'Drum/3D/drum_3d.png',
+  tr_wave: 'Water%20wave/3D/water_wave_3d.png',
+  tr_mushroom: 'Mushroom/3D/mushroom_3d.png',
+  tr_flower: 'Hibiscus/3D/hibiscus_3d.png',
+  tr_bell: 'Bell/3D/bell_3d.png',
+  tr_music: 'Musical%20note/3D/musical_note_3d.png',
+  prop_brush: 'Paintbrush/3D/paintbrush_3d.png',
 };
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
