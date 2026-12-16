@@ -1,0 +1,453 @@
+import './v5.css';
+import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import { SfxEngine } from './audio/Sfx';
+import { VoicePlayer } from './audio/Voice';
+import { FEED_ITEMS } from './content/feedItems';
+import { getTex, loadAllV5Assets } from './core/Assets';
+import { computeLayout, DESIGN_H, DESIGN_W, type LayoutMetrics } from './core/Layout';
+import { loadSave, resetSave, writeSave, type V5Save } from './core/Save';
+import { SceneManager } from './core/SceneManager';
+import { TweenManager } from './core/Tween';
+import { HandBridge, type BridgeStatus, type SyntheticHandFrame } from './input/HandBridge';
+import { VoiceBridge } from './input/VoiceBridge';
+import type { AppContext } from './scenes/AppContext';
+import { CountOrchardScene, type CountDebugState } from './scenes/CountOrchardScene';
+import { FeedGuluScene, type FeedDebugState } from './scenes/FeedGuluScene';
+import { HanziMagicScene, type HanziDebugState } from './scenes/HanziMagicScene';
+import { MapScene } from './scenes/MapScene';
+import { ParentScene } from './scenes/ParentScene';
+import { ShapeCastleScene, type ShapeDebugState } from './scenes/ShapeCastleScene';
+import { StickerBookScene } from './scenes/StickerBookScene';
+import { ToneSlideScene, type SlideDebugState } from './scenes/ToneSlideScene';
+import { TrainBlendScene, type TrainDebugState } from './scenes/TrainBlendScene';
+import { FxLayer } from './ui/Fx';
+import { Hud } from './ui/Hud';
+import { MultimodalOverlay } from './ui/MultimodalOverlay';
+
+interface V5TestHook {
+  readonly sceneName: () => string;
+  readonly layout: () => LayoutMetrics;
+  readonly designToScreen: (x: number, y: number) => { x: number; y: number };
+  readonly getFeedState: () => FeedDebugState | null;
+  readonly getTrainState: () => TrainDebugState | null;
+  readonly getSlideState: () => SlideDebugState | null;
+  readonly getHanziState: () => HanziDebugState | null;
+  readonly getCountState: () => CountDebugState | null;
+  readonly getShapeState: () => ShapeDebugState | null;
+  readonly goMap: () => void;
+  readonly goFeedGulu: () => void;
+  readonly goTrain: () => void;
+  readonly goSlide: () => void;
+  readonly goHanzi: () => void;
+  readonly goCount: () => void;
+  readonly goShape: () => void;
+  readonly goStickerBook: () => void;
+  readonly goParent: () => void;
+  readonly setAgeBand: (band: V5Save['ageBand']) => void;
+  readonly unlockTier: (tier: 1 | 2 | 3) => void;
+  readonly injectHand: (frame: SyntheticHandFrame) => void;
+  readonly injectVoice: (level: number, transcript?: string) => boolean;
+  readonly toggleGesture: () => Promise<boolean>;
+  readonly toggleVoice: () => Promise<boolean>;
+  readonly getMultimodalStatus: () => { gesture: BridgeStatus; voice: BridgeStatus };
+  readonly setAllStars: () => void;
+}
+
+export async function startKidQuestV5(): Promise<void> {
+  const root = document.getElementById('kid-root');
+  if (!root) throw new Error('Missing #kid-root');
+
+  // Hide legacy mount placeholders cleanly
+  for (const id of ['app', 'game-container', 'gesture-layer']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  root.className = 'v5-root';
+  root.innerHTML = `
+    <div class="v5-boot" aria-hidden="true">
+      <div class="v5-boot-dot-row">
+        <span class="v5-boot-dot"></span>
+        <span class="v5-boot-dot"></span>
+        <span class="v5-boot-dot"></span>
+      </div>
+    </div>
+  `;
+  const bootEl = root.querySelector<HTMLElement>('.v5-boot')!;
+
+  const baseUrl = import.meta.env?.BASE_URL ?? './';
+
+  // Ensure webfont loads cleanly before Pixi renders pinyin letters
+  try {
+    await document.fonts?.ready;
+  } catch {
+    // ignore
+  }
+
+  // Initialize PixiJS v8 Application (single crisp canvas, DPR capped at 2)
+  const app = new Application();
+  await app.init({
+    resizeTo: root,
+    background: 0x7ecbf5,
+    antialias: true,
+    autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+  });
+  root.appendChild(app.canvas);
+
+  // Preload all offline 3D clay & Fluent 3D assets
+  await loadAllV5Assets(baseUrl);
+
+  // Edge-clamped seamless bleed layer behind designRoot so ANY aspect ratio (16:10, 4:3, 21:9) has ZERO seams!
+  const bleedLayer = new Container();
+  const bleedSolid = new Graphics();
+  const bleedTopSp = new Sprite();
+  const bleedBotSp = new Sprite();
+  const bleedLeftSp = new Sprite();
+  const bleedRightSp = new Sprite();
+  bleedLayer.addChild(bleedSolid, bleedTopSp, bleedBotSp, bleedLeftSp, bleedRightSp);
+  app.stage.addChild(bleedLayer);
+
+  // Unified 1920x1080 design stage centered inside the viewport
+  const designRoot = new Container();
+  app.stage.addChild(designRoot);
+
+  let bleedAlias: string | null = 'bg_map';
+  let bleedTopColor = 0x6ec2f2;
+  let bleedBotColor = 0xd6f3ff;
+  let currentLayout = computeLayout(app.renderer.width, app.renderer.height);
+
+  const designToScreen = (x: number, y: number): { x: number; y: number } => {
+    const rect = app.canvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H);
+    const ox = (rect.width - DESIGN_W * scale) / 2;
+    const oy = (rect.height - DESIGN_H * scale) / 2;
+    return { x: rect.left + ox + x * scale, y: rect.top + oy + y * scale };
+  };
+
+  const destroyEdgeTex = (sp: Sprite) => {
+    if (sp.texture && sp.texture !== Texture.EMPTY) {
+      sp.texture.destroy(false);
+    }
+    sp.texture = Texture.EMPTY;
+  };
+
+  const drawBleed = () => {
+    const { viewW, viewH, scale, offsetX, offsetY } = currentLayout;
+    const stageW = DESIGN_W * scale;
+    const stageH = DESIGN_H * scale;
+    bleedSolid.clear();
+    bleedSolid.rect(0, 0, viewW, viewH / 2).fill({ color: bleedTopColor });
+    bleedSolid.rect(0, viewH / 2, viewW, viewH / 2 + 2).fill({ color: bleedBotColor });
+
+    destroyEdgeTex(bleedTopSp);
+    destroyEdgeTex(bleedBotSp);
+    destroyEdgeTex(bleedLeftSp);
+    destroyEdgeTex(bleedRightSp);
+
+    const baseTex = bleedAlias ? getTex(bleedAlias) : Texture.EMPTY;
+    if (!baseTex || baseTex === Texture.EMPTY || baseTex.width < 10) {
+      bleedTopSp.visible = bleedBotSp.visible = bleedLeftSp.visible = bleedRightSp.visible = false;
+      return;
+    }
+
+    const tw = baseTex.width;
+    const th = baseTex.height;
+    const src = baseTex.source;
+
+    if (offsetY > 0.5) {
+      bleedTopSp.texture = new Texture({ source: src, frame: new Rectangle(0, 0, tw, 3) });
+      bleedTopSp.position.set(offsetX, 0);
+      bleedTopSp.width = stageW;
+      bleedTopSp.height = offsetY + 2;
+      bleedTopSp.visible = true;
+
+      bleedBotSp.texture = new Texture({ source: src, frame: new Rectangle(0, th - 3, tw, 3) });
+      bleedBotSp.position.set(offsetX, offsetY + stageH - 1);
+      bleedBotSp.width = stageW;
+      bleedBotSp.height = viewH - (offsetY + stageH) + 3;
+      bleedBotSp.visible = true;
+    } else {
+      bleedTopSp.visible = bleedBotSp.visible = false;
+    }
+
+    if (offsetX > 0.5) {
+      bleedLeftSp.texture = new Texture({ source: src, frame: new Rectangle(0, 0, 3, th) });
+      bleedLeftSp.position.set(0, offsetY);
+      bleedLeftSp.width = offsetX + 2;
+      bleedLeftSp.height = stageH;
+      bleedLeftSp.visible = true;
+
+      bleedRightSp.texture = new Texture({ source: src, frame: new Rectangle(tw - 3, 0, 3, th) });
+      bleedRightSp.position.set(offsetX + stageW - 1, offsetY);
+      bleedRightSp.width = viewW - (offsetX + stageW) + 3;
+      bleedRightSp.height = stageH;
+      bleedRightSp.visible = true;
+    } else {
+      bleedLeftSp.visible = bleedRightSp.visible = false;
+    }
+  };
+  const applyLayout = () => {
+    currentLayout = computeLayout(app.renderer.width, app.renderer.height);
+    designRoot.scale.set(currentLayout.scale);
+    designRoot.position.set(currentLayout.offsetX, currentLayout.offsetY);
+    drawBleed();
+  };
+  applyLayout();
+  app.renderer.on('resize', applyLayout);
+
+  // Audio, save & tween systems
+  let save: V5Save = loadSave();
+  const tweenMgr = new TweenManager();
+  const sfx = new SfxEngine();
+  const voice = new VoicePlayer(baseUrl, sfx);
+  sfx.setSoundOn(save.soundOn);
+  sfx.setMusicOn(save.musicOn);
+  voice.setSoundOn(save.soundOn);
+
+  // Unlock WebAudio cleanly on first user interaction
+  const unlockOnce = () => {
+    sfx.unlock();
+    window.removeEventListener('pointerdown', unlockOnce);
+  };
+  window.addEventListener('pointerdown', unlockOnce, { passive: true });
+
+  // Layered stage hierarchy: Scenes -> Persistent HUD -> Celebration FX -> Multimodal Magic Hand & Soundwave
+  const scenes = new SceneManager(designRoot, tweenMgr);
+  const hud = new Hud(tweenMgr, sfx, {
+    onHome: () => ctx.goMap(),
+    onBook: () => ctx.goStickerBook(),
+    onParent: () => ctx.goParent(),
+    onToggleGesture: () => {
+      void ctx.toggleGesture();
+    },
+    onToggleVoice: () => {
+      void ctx.toggleVoice();
+    },
+  });
+  designRoot.addChild(hud);
+
+  const fx = new FxLayer();
+  designRoot.addChild(fx);
+
+  // Multimodal Hand Gesture + Voice Bridges (opt-in on tap, 100% silent fallback if hardware absent)
+  const handBridge = new HandBridge({
+    canvas: app.canvas,
+    baseUrl,
+    designToScreen,
+    onStatusChange: (status) => {
+      hud.setGestureStatus(status);
+    },
+    onFingersConfirmed: (count) => {
+      scenes.active?.onFingerCount?.(count);
+    },
+  });
+
+  let lastVoiceCheerPraiseMs = 0;
+  const voiceBridge = new VoiceBridge({
+    onStatusChange: (status) => {
+      hud.setVoiceStatus(status);
+    },
+    getCandidates: () => scenes.active?.getVoiceCandidates?.() ?? [],
+    onVoiceMatch: (token, transcript) => {
+      scenes.active?.onVoiceCommand?.(token, transcript);
+    },
+    onVoiceCheer: () => {
+      sfx.play('sparkle');
+      fx.burst(DESIGN_W / 2, 960, 12, 'star');
+      // Non-intrusive offline read-aloud praise (never interrupts active lesson narration!)
+      const now = performance.now();
+      if (!voice.isPlaying && now - lastVoiceCheerPraiseMs >= 8000) {
+        lastVoiceCheerPraiseMs = now;
+        void voice.play('tts-v5/v5_voice_cheer.mp3', '声音真响亮，太棒啦！');
+      }
+    },
+  });
+
+  const multimodalOverlay = new MultimodalOverlay(handBridge, voiceBridge);
+  designRoot.addChild(multimodalOverlay);
+
+  const goScene = (scene: Parameters<SceneManager['go']>[0], opts?: { instant?: boolean }) => {
+    handBridge.setHoverDwellEnabled(scene.name === 'map');
+    return scenes.go(scene, opts);
+  };
+
+  const ctx: AppContext = {
+    get save() {
+      return save;
+    },
+    set save(next: V5Save) {
+      save = next;
+    },
+    persistSave() {
+      writeSave(save);
+    },
+    resetAllSave() {
+      handBridge.stop();
+      voiceBridge.stop();
+      save = resetSave();
+      sfx.setSoundOn(save.soundOn);
+      sfx.setMusicOn(save.musicOn);
+      voice.setSoundOn(save.soundOn);
+    },
+    tweenMgr,
+    sfx,
+    voice,
+    fx,
+    hud,
+    hasWelcomed: false,
+    goMap() {
+      void goScene(new MapScene(ctx));
+    },
+    goFeedGulu() {
+      void goScene(new FeedGuluScene(ctx));
+    },
+    goTrain() {
+      void goScene(new TrainBlendScene(ctx));
+    },
+    goSlide() {
+      void goScene(new ToneSlideScene(ctx));
+    },
+    goHanzi() {
+      void goScene(new HanziMagicScene(ctx, baseUrl));
+    },
+    goCount() {
+      void goScene(new CountOrchardScene(ctx));
+    },
+    goShape() {
+      void goScene(new ShapeCastleScene(ctx));
+    },
+    goStickerBook() {
+      void goScene(new StickerBookScene(ctx));
+    },
+    goParent() {
+      void goScene(new ParentScene(ctx));
+    },
+    async toggleGesture() {
+      if (handBridge.getStatus() === 'active' || handBridge.getStatus() === 'loading') {
+        handBridge.stop();
+        save.gestureOn = false;
+        writeSave(save);
+        return false;
+      }
+      const ok = await handBridge.start();
+      save.gestureOn = ok;
+      writeSave(save);
+      if (ok) {
+        sfx.play('sparkle');
+        void voice.play('tts-v5/v5_hand_on.mp3', '魔法小手打开啦，对着镜头伸出小手试一试吧！');
+      } else {
+        sfx.play('boing');
+      }
+      return ok;
+    },
+    async toggleVoice() {
+      if (voiceBridge.getStatus() === 'active' || voiceBridge.getStatus() === 'loading') {
+        voiceBridge.stop();
+        save.voiceOn = false;
+        writeSave(save);
+        return false;
+      }
+      const ok = await voiceBridge.start();
+      save.voiceOn = ok;
+      writeSave(save);
+      if (ok) {
+        sfx.play('sparkle');
+        void voice.play('tts-v5/v5_mic_on.mp3', '小话筒打开啦，大声说出来一起玩吧！');
+      } else {
+        sfx.play('boing');
+      }
+      return ok;
+    },
+    getGestureStatus() {
+      return handBridge.getStatus();
+    },
+    getVoiceStatus() {
+      return voiceBridge.getStatus();
+    },
+    setBackdropEdge(texAlias: string | null, fallbackTop: number, fallbackBottom = fallbackTop) {
+      bleedAlias = texAlias;
+      bleedTopColor = fallbackTop;
+      bleedBotColor = fallbackBottom;
+      drawBleed();
+    },
+  };
+
+  // Drive Tweens, Active Scene, HUD, Particles & Multimodal Overlay from Pixi Ticker
+  app.ticker.add((ticker) => {
+    const dtMs = ticker.deltaMS;
+    tweenMgr.step(dtMs);
+    scenes.update(dtMs);
+    hud.update(dtMs);
+    fx.update(dtMs);
+    multimodalOverlay.update(dtMs);
+  });
+
+  // Expose structured debug/E2E hook only in DEV or when `?e2e` query param is present
+  const params = new URLSearchParams(location.search);
+  if (import.meta.env.DEV || params.has('e2e')) {
+    const hook: V5TestHook = {
+      sceneName: () => scenes.active?.name ?? '',
+      layout: () => currentLayout,
+      designToScreen,
+      getFeedState: () =>
+        scenes.active instanceof FeedGuluScene ? scenes.active.getDebugState() : null,
+      getTrainState: () =>
+        scenes.active instanceof TrainBlendScene ? scenes.active.getDebugState() : null,
+      getSlideState: () =>
+        scenes.active instanceof ToneSlideScene ? scenes.active.getDebugState() : null,
+      getHanziState: () =>
+        scenes.active instanceof HanziMagicScene ? scenes.active.getDebugState() : null,
+      getCountState: () =>
+        scenes.active instanceof CountOrchardScene ? scenes.active.getDebugState() : null,
+      getShapeState: () =>
+        scenes.active instanceof ShapeCastleScene ? scenes.active.getDebugState() : null,
+      goMap: () => ctx.goMap(),
+      goFeedGulu: () => ctx.goFeedGulu(),
+      goTrain: () => ctx.goTrain(),
+      goSlide: () => ctx.goSlide(),
+      goHanzi: () => ctx.goHanzi(),
+      goCount: () => ctx.goCount(),
+      goShape: () => ctx.goShape(),
+      goStickerBook: () => ctx.goStickerBook(),
+      goParent: () => ctx.goParent(),
+      setAgeBand: (band) => {
+        save.ageBand = band;
+        writeSave(save);
+      },
+      unlockTier: (tier) => {
+        for (const it of FEED_ITEMS) {
+          if (it.tier < tier) {
+            save.mastery[it.id] = { box: 3, seen: 3, last: Date.now() };
+          }
+        }
+        writeSave(save);
+      },
+      injectHand: (frame) => handBridge.injectFrame(frame),
+      injectVoice: (level, transcript) => voiceBridge.injectSyntheticVoice(level, transcript),
+      toggleGesture: () => ctx.toggleGesture(),
+      toggleVoice: () => ctx.toggleVoice(),
+      getMultimodalStatus: () => ({
+        gesture: handBridge.getStatus(),
+        voice: voiceBridge.getStatus(),
+      }),
+      setAllStars: () => {
+        save.levelStars = {
+          feed_gulu: 3,
+          train: 3,
+          slide: 3,
+          hanzi: 3,
+          count: 3,
+          shape: 3,
+        };
+        writeSave(save);
+      },
+    };
+    (window as unknown as { __v5?: V5TestHook }).__v5 = hook;
+  }
+
+  // Launch straight onto the Clay Island Map!
+  await goScene(new MapScene(ctx), { instant: true });
+  bootEl.classList.add('is-done');
+  window.setTimeout(() => bootEl.remove(), 400);
+}

@@ -28,11 +28,13 @@ All bundled assets run 100% locally offline inside Kid-Quest.
 - **sherpa-onnx** (`streaming-zipformer-zh-14M`): **Apache-2.0**
 
 ## Visual Assets, UI Kits & Fonts
-- **Microsoft Fluent UI Emoji** (`microsoft/fluentui-emoji` — optional offline 3D icon pack synced via `scripts/sync-visual-assets.mjs`)
+- **Microsoft Fluent UI Emoji** (`microsoft/fluentui-emoji` — offline 3D food, prop & sticker pack synced via `scripts/v5-fetch-fluent.mjs` and `scripts/sync-visual-assets.mjs`)
   - License: **MIT**
   - URL: https://github.com/microsoft/fluentui-emoji
-- **Kenney Game Assets** (UI Pack / Game Icons — optional offline UI texture pack synced via `scripts/sync-visual-assets.mjs`)
+- **Kid-Quest v5 Soft 3D Clay Art** (`public/assets/v5/clay/`, processed via `scripts/v5-process-clay.mjs` & `scripts/v5-render-backgrounds.mjs`)
+  - Original clay characters, level pedestals, HUD buttons, and island/picnic backdrops created for Kid-Quest.
+- **Kenney Game Assets** (UI Pack / Game Icons — optional reference/CC0 pack)
   - License: **CC0 1.0 Universal** (Public Domain)
   - URL: https://kenney.nl/assets
 - **站酷快乐体 (`ZCOOLKuaiLe-Regular.ttf`)**: **SIL Open Font License 1.1**
-- **Paper-Craft Storybook Vector Art (`v3/render/Artwork.ts`, `CandyKit`, `CharacterRig`, `GardenStage`)**: Original procedural/SVG art created for Kid-Quest.
+- **Paper-Craft Storybook Vector Art (`v3/render/Artwork.ts`)**: Original procedural/SVG art created for Kid-Quest.

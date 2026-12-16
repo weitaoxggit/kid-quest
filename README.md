@@ -1,64 +1,91 @@
-# 宝贝闯关 · 豆豆岛奇幻大冒险（Kid-Quest）
+# 宝贝闯关 · 豆豆黏土岛（Kid-Quest v5.0）
 
-> Kid（孩子）+ Quest（闯关冒险）——给 **3–6 岁学龄前儿童**的全离线、多模态（摄像头体感 + 本地语音开口 + 触控/遥控）纸艺绘本闯关游戏。
+> 专为 **3–6 岁学龄前儿童**设计的 **100% 全离线、软萌 3D 黏土绘本风**识字拼读与数感启蒙闯关游戏（支持触控/鼠标、摄像头隔空魔法手势、麦克风跟读互动与桌面/TV 双端）。
 
-> **2026-12-10 v3 架构收口与大地图重做（分支 `feat/v3-pixi-overhaul`）：**
-> - 默认打开 `/` 进入 **豆豆岛 v3 五大主题岛 × 30 关 S 形大地图闯关版**（`games/pinyin-td/src/v3/`）；
-> - 迁移期保留旧版路由：`/?v2`（3D 糖果版）、`/?kid`（纸艺绘本旧版）、`/?legacy`（早期 DOM+塔防版）；
-> - 完整设计与开源整合方案见 [`docs/superpowers/plans/2026-12-10-v3-world-map-overhaul.md`](docs/superpowers/plans/2026-12-10-v3-world-map-overhaul.md)。
+---
 
-## 核心体验与能力矩阵
+## 核心特色
 
-| 模块 | 能力说明 |
-| :--- | :--- |
-| **5 大主题岛 × 30 关大地图** | **声音森林**（听音喂怪兽/拼读）、**魔法字谷**（象形/描红/古诗）、**彩虹果园**（伸手指/天平加减/规律火车）、**奇趣图形湾**（沙堡/剪影/翻翻乐/掌心迷宫）、**奇幻探索岛**（双刃切音果/双手方向盘驾驶/拍手英语音乐会），每 3 关设惊喜宝箱 |
-| **15 种“单动词”体感/语音玩法** | 玩法模板与内容包解耦；统一 3 步温柔纠错（轻摇重试 → 发光提示 → 豆豆演示），零红叉、零倒计时、零惩罚 |
-| **宠物蛋孵化 + 贴纸本** | 每通关赢取能量果与贴纸，在宠物小屋喂果子推动小怪兽 5 阶段孵化进化（参考 `FeedTheMonsterJS`） |
-| **双循环双手体感引擎** | 借鉴 `open-source-hands`（MIT）与 `Fruit-ninja`：本地离线 MediaPipe 21 点双手追踪、1€ 滤波、140ms 丢帧惯性外推、双手拍手 `clap`、双手方向盘 `steer`、掌心倾角 `tilt`、320ms 伸手指稳态、左右挥手切岛与 1.2s 握拳返回；`map`/`play` 双模式严格隔离防误触 |
-| **标准正音 + 情感语音 + 本地 ASR** | 全离线普通话拼读音库（`hugolpz/audio-cmn`）+ `IndexTTS 2.5` 情感语音 + 串行不打断队列；桌面端内置 `sherpa-onnx` 本地流式 ASR 语音跟读/答题，无设备自动静默降级 |
-| **三档分龄与家长长按门禁** | 支持 **小班 3–4 岁 / 中班 4–5 岁 / 大班 5–6 岁**自动调节选项数、题量与语速；家长面板需按住 1.8 秒进入，支持一键解锁全 30 关与桌面安全退出 |
-| **可选离线 3D 视觉升级** | 运行 `node scripts/sync-visual-assets.mjs` 可离线缓存 Microsoft Fluent 3D Emoji（MIT），未拉取时自动使用内置粗描边纸艺绘本 SVG，运行时零外网 |
+- **工作室级 3D 黏土美术 & 极简零识字界面**：界面仅保留学习目标符号（拼音、汉字、数字、几何图形），全面取消按钮文字、红叉、倒计时与失败惩罚；配合 3 阶零挫败脚手架与立体抬升阴影反馈，适配 16:9、16:10 平板与 4:3 iPad 全屏无黑边。
+- **全岛 6 大「单动词」交互式关卡**：
+  1. **喂咕噜（`FeedGuluScene`）**：把苹果/牛奶或声母、韵母黄油曲奇拖进怪兽咕噜张开的小嘴里（3 档 Leitner 间隔复习，二三档双遍清晰播读防漏听）。
+  2. **拼音小火车（`TrainBlendScene`）**：拖动韵母车厢挂接声母蒸汽火车头，15 组声调、音节与 3D 图卡 100% 精准对齐（如 `m + ǎ → mǎ 小马`、`d + à → dà 大象`）。
+  3. **声调滑滑梯（`ToneSlideScene`）**：沿着 `ā / á / ǎ / à` 四声形状滑梯拖动豆豆，实时触发音高随滑道起伏的音阶反馈与真人四声巩固发音。
+  4. **汉字魔法画（`HanziMagicScene`）**：基于离线 MakeMeAHanzi 笔顺的 12 个经典象形字描红，最后一笔落笔触发汉字幻化为发光 3D 物品的魔法特效。
+  5. **数果果（`CountOrchardScene`）**：分龄 1–10 摘果计数（木牌数字+水果点阵脚手架，支持触控拖拽、伸 1–5 根手指直接飞果入篮、或开口报数）。
+  6. **形状拼拼乐（`ShapeCastleScene`）**：用 3D 黏土几何积木搭出小房子、小火箭、太阳城堡、小帆船、小机器人 5 座玩具，拼完瞬间触发「活起来」欢呼动画。
+- **离线真人普通话 + 双模态交互（手势 & 语音）**：
+  - 全课程声母呼读音、全四声单韵母（`a/o/e/i/u/ü`）、拼读音节与 12 个象形汉字均采用真人标准普通话录音并做响度归一化。
+  - **隔空魔法手势**：基于本地离线 MediaPipe WASM + 1€ 自适应低通滤波与 2/3 帧抓放防抖，无摄像头或未授权时静默降级、零控制台报错。
+  - **麦克风互动**：纯本地 WebAudio `AnalyserNode` 驱动彩虹声波条与响亮跟读星光夸奖，并支持可选中文口令直通作答。
+- **家长控制与分龄自适**：右上齿轮需**长按 3 秒**（带圆形蓄力进度环）方可进入，支持切换 `3–4 岁 / 4–5 岁 / 5–6 岁`、手动切换练习档位、开关手势/语音及查看 6 关掌握总览。
+
+---
 
 ## 快速开始
 
-**开发与测试**
+### 开发、自检与离线构建
+
 ```bash
 cd games/pinyin-td
 npm run type-check               # TypeScript 严格检查
-npx vitest run                   # 单元测试（含 v3 30 关零 404 校验与合成手势测试）
-npm run dev                      # http://127.0.0.1:3000（默认打开 v3 大地图）
-npm run build                    # 生产构建（适配桌面壳 / TV APK）
+npm run lint                     # ESLint 规范检查
+npm test                         # 单元测试（含全音频存在性与声调一致性门禁）
+npm run dev                      # 启动开发服务器（http://127.0.0.1:5173）
+npm run build:desktop            # 相对路径离线生产构建（--base=./）
 ```
 
-**可选：同步离线 Fluent 3D 高精图标包**
+### 端到端实机自动化验收
+
+启动预览服务（如 `npx vite preview --host 127.0.0.1 --port 4173`）后，可分别运行或由构建脚本串行调度：
+
 ```bash
 cd games/pinyin-td
-node scripts/sync-visual-assets.mjs
+node e2e/v5-verify.mjs "http://127.0.0.1:4173/?e2e"
+node e2e/v5-m2-verify.mjs "http://127.0.0.1:4173/?e2e"
+node e2e/v5-m3-verify.mjs "http://127.0.0.1:4173/?e2e"
+node e2e/v5-usability-audit.mjs "http://127.0.0.1:4173/?e2e"
 ```
 
-**一键构建桌面版 / 安装包 / TV APK（Windows）**
-- 双击根目录 `一键构建.bat` 打开图形化构建器，或双击 `启动宝贝闯关.bat` 启动全屏桌面版。
-- 命令行构建：`powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,installer,test" -SkipInstall`
+### Windows 一键构建安装包 / 免安装桌面版
+
+- 图形化构建器：双击根目录 `一键构建.bat`
+- 命令行构建：`powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,test" -SkipInstall`
+
+---
 
 ## 仓库目录结构
 
 ```text
 kid-quest/
-├── games/pinyin-td/             # 主应用（TypeScript + Vite + Vitest + Playwright）
-│   ├── src/main.ts              # 路由入口（默认 v3；兼容 ?v2 / ?kid / ?legacy）
-│   ├── src/v3/                  # 【当前主线】5 岛 30 关大地图 + 15 玩法 + 双手 HandEngine + JuiceFX
-│   ├── src/quest/               # v2 音频队列、ASR 桥接、桌面退出桥与手势原语（被 v3 复用）
-│   ├── public/audio/            # 100% 离线普通话拼读、英语自然拼读与 IndexTTS 情感语音
-│   ├── public/mediapipe/        # 离线手部关键点模型 hand_landmarker.task + WASM
-│   ├── public/data/hanzi/       # 离线汉字笔顺 JSON（HanziWriter）
-│   └── scripts/                 # 音频标准化、笔顺复制与 sync-visual-assets.mjs
-├── shells/desktop/              # Windows Electron 全屏壳（安全退出 IPC + 本地 ASR sidecar）
-├── shells/tv/                   # Android TV Capacitor 壳（横屏常亮 + D-pad 遥控适配）
-├── tools/                       # 本地 sherpa-onnx ASR sidecar / IndexTTS 2.5 工具链 / TV 无线调试
-├── build/                       # PowerShell WinForms 构建器 + Inno Setup 简体中文安装包脚本
-└── docs/                        # 完整设计演进、体感实测数据与 Superpowers 实施计划
+├── games/pinyin-td/             # 主游戏工程（PixiJS v8 + TypeScript + Vite + Vitest + Playwright）
+│   ├── src/main.ts              # v5 入口
+│   ├── src/v5/                  # 核心引擎、音频、学习模型、输入桥接与全 6 关场景
+│   │   ├── core/                # Tween / Layout / Save / Assets / SceneManager
+│   │   ├── learn/               # Leitner 复习调度 / 3阶脚手架 / 声调曲线 / 笔顺匹配
+│   │   ├── input/               # 离线 MediaPipe HandBridge / WebAudio VoiceBridge / GestureMath
+│   │   ├── audio/               # SfxEngine (WebAudio) / VoicePlayer (MP3 队列)
+│   │   ├── content/             # 喂咕噜、小火车、声调、象形字、数果果、形状与贴纸数据
+│   │   ├── ui/                  # ClayButton / DragController / Hud / Fx / HandHint / MultimodalOverlay
+│   │   └── scenes/              # 地图、6 大主关卡、贴纸册、结算遮罩与家长设置页
+│   ├── public/assets/v5/        # 3D 黏土背景、角色 props 与 Fluent Emoji 3D 离线贴图
+│   ├── public/audio/            # 100% 离线真人普通话拼读（phonics/）与中文引导语音（tts-v5/）
+│   ├── public/mediapipe/        # 离线 hand_landmarker.task 模型与 WASM 运行时
+│   ├── public/data/hanzi/       # 离线 MakeMeAHanzi 笔顺 JSON
+│   ├── scripts/                 # 音频归一化（prepare-phonics-audio.mjs）与素材合成脚本
+│   └── e2e/                     # v5 全流程验收与 20 项硬件/交互完整性压力测试
+├── _archive/pinyin-td-src/      # v1–v4 历史源码归档（不打入 v5 生产包）
+├── shells/desktop/              # Windows Electron 安全全屏壳（contextIsolation: true）
+├── shells/tv/                   # Android TV Capacitor 壳
+├── build/                       # PowerShell 构建编排与 Inno Setup 简体中文安装包脚本
+├── CHANGELOG.md                 # 版本更新说明
+└── CREDITS.md                   # 第三方开源音库、模型、字体与美术归因
 ```
 
-## 开源归因
+---
 
-所有第三方开源音库、手势算法灵感、笔顺数据与可选图标素材均完整登记于根目录 [`CREDITS.md`](CREDITS.md)。
+## 版本演进与开源归因
+
+- 详细更新日志见 [`CHANGELOG.md`](CHANGELOG.md)
+- v5.0 重构设计规范见 [`docs/superpowers/specs/2026-12-15-v5-clay-island-redesign-design.md`](docs/superpowers/specs/2026-12-15-v5-clay-island-redesign-design.md)
+- 全部第三方开源音频、算法、笔顺数据与美术资源归因见 [`CREDITS.md`](CREDITS.md)
