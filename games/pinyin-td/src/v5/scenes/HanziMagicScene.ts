@@ -1,5 +1,13 @@
 import { Circle, Container, FederatedPointerEvent, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
-import { HANZI_ITEMS, type HanziItem } from '../content/hanziItems';
+import {
+  buildHanziSessionPlan,
+  HANZI_ITEMS,
+  type HanziCombineDef,
+  type HanziItem,
+  type HanziPhase,
+  type HanziRoundPlan,
+  type HanziWordPuzzle,
+} from '../content/hanziItems';
 import { pickNextSticker } from '../content/stickers';
 import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
@@ -14,14 +22,14 @@ import {
   samplePolyline,
   type BoardRect,
 } from '../learn/StrokeMatcher';
-import type { Point2D } from '../ui/DragController';
+import { makeDraggable, setSceneInteractionPhase, type DraggableHandle, type Point2D } from '../ui/DragController';
 import { HandHint } from '../ui/HandHint';
+import { createPictographHintTexture } from '../ui/HanziPictographArt';
 import type { AppContext } from './AppContext';
 import { RewardOverlay } from './RewardOverlay';
 
 const FONT = "'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', sans-serif";
 const SESSION_ROUNDS = 5;
-// Matches the exact cream-parchment inner writing canvas rendered on bg_studio.webp!
 const BOARD: BoardRect = { x: 624, y: 228, size: 672 };
 
 interface HanziJson {
@@ -32,10 +40,14 @@ interface HanziJson {
 export interface HanziDebugState {
   round: number;
   totalRounds: number;
+  phase: HanziPhase;
   char: string;
   strokeIdx: number;
   totalStrokes: number;
   activeStroke: Point2D[];
+  combineCards?: Array<{ char: string; x: number; y: number }>;
+  wordTarget?: { x: number; y: number; missingChar: string };
+  wordOptions?: Array<{ char: string; isTarget: boolean; x: number; y: number }>;
   locked: boolean;
   finished: boolean;
 }
@@ -57,19 +69,22 @@ async function loadHanziStrokes(baseUrl: string, char: string): Promise<Point2D[
 
 /**
  * Stop 4: "Hanzi Magic Draw" (汉字魔法画)
- * - Verb: Trace real Chinese pictograph strokes on a sunlit wooden clay rice-paper easel
- * - Uses offline MakeMeAHanzi stroke medians with forgiving 130px toddler trace corridor
- * - Magic payoff: finishing the last stroke transforms the written Hanzi into the glowing 3D object!
+ * Deepened 3-Phase Literacy Adventure:
+ * - Phase 1 ('trace'): Subtle pictograph illustration under rice-paper stroke tracing -> 3D object magic morph!
+ * - Phase 2 ('combine'): Drag two radical/character wooden tiles together to forge a compound Hanzi (木+木=林, 日+月=明)!
+ * - Phase 3 ('word'): Complete a 2-character Chinese word matching the picture clue (火+山=火山)!
  */
 export class HanziMagicScene implements V5Scene {
   readonly name = 'hanzi';
   readonly root = new Container();
 
   private readonly progressLayer = new Container();
+  private readonly pictoLayer = new Container();
   private readonly stencilLayer = new Graphics();
   private readonly doneLayer = new Graphics();
   private readonly activeLayer = new Graphics();
   private readonly startDot = new Graphics();
+  private readonly interactiveLayer = new Container();
   private readonly morphLayer = new Container();
   private readonly clueWrap = new Container();
   private readonly doudouSp = new Sprite();
@@ -78,13 +93,14 @@ export class HanziMagicScene implements V5Scene {
   private rewardOverlay: RewardOverlay | null = null;
 
   private readonly idleTimer: IdleTimer;
-  private session: HanziItem[] = [];
+  private session: HanziRoundPlan[] = [];
   private roundIdx = 0;
   private strokes: Point2D[][] = [];
   private strokeIdx = 0;
   private strokeProg = 0;
   private tracing = false;
   private pointerId = -1;
+  private lastBrushX = 0;
   private locked = false;
   private finished = false;
   private destroyed = false;
@@ -93,28 +109,30 @@ export class HanziMagicScene implements V5Scene {
   private elapsed = 0;
   private readonly baseUrl: string;
 
+  private activeDrags: DraggableHandle[] = [];
+  private combineCardMeta: Array<{ char: string; x: number; y: number }> = [];
+  private wordTargetMeta: { x: number; y: number; missingChar: string } | undefined;
+  private wordOptionMeta: Array<{ char: string; isTarget: boolean; x: number; y: number }> = [];
+
   constructor(private readonly ctx: AppContext, baseUrl = import.meta.env?.BASE_URL ?? './') {
     this.baseUrl = baseUrl;
-    this.idleTimer = new IdleTimer(4800, () => this.showStrokeGuide());
+    this.idleTimer = new IdleTimer(4800, () => this.showRoundGuide());
   }
 
   enter(): void {
     this.ctx.setBackdropEdge('bg_studio', 0x9bd7f7, 0xa86a38);
     this.ctx.hud.setMode('game');
 
-    this.session = this.pickSession();
+    this.session = buildHanziSessionPlan(this.ctx.save.ageBand, this.ctx.save.mastery);
 
-    // 1. Studio 3D clay blurred garden + carved wood artist desk + rice-paper 米-grid board
     const bg = new Sprite(getTex('bg_studio'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Top 5-bean wooden progress tracker
     this.buildProgressBar();
     this.root.addChild(this.progressLayer);
 
-    // 3. Cheerful Doudou artist cheering beside the easel (left side)
     this.doudouSp.texture = getTex('doudou_clay');
     this.doudouSp.anchor.set(0.5, 0.96);
     this.doudouSp.scale.set(310 / Math.max(1, this.doudouSp.texture.height));
@@ -125,11 +143,10 @@ export class HanziMagicScene implements V5Scene {
       this.ctx.sfx.unlock();
       if (this.locked || this.finished) return;
       this.ctx.sfx.play('giggle');
-      this.speakCurrentChar();
+      this.speakCurrentRound();
     });
     this.root.addChild(this.doudouSp);
 
-    // 4. Pictograph preview medallion on the right side (tappable to replay character sound!)
     this.clueWrap.position.set(1618, 540);
     this.clueWrap.eventMode = 'static';
     this.clueWrap.cursor = 'pointer';
@@ -138,18 +155,18 @@ export class HanziMagicScene implements V5Scene {
       if (this.locked || this.finished) return;
       this.idleTimer.poke();
       this.ctx.sfx.play('pop');
-      this.speakCurrentChar();
+      this.speakCurrentRound();
     });
     this.root.addChild(this.clueWrap);
 
-    // 5. Layered calligraphy graphics on the rice-paper easel
+    this.root.addChild(this.pictoLayer);
     this.root.addChild(this.stencilLayer);
     this.root.addChild(this.doneLayer);
     this.root.addChild(this.activeLayer);
     this.root.addChild(this.startDot);
+    this.root.addChild(this.interactiveLayer);
     this.root.addChild(this.morphLayer);
 
-    // Magic paintbrush following fingertip while tracing
     this.brushCursor.texture = getTex('prop_brush');
     this.brushCursor.anchor.set(0.15, 0.85);
     this.brushCursor.scale.set(0.46);
@@ -157,7 +174,6 @@ export class HanziMagicScene implements V5Scene {
     this.root.addChild(this.brushCursor);
     this.root.addChild(this.handHint);
 
-    // Pointer listeners on full stage for uninterrupted finger tracing
     this.root.eventMode = 'static';
     this.root.on('pointerdown', this.onPointerDown);
     this.root.on('globalpointermove', this.onPointerMove);
@@ -165,24 +181,6 @@ export class HanziMagicScene implements V5Scene {
     this.root.on('pointerupoutside', this.onPointerUp);
 
     void this.startRound(true);
-  }
-
-  private pickSession(): HanziItem[] {
-    const mastery = this.ctx.save.mastery;
-    const sorted = [...HANZI_ITEMS].sort((a, b) => {
-      const ma = mastery[a.id];
-      const mb = mastery[b.id];
-      const ba = ma?.box ?? -1;
-      const bb = mb?.box ?? -1;
-      if (ba !== bb) return ba - bb;
-      return (ma?.last ?? 0) - (mb?.last ?? 0);
-    });
-    const pool = sorted.slice(0, Math.min(8, sorted.length));
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j]!, pool[i]!];
-    }
-    return pool.slice(0, SESSION_ROUNDS);
   }
 
   private buildProgressBar(): void {
@@ -227,13 +225,24 @@ export class HanziMagicScene implements V5Scene {
     });
   }
 
+  private clearInteractive(): void {
+    for (const d of this.activeDrags) d.destroy();
+    this.activeDrags = [];
+    this.interactiveLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.combineCardMeta = [];
+    this.wordTargetMeta = undefined;
+    this.wordOptionMeta = [];
+  }
+
   private async startRound(isFirst: boolean): Promise<void> {
     if (this.destroyed) return;
+    this.pictoLayer.removeChildren();
     this.stencilLayer.clear();
     this.doneLayer.clear();
     this.activeLayer.clear();
     this.startDot.clear();
     this.morphLayer.removeChildren();
+    this.clearInteractive();
     this.handHint.hide();
     this.brushCursor.visible = false;
     this.tracing = false;
@@ -245,32 +254,313 @@ export class HanziMagicScene implements V5Scene {
 
     this.locked = true;
     this.refreshProgressBeans();
-    const item = this.session[this.roundIdx]!;
-    this.strokes = await loadHanziStrokes(this.baseUrl, item.char);
-    if (this.destroyed) return;
+    const plan = this.session[this.roundIdx]!;
+    const item = plan.item;
 
-    this.strokeIdx = 0;
-    this.strokeProg = 0;
-    this.lastSparkleT = 0;
-    this.locked = false;
     this.doudouSp.texture = getTex('doudou_clay');
 
-    // Render warm pictograph preview medallion on the right
-    this.renderClueMedallion(item);
+    if (plan.phase === 'trace') {
+      this.strokes = await loadHanziStrokes(this.baseUrl, item.char);
+      if (this.destroyed) return;
+      this.strokeIdx = 0;
+      this.strokeProg = 0;
+      this.lastSparkleT = 0;
+      this.locked = false;
 
-    // Draw full character soft tan stencil + highlight stroke 0
-    this.redrawCanvas();
+      // Subtle pictograph underlay behind the rice paper strokes!
+      const picto = new Sprite(createPictographHintTexture(item.pictographHint));
+      picto.anchor.set(0.5);
+      picto.position.set(BOARD.x + BOARD.size / 2, BOARD.y + BOARD.size / 2);
+      picto.scale.set(1.1);
+      this.pictoLayer.addChild(picto);
 
-    this.idleTimer.start();
-    if (isFirst) {
-      this.showStrokeGuide();
+      this.renderClueMedallion(item);
+      this.redrawCanvas();
+
+      this.idleTimer.start();
+      if (isFirst) {
+        this.showRoundGuide();
+        void this.ctx.voice.playSequence([
+          { path: 'tts-v5/v5_hanzi_intro.mp3', fallback: '用手指跟着发光的星星写一写，汉字会变魔法哦！', pauseMs: 120 },
+          { path: item.sayAudio, fallback: item.char },
+        ]);
+      } else {
+        this.speakCurrentRound();
+      }
+      return;
+    }
+
+    this.strokes = [];
+    this.locked = false;
+    if (plan.phase === 'combine' && plan.combine) {
+      this.renderClueMedallion(item);
+      this.setupCombinePhase(item, plan.combine);
+      this.idleTimer.start();
       void this.ctx.voice.playSequence([
-        { path: 'tts-v5/v5_hanzi_intro.mp3', fallback: '用手指跟着发光的星星写一写，汉字会变魔法哦！', pauseMs: 120 },
+        { path: 'tts-v5/v5_hz_combine_intro.mp3', fallback: '把两个小字卡碰在一起，变出神奇新汉字！', pauseMs: 100 },
         { path: item.sayAudio, fallback: item.char },
       ]);
-    } else {
-      this.speakCurrentChar();
+      return;
     }
+
+    if (plan.phase === 'word' && plan.wordPuzzle) {
+      this.renderWordClueMedallion(plan.wordPuzzle);
+      this.setupWordPhase(item, plan.wordPuzzle);
+      this.idleTimer.start();
+      void this.ctx.voice.playSequence([
+        { path: 'tts-v5/v5_hz_word_intro.mp3', fallback: '看看图画，找对汉字好朋友组成词语吧！', pauseMs: 100 },
+        { path: plan.wordPuzzle.wordAudio, fallback: plan.wordPuzzle.wordText },
+      ]);
+    }
+  }
+
+  private createWoodTile(ch: string, color = 0xfff8ea, strokeColor = 0xc98a55, size = 190): Container {
+    const node = new Container();
+    const g = new Graphics();
+    g.roundRect(-size / 2, -size / 2 + 10, size, size, 38).fill({ color: 0x5c3c1e, alpha: 0.22 });
+    g.roundRect(-size / 2, -size / 2, size, size, 36)
+      .fill({ color })
+      .stroke({ color: strokeColor, width: 8 });
+    node.addChild(g);
+
+    const txt = new Text({
+      text: ch,
+      style: new TextStyle({ fontFamily: FONT, fontSize: size * 0.56, fill: 0x5c3419 }),
+    });
+    txt.anchor.set(0.5);
+    node.addChild(txt);
+    node.hitArea = new Circle(0, 0, size * 0.58);
+    return node;
+  }
+
+  private setupCombinePhase(item: HanziItem, combine: HanziCombineDef): void {
+    const cx = BOARD.x + BOARD.size / 2;
+    const cy = BOARD.y + BOARD.size / 2;
+    const leftPos = { x: cx - 175, y: cy };
+    const rightPos = { x: cx + 175, y: cy };
+
+    // Plus sign glowing gently in the middle
+    const plus = new Text({
+      text: '+',
+      style: new TextStyle({ fontFamily: FONT, fontSize: 84, fill: 0xff9a3c }),
+    });
+    plus.anchor.set(0.5);
+    plus.position.set(cx, cy - 6);
+    this.interactiveLayer.addChild(plus);
+
+    const rightTile = this.createWoodTile(combine.parts[1], 0xfff8ea, 0x62cc54, 196);
+    rightTile.position.set(rightPos.x, rightPos.y);
+    this.interactiveLayer.addChild(rightTile);
+
+    const leftTile = this.createWoodTile(combine.parts[0], 0xfff3d4, 0xff9a3c, 196);
+    leftTile.position.set(leftPos.x, leftPos.y);
+    this.interactiveLayer.addChild(leftTile);
+
+    this.combineCardMeta = [
+      { char: combine.parts[0], x: leftPos.x, y: leftPos.y },
+      { char: combine.parts[1], x: rightPos.x, y: rightPos.y },
+    ];
+
+    const drag = makeDraggable(leftTile, {
+      homeX: leftPos.x,
+      homeY: leftPos.y,
+      magnetRadius: 190,
+      getTargets: () => [{ id: 'combine_right', x: rightPos.x, y: rightPos.y }],
+      tweenMgr: this.ctx.tweenMgr,
+      isEnabled: () => !this.locked && !this.finished,
+      onLift: () => {
+        this.ctx.sfx.unlock();
+        this.idleTimer.poke();
+        this.handHint.hide();
+        this.ctx.sfx.play('pickup');
+      },
+      onTap: () => {
+        this.ctx.sfx.play('pop');
+        const partItem = HANZI_ITEMS.find((h) => h.char === combine.parts[0]);
+        if (partItem) void this.ctx.voice.play(partItem.sayAudio, partItem.char);
+      },
+      onDrop: (hit) => {
+        if (!hit) {
+          void drag.returnHome(240);
+          return;
+        }
+        void this.completeCombine(item, combine, leftTile, rightTile, plus);
+      },
+    });
+    this.activeDrags.push(drag);
+    this.handHint.dragPath(leftPos.x, leftPos.y, rightPos.x, rightPos.y);
+  }
+
+  private async completeCombine(
+    item: HanziItem,
+    combine: HanziCombineDef,
+    leftTile: Container,
+    rightTile: Container,
+    plus: Text
+  ): Promise<void> {
+    if (this.locked || this.destroyed) return;
+    this.locked = true;
+    this.idleTimer.stop();
+    this.handHint.hide();
+
+    const cx = BOARD.x + BOARD.size / 2;
+    const cy = BOARD.y + BOARD.size / 2;
+    plus.visible = false;
+
+    this.ctx.sfx.play('clank');
+    await Promise.all([
+      this.ctx.tweenMgr.to(leftTile, { x: cx - 28, y: cy }, { duration: 190, ease: Ease.outBack }),
+      this.ctx.tweenMgr.to(rightTile, { x: cx + 28, y: cy }, { duration: 190, ease: Ease.outBack }),
+    ]);
+    if (this.destroyed) return;
+
+    this.clearInteractive();
+    this.doudouSp.texture = getTex('doudou_cheer');
+    this.ctx.sfx.play('sparkle');
+    this.ctx.fx.burst(cx, cy, 32, 'star');
+    this.ctx.fx.burst(cx, cy, 18, 'confetti');
+
+    recordAnswer(this.ctx.save.mastery, item.id, { correct: true, hinted: false, now: Date.now() });
+    this.ctx.persistSave();
+
+    // Show combined Hanzi + 3D magic transformation!
+    const resultCard = this.createWoodTile(combine.targetChar, 0xfff8ea, 0xffd23f, 220);
+    resultCard.position.set(cx, cy - 88);
+    resultCard.scale.set(0.01);
+    this.morphLayer.addChild(resultCard);
+
+    const art = new Sprite(getTex(combine.artKey));
+    art.anchor.set(0.5);
+    const s = 175 / Math.max(1, art.texture.width, art.texture.height);
+    art.scale.set(0.01);
+    art.position.set(cx, cy + 145);
+    this.morphLayer.addChild(art);
+
+    void this.ctx.voice.play(combine.magicAudio, combine.magicText);
+    await Promise.all([
+      this.ctx.tweenMgr.to(resultCard.scale, { x: 1, y: 1 }, { duration: 420, ease: Ease.outElastic }),
+      this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 460, ease: Ease.outBack }),
+    ]);
+    if (this.destroyed) return;
+
+    this.advanceProgressBean();
+    await this.ctx.tweenMgr.wait(1200);
+    if (this.destroyed) return;
+    void this.startRound(false);
+  }
+
+  private setupWordPhase(item: HanziItem, puzzle: HanziWordPuzzle): void {
+    const cx = BOARD.x + BOARD.size / 2;
+    const slotY = BOARD.y + 185;
+    const fixedPos = { x: cx - 125, y: slotY };
+    const dropPos = { x: cx + 125, y: slotY };
+
+    const fixedTile = this.createWoodTile(puzzle.fixedChar, 0xfff8ea, 0xc98a55, 190);
+    fixedTile.position.set(fixedPos.x, fixedPos.y);
+    this.interactiveLayer.addChild(fixedTile);
+
+    const dropSlot = new Graphics();
+    dropSlot.roundRect(-95, -95, 190, 190, 36).fill({ color: 0xffe46b, alpha: 0.25 }).stroke({
+      color: 0xff9a3c,
+      width: 7,
+    });
+    dropSlot.position.set(dropPos.x, dropPos.y);
+    this.interactiveLayer.addChild(dropSlot);
+
+    const qMark = new Text({
+      text: '?',
+      style: new TextStyle({ fontFamily: FONT, fontSize: 96, fill: 0xd9873d }),
+    });
+    qMark.anchor.set(0.5);
+    qMark.position.set(dropPos.x, dropPos.y);
+    this.interactiveLayer.addChild(qMark);
+
+    this.wordTargetMeta = { x: dropPos.x, y: dropPos.y, missingChar: puzzle.missingChar };
+
+    const opts = [...puzzle.options].sort(() => Math.random() - 0.5);
+    const trayY = BOARD.y + 520;
+    const xs = opts.length === 2 ? [cx - 140, cx + 140] : [cx - 210, cx, cx + 210];
+
+    opts.forEach((ch, idx) => {
+      const ox = xs[idx]!;
+      const tile = this.createWoodTile(ch, 0xfff8ea, 0x62cc54, 168);
+      tile.position.set(ox, trayY);
+      this.interactiveLayer.addChild(tile);
+
+      const isTarget = ch === puzzle.missingChar;
+      this.wordOptionMeta.push({ char: ch, isTarget, x: ox, y: trayY });
+
+      const drag = makeDraggable(tile, {
+        homeX: ox,
+        homeY: trayY,
+        magnetRadius: 195,
+        getTargets: () => [{ id: 'word_slot', x: dropPos.x, y: dropPos.y }],
+        tweenMgr: this.ctx.tweenMgr,
+        isEnabled: () => !this.locked && !this.finished,
+        onLift: () => {
+          this.ctx.sfx.unlock();
+          this.idleTimer.poke();
+          this.handHint.hide();
+          this.ctx.sfx.play('pickup');
+        },
+        onTap: () => {
+          this.ctx.sfx.play('pop');
+          const hi = HANZI_ITEMS.find((h) => h.char === ch);
+          if (hi) void this.ctx.voice.play(hi.sayAudio, ch);
+        },
+        onDrop: (hit) => {
+          if (!hit || !isTarget) {
+            this.ctx.sfx.play('boing');
+            void drag.returnHome(240);
+            if (hit && !isTarget) {
+              void this.ctx.voice.play(puzzle.wordAudio, puzzle.wordText);
+            }
+            return;
+          }
+          void this.completeWordPuzzle(item, puzzle, tile, dropPos);
+        },
+      });
+      this.activeDrags.push(drag);
+    });
+  }
+
+  private async completeWordPuzzle(
+    item: HanziItem,
+    puzzle: HanziWordPuzzle,
+    tile: Container,
+    dropPos: Point2D
+  ): Promise<void> {
+    if (this.locked || this.destroyed) return;
+    this.locked = true;
+    this.idleTimer.stop();
+    this.handHint.hide();
+
+    await this.ctx.tweenMgr.to(tile, { x: dropPos.x, y: dropPos.y, rotation: 0 }, { duration: 180, ease: Ease.outBack });
+    if (this.destroyed) return;
+
+    recordAnswer(this.ctx.save.mastery, item.id, { correct: true, hinted: false, now: Date.now() });
+    this.ctx.persistSave();
+
+    this.doudouSp.texture = getTex('doudou_cheer');
+    this.ctx.sfx.play('sparkle');
+    const cx = BOARD.x + BOARD.size / 2;
+    this.ctx.fx.burst(cx, dropPos.y, 30, 'confetti');
+
+    const art = new Sprite(getTex(puzzle.artKey));
+    art.anchor.set(0.5);
+    const s = 185 / Math.max(1, art.texture.width, art.texture.height);
+    art.scale.set(0.01);
+    art.position.set(cx, BOARD.y + 495);
+    this.morphLayer.addChild(art);
+
+    void this.ctx.voice.play(puzzle.wordAudio, puzzle.wordText);
+    await this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 420, ease: Ease.outElastic });
+    if (this.destroyed) return;
+
+    this.advanceProgressBean();
+    await this.ctx.tweenMgr.wait(1100);
+    if (this.destroyed) return;
+    void this.startRound(false);
   }
 
   private renderClueMedallion(item: HanziItem): void {
@@ -283,8 +573,7 @@ export class HanziMagicScene implements V5Scene {
 
     const art = new Sprite(getTex(item.artKey));
     art.anchor.set(0.5);
-    const s = 148 / Math.max(1, art.texture.width, art.texture.height);
-    art.scale.set(s);
+    art.scale.set(148 / Math.max(1, art.texture.width, art.texture.height));
     art.position.set(0, -14);
     this.clueWrap.addChild(art);
 
@@ -295,6 +584,24 @@ export class HanziMagicScene implements V5Scene {
     py.anchor.set(0.5);
     py.position.set(0, 74);
     this.clueWrap.addChild(py);
+
+    this.clueWrap.hitArea = new Circle(0, 0, 132);
+    this.clueWrap.scale.set(0.01);
+    void this.ctx.tweenMgr.to(this.clueWrap.scale, { x: 1, y: 1 }, { duration: 340, ease: Ease.outBack });
+  }
+
+  private renderWordClueMedallion(puzzle: HanziWordPuzzle): void {
+    this.clueWrap.removeChildren();
+    const card = new Graphics();
+    card.circle(0, 10, 128).fill({ color: 0x5c3c1e, alpha: 0.22 });
+    card.circle(0, 0, 126).fill({ color: 0xc98a55 }).stroke({ color: 0xffe6c2, width: 5 });
+    card.circle(0, 0, 110).fill({ color: 0xfff8ea });
+    this.clueWrap.addChild(card);
+
+    const art = new Sprite(getTex(puzzle.artKey));
+    art.anchor.set(0.5);
+    art.scale.set(158 / Math.max(1, art.texture.width, art.texture.height));
+    this.clueWrap.addChild(art);
 
     this.clueWrap.hitArea = new Circle(0, 0, 132);
     this.clueWrap.scale.set(0.01);
@@ -316,24 +623,19 @@ export class HanziMagicScene implements V5Scene {
     this.activeLayer.clear();
     this.startDot.clear();
 
-    // 1. All strokes as gentle warm sand-cream stencil guide
     for (const st of this.strokes) {
-      this.drawPolyline(this.stencilLayer, st, 56, 0xead9bb, 0.92);
+      this.drawPolyline(this.stencilLayer, st, 56, 0xead9bb, 0.88);
     }
-
-    // 2. Completed strokes in rich calligraphy cocoa ink
     for (let i = 0; i < this.strokeIdx; i++) {
       const st = this.strokes[i]!;
       this.drawPolyline(this.doneLayer, st, 52, 0x5c3419, 1);
       this.drawPolyline(this.doneLayer, st, 18, 0x875532, 0.35);
     }
 
-    // 3. Current active stroke: soft glowing golden track + painted golden magic ink up to strokeProg!
     const active = this.strokes[this.strokeIdx];
     if (!active || active.length < 2) return;
 
     this.drawPolyline(this.activeLayer, active, 62, 0xffe37d, 0.52);
-
     if (this.strokeProg > 0.01) {
       const steps = Math.max(2, Math.round(this.strokeProg * 24));
       const partial: Point2D[] = [];
@@ -344,7 +646,6 @@ export class HanziMagicScene implements V5Scene {
       this.drawPolyline(this.activeLayer, partial, 24, 0xffe478, 0.85);
     }
 
-    // Bright pulsing coral-orange start star beacon at stroke start (or tip)
     const tip = samplePolyline(active, this.strokeProg);
     this.startDot
       .circle(0, 0, 26)
@@ -353,19 +654,49 @@ export class HanziMagicScene implements V5Scene {
     this.startDot.position.set(tip.x, tip.y);
   }
 
-  private speakCurrentChar(): void {
-    const item = this.session[this.roundIdx];
-    if (!item) return;
-    void this.ctx.voice.play(item.sayAudio, item.char);
+  private speakCurrentRound(): void {
+    const plan = this.session[this.roundIdx];
+    if (!plan) return;
+    if (plan.phase === 'word' && plan.wordPuzzle) {
+      void this.ctx.voice.play(plan.wordPuzzle.wordAudio, plan.wordPuzzle.wordText);
+    } else {
+      void this.ctx.voice.play(plan.item.sayAudio, plan.item.char);
+    }
   }
 
-  private showStrokeGuide(): void {
+  private showRoundGuide(): void {
     if (this.locked || this.finished) return;
-    const active = this.strokes[this.strokeIdx];
-    if (!active || active.length < 2) return;
-    const p0 = samplePolyline(active, this.strokeProg);
-    const p1 = samplePolyline(active, 1);
-    this.handHint.dragPath(p0.x, p0.y, p1.x, p1.y);
+    const plan = this.session[this.roundIdx];
+    if (!plan) return;
+    if (plan.phase === 'trace') {
+      const active = this.strokes[this.strokeIdx];
+      if (!active || active.length < 2) return;
+      const p0 = samplePolyline(active, this.strokeProg);
+      const p1 = samplePolyline(active, 1);
+      this.handHint.dragPath(p0.x, p0.y, p1.x, p1.y);
+    } else if (plan.phase === 'combine' && this.combineCardMeta.length >= 2) {
+      this.handHint.dragPath(
+        this.combineCardMeta[0]!.x,
+        this.combineCardMeta[0]!.y,
+        this.combineCardMeta[1]!.x,
+        this.combineCardMeta[1]!.y
+      );
+    } else if (plan.phase === 'word' && this.wordTargetMeta) {
+      const tgt = this.wordOptionMeta.find((o) => o.isTarget);
+      if (tgt) {
+        this.handHint.dragPath(tgt.x, tgt.y, this.wordTargetMeta.x, this.wordTargetMeta.y);
+      }
+    }
+  }
+
+  private advanceProgressBean(): void {
+    this.roundIdx += 1;
+    this.refreshProgressBeans();
+    const poppedBean = this.beanGfx[this.roundIdx - 1];
+    if (poppedBean) {
+      poppedBean.scale.set(0.2);
+      void this.ctx.tweenMgr.to(poppedBean.scale, { x: 1, y: 1 }, { duration: 380, ease: Ease.outElastic });
+    }
   }
 
   private onPointerDown = (e: FederatedPointerEvent): void => {
@@ -381,22 +712,41 @@ export class HanziMagicScene implements V5Scene {
     ) {
       return;
     }
+    const tip = samplePolyline(active, this.strokeProg);
+    if (Math.hypot(pos.x - tip.x, pos.y - tip.y) > 210) return;
 
     this.ctx.sfx.unlock();
     this.tracing = true;
     this.pointerId = e.pointerId;
+    this.lastBrushX = pos.x;
     this.handHint.hide();
     this.idleTimer.poke();
+    setSceneInteractionPhase('grab');
     this.brushCursor.visible = true;
     this.brushCursor.position.set(pos.x, pos.y);
+    this.brushCursor.rotation = 0;
     this.processTracePoint(pos);
   };
 
   private onPointerMove = (e: FederatedPointerEvent): void => {
-    if (!this.tracing || e.pointerId !== this.pointerId || this.locked || this.finished) return;
+    if (this.locked || this.finished) {
+      setSceneInteractionPhase('idle');
+      return;
+    }
     const pos = this.root.toLocal(e.global);
+    if (!this.tracing) {
+      const active = this.strokes[this.strokeIdx];
+      const tip = active ? samplePolyline(active, this.strokeProg) : null;
+      const nearTip = Boolean(tip && Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 210);
+      setSceneInteractionPhase(nearTip ? 'hover' : 'idle');
+      return;
+    }
+    if (e.pointerId !== this.pointerId) return;
     this.idleTimer.poke();
+    const vx = pos.x - this.lastBrushX;
+    this.lastBrushX = pos.x;
     this.brushCursor.position.set(pos.x, pos.y);
+    this.brushCursor.rotation = Math.max(-0.28, Math.min(0.28, vx * 0.015));
     this.processTracePoint(pos);
   };
 
@@ -405,6 +755,7 @@ export class HanziMagicScene implements V5Scene {
     this.tracing = false;
     this.pointerId = -1;
     this.brushCursor.visible = false;
+    setSceneInteractionPhase('idle');
   };
 
   private processTracePoint(pos: Point2D): void {
@@ -436,6 +787,7 @@ export class HanziMagicScene implements V5Scene {
     this.lastSparkleT = 0;
     this.tracing = false;
     this.brushCursor.visible = false;
+    setSceneInteractionPhase('idle');
     this.ctx.sfx.play('pop');
     this.ctx.fx.burst(endPt.x, endPt.y, 14, 'star');
     this.redrawCanvas();
@@ -445,7 +797,6 @@ export class HanziMagicScene implements V5Scene {
     }
   }
 
-  /** Magic payoff: written Hanzi flashes gold and transforms right into the glossy 3D object! */
   private async triggerMagicTransformation(): Promise<void> {
     this.locked = true;
     this.idleTimer.stop();
@@ -453,18 +804,13 @@ export class HanziMagicScene implements V5Scene {
     this.startDot.clear();
     this.activeLayer.clear();
 
-    const item = this.session[this.roundIdx]!;
-    recordAnswer(this.ctx.save.mastery, item.id, {
-      correct: true,
-      hinted: false,
-      now: Date.now(),
-    });
+    const item = this.session[this.roundIdx]!.item;
+    recordAnswer(this.ctx.save.mastery, item.id, { correct: true, hinted: false, now: Date.now() });
     this.ctx.persistSave();
 
     const cx = BOARD.x + BOARD.size / 2;
     const cy = BOARD.y + BOARD.size / 2;
 
-    // 1. Brief proud display of finished calligraphy -> golden magic explosion!
     this.doudouSp.texture = getTex('doudou_cheer');
     this.ctx.sfx.play('sparkle');
     this.ctx.fx.burst(cx, cy, 34, 'star');
@@ -475,7 +821,7 @@ export class HanziMagicScene implements V5Scene {
     await this.ctx.tweenMgr.wait(280);
     if (this.destroyed) return;
 
-    // 2. Transform character on the easel into the giant radiant 3D Fluent illustration + character badge!
+    this.pictoLayer.removeChildren();
     this.stencilLayer.clear();
     this.doneLayer.clear();
     this.morphLayer.removeChildren();
@@ -495,24 +841,13 @@ export class HanziMagicScene implements V5Scene {
 
     const badge = new Text({
       text: `${item.char}  ${item.pinyin}`,
-      style: new TextStyle({
-        fontFamily: FONT,
-        fontSize: 78,
-        fill: 0x5c3419,
-      }),
+      style: new TextStyle({ fontFamily: FONT, fontSize: 78, fill: 0x5c3419 }),
     });
     badge.anchor.set(0.5);
     badge.position.set(cx, cy + 195);
     this.morphLayer.addChild(badge);
 
-    // Pop progress star
-    this.roundIdx += 1;
-    this.refreshProgressBeans();
-    const poppedBean = this.beanGfx[this.roundIdx - 1];
-    if (poppedBean) {
-      poppedBean.scale.set(0.2);
-      void this.ctx.tweenMgr.to(poppedBean.scale, { x: 1, y: 1 }, { duration: 380, ease: Ease.outElastic });
-    }
+    this.advanceProgressBean();
 
     await this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 480, ease: Ease.outElastic });
     if (this.destroyed) return;
@@ -525,11 +860,13 @@ export class HanziMagicScene implements V5Scene {
     this.finished = true;
     this.locked = true;
     this.idleTimer.stop();
+    this.pictoLayer.removeChildren();
     this.stencilLayer.clear();
     this.doneLayer.clear();
     this.activeLayer.clear();
     this.startDot.clear();
     this.morphLayer.removeChildren();
+    this.clearInteractive();
     this.clueWrap.visible = false;
     this.doudouSp.visible = false;
     this.refreshProgressBeans();
@@ -553,50 +890,60 @@ export class HanziMagicScene implements V5Scene {
   }
 
   getVoiceCandidates(): VoiceCandidate[] {
-    const item = this.session[this.roundIdx];
-    if (!item) return [];
+    const plan = this.session[this.roundIdx];
+    if (!plan) return [];
     return [
       {
-        token: item.char,
-        aliases: [item.char, item.pinyin, item.magicText].filter(Boolean),
+        token: plan.item.char,
+        aliases: [
+          plan.item.char,
+          plan.item.pinyin,
+          plan.item.magicText,
+          ...(plan.wordPuzzle ? [plan.wordPuzzle.word, plan.wordPuzzle.missingChar] : []),
+        ].filter(Boolean),
       },
     ];
   }
 
   onVoiceCommand(token: string): void {
     if (this.locked || this.finished || this.destroyed) return;
-    const item = this.session[this.roundIdx];
-    if (!item || token !== item.char) return;
-    const active = this.strokes[this.strokeIdx];
-    if (!active) return;
-    this.idleTimer.poke();
-    this.handHint.hide();
-    // Reading the Hanzi aloud magically paints the current glowing stroke!
-    const prog = { t: this.strokeProg };
-    void this.ctx.tweenMgr
-      .to(prog, { t: 0.9 }, {
-        duration: 360,
-        ease: Ease.outQuad,
-        onUpdate: () => {
-          if (this.locked || this.destroyed) return;
-          this.strokeProg = prog.t;
-          this.redrawCanvas();
-        },
-      })
-      .then(() => {
-        if (!this.locked && !this.destroyed) this.completeCurrentStroke();
-      });
+    const plan = this.session[this.roundIdx];
+    if (!plan || token !== plan.item.char) return;
+    if (plan.phase === 'trace') {
+      const active = this.strokes[this.strokeIdx];
+      if (!active) return;
+      this.idleTimer.poke();
+      this.handHint.hide();
+      const prog = { t: this.strokeProg };
+      void this.ctx.tweenMgr
+        .to(prog, { t: 0.9 }, {
+          duration: 360,
+          ease: Ease.outQuad,
+          onUpdate: () => {
+            if (this.locked || this.destroyed) return;
+            this.strokeProg = prog.t;
+            this.redrawCanvas();
+          },
+        })
+        .then(() => {
+          if (!this.locked && !this.destroyed) this.completeCurrentStroke();
+        });
+    }
   }
 
   getDebugState(): HanziDebugState {
-    const item = this.session[this.roundIdx];
+    const plan = this.session[this.roundIdx];
     return {
       round: this.roundIdx,
       totalRounds: this.session.length,
-      char: item?.char ?? '',
+      phase: plan?.phase ?? 'trace',
+      char: plan?.item.char ?? '',
       strokeIdx: this.strokeIdx,
       totalStrokes: this.strokes.length,
       activeStroke: this.strokes[this.strokeIdx] ?? [],
+      combineCards: this.combineCardMeta.length ? this.combineCardMeta : undefined,
+      wordTarget: this.wordTargetMeta,
+      wordOptions: this.wordOptionMeta.length ? this.wordOptionMeta : undefined,
       locked: this.locked,
       finished: this.finished,
     };
@@ -606,8 +953,7 @@ export class HanziMagicScene implements V5Scene {
     this.elapsed += dtMs;
     const t = this.elapsed / 1000;
     if (!this.locked && this.startDot.visible) {
-      const p = 1 + Math.sin(t * 5.2) * 0.14;
-      this.startDot.scale.set(p);
+      this.startDot.scale.set(1 + Math.sin(t * 5.2) * 0.14);
     }
     if (this.doudouSp.visible) {
       const base = 310 / Math.max(1, this.doudouSp.texture.height);
@@ -621,7 +967,9 @@ export class HanziMagicScene implements V5Scene {
 
   exit(): void {
     this.destroyed = true;
+    setSceneInteractionPhase('idle');
     this.idleTimer.stop();
+    this.clearInteractive();
     this.root.off('pointerdown', this.onPointerDown);
     this.root.off('globalpointermove', this.onPointerMove);
     this.root.off('pointerup', this.onPointerUp);

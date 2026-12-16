@@ -1,12 +1,14 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import {
+  buildShapeSessionPlan,
   isShapeMatch,
-  SHAPE_CREATIONS,
   SHAPE_LABELS,
   SHAPE_VOICE_CANDIDATES,
   SHAPE_VOICE_CLIPS,
   type ShapeCreationDef,
   type ShapeKind,
+  type ShapePhase,
+  type ShapeRoundPlan,
   type ShapeSlotDef,
 } from '../content/shapeItems';
 import { pickNextSticker } from '../content/stickers';
@@ -28,13 +30,15 @@ const MAGNET_R = 138;
 export interface ShapeDebugState {
   round: number;
   totalRounds: number;
+  phase: ShapePhase;
+  hasDistractor: boolean;
   creationId: string;
   placedCount: number;
   totalSlots: number;
   locked: boolean;
   finished: boolean;
   slots: Array<{ id: string; kind: ShapeKind; x: number; y: number; placed: boolean }>;
-  pieces: Array<{ id: string; kind: ShapeKind; x: number; y: number; placed: boolean }>;
+  pieces: Array<{ id: string; kind: ShapeKind; x: number; y: number; placed: boolean; isDistractor?: boolean }>;
 }
 
 interface SlotRuntime {
@@ -53,10 +57,10 @@ interface PieceRuntime {
   trayY: number;
   trayScale: number;
   placed: boolean;
+  isDistractor: boolean;
   drag: DraggableHandle;
 }
 
-/** Build star polygon points centered at (0, 0). */
 function starPoints(outerR: number, innerR: number): number[] {
   const pts: number[] = [];
   for (let i = 0; i < 10; i++) {
@@ -67,7 +71,6 @@ function starPoints(outerR: number, innerR: number): number[] {
   return pts;
 }
 
-/** Draw a shape path onto `g` centered at (cx, cy). */
 function traceShape(g: Graphics, kind: ShapeKind, w: number, h: number, cx = 0, cy = 0): void {
   if (kind === 'circle') {
     g.circle(cx, cy, Math.min(w, h) / 2);
@@ -85,7 +88,6 @@ function traceShape(g: Graphics, kind: ShapeKind, w: number, h: number, cx = 0, 
   }
 }
 
-/** Render a plush 3D clay geometric block with bevel, soft shadow & specular highlight! */
 function buildClayBlock(slot: ShapeSlotDef): Container {
   const wrap = new Container();
 
@@ -101,7 +103,6 @@ function buildClayBlock(slot: ShapeSlotDef): Container {
   traceShape(body, slot.kind, slot.w, slot.h, 0, 0);
   body.fill({ color: slot.color }).stroke({ color: 0xffffff, width: 5, alpha: 0.78 });
 
-  // Soft upper-left clay gloss sheen
   const sheen = new Graphics();
   if (slot.kind === 'circle') {
     sheen
@@ -112,9 +113,7 @@ function buildClayBlock(slot: ShapeSlotDef): Container {
       .ellipse(-slot.w * 0.05, -slot.h * 0.08, slot.w * 0.12, slot.h * 0.09)
       .fill({ color: 0xffffff, alpha: 0.3 });
   } else if (slot.kind === 'star') {
-    sheen
-      .circle(-slot.w * 0.06, -slot.h * 0.12, slot.w * 0.12)
-      .fill({ color: 0xffffff, alpha: 0.34 });
+    sheen.circle(-slot.w * 0.06, -slot.h * 0.12, slot.w * 0.12).fill({ color: 0xffffff, alpha: 0.34 });
   } else {
     sheen
       .roundRect(-slot.w * 0.36, -slot.h * 0.38, slot.w * 0.56, Math.min(22, slot.h * 0.18), 10)
@@ -126,9 +125,12 @@ function buildClayBlock(slot: ShapeSlotDef): Container {
 }
 
 /**
- * Stop 6 — 形状拼拼乐 (Shape Castle):
- * Assemble 5 delightful 3D clay creations (house, rocket, castle, boat, robot) by dragging
- * geometric clay blocks from the lower wooden tray into recessed blueprint slots — or calling out the shape!
+ * Stop 6 — 形状拼拼乐 (Shape Castle)
+ * Deepened 3-Phase Spatial Construction Adventure:
+ * - Expands creations from 5 to 9 rotating 3D clay blueprints
+ * - Phase 1 ('build'): Pure base-first shape assembly
+ * - Phase 2 ('discriminate'): Adds 1 distractor shape block into the tray for real discrimination
+ * - Phase 3 ('toybox'): Completed creation comes alive as an interactive tappable toy!
  */
 export class ShapeCastleScene implements V5Scene {
   readonly name = 'shape';
@@ -143,11 +145,14 @@ export class ShapeCastleScene implements V5Scene {
   private readonly doudouSprite: Sprite;
   private readonly handHint: HandHint;
 
+  private session: ShapeRoundPlan[] = [];
   private roundIdx = 0;
-  private currentCreation: ShapeCreationDef = SHAPE_CREATIONS[0]!;
+  private currentPhase: ShapePhase = 'build';
+  private currentCreation!: ShapeCreationDef;
   private slots: SlotRuntime[] = [];
   private pieces: PieceRuntime[] = [];
   private locked = false;
+  private toyInteractive = false;
   private alive = true;
   private idleMs = 0;
   private wrongDropCount = 0;
@@ -155,15 +160,13 @@ export class ShapeCastleScene implements V5Scene {
   private readonly timers: number[] = [];
 
   constructor(private readonly ctx: AppContext) {
-    // 1. Soft sunlit studio craft garden + framed blueprint mat + wooden block tray
     const bg = new Sprite(getTex('bg_shapes'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Top-center 5 progress dots
     const dotY = 92;
-    const total = SHAPE_CREATIONS.length;
+    const total = 5;
     const startX = DESIGN_W / 2 - ((total - 1) * 62) / 2;
     for (let i = 0; i < total; i++) {
       const dot = new Graphics();
@@ -172,7 +175,6 @@ export class ShapeCastleScene implements V5Scene {
       this.root.addChild(dot);
     }
 
-    // 3. Left replay button tucked cleanly beside blueprint frame
     const replayBtn = new ClayButton({
       texture: getTex('btn_replay'),
       size: 112,
@@ -186,7 +188,6 @@ export class ShapeCastleScene implements V5Scene {
     replayBtn.position.set(295, 515);
     this.root.addChild(replayBtn);
 
-    // 4. Doudou mascot cheering to the right of the blueprint mat
     const doudouShadow = new Graphics();
     doudouShadow.ellipse(1640, 742, 118, 28).fill({ color: 0x456b26, alpha: 0.24 });
     this.root.addChild(doudouShadow);
@@ -205,17 +206,17 @@ export class ShapeCastleScene implements V5Scene {
     });
     this.root.addChild(this.doudouWrap);
 
-    // 5. Blueprint assembly layers: slotLayer ABOVE placedLayer so placing big base (wall/hull/body)
-    // NEVER hides inner detail slot outlines (door/window/star)! Completed outlines hide automatically.
     this.blueprintGroup.position.set(DESIGN_W / 2, 448);
     this.blueprintGroup.pivot.set(DESIGN_W / 2, 448);
     this.blueprintGroup.addChild(this.placedLayer, this.slotLayer);
+    this.blueprintGroup.eventMode = 'static';
+    this.blueprintGroup.on('pointertap', () => {
+      if (!this.toyInteractive) return;
+      this.triggerToyAnimation();
+    });
     this.root.addChild(this.blueprintGroup);
 
-    // 6. Draggable block tray layer on top
     this.root.addChild(this.trayLayer);
-
-    // 7. Gentle HandHint
     this.handHint = new HandHint();
     this.root.addChild(this.handHint);
   }
@@ -223,6 +224,7 @@ export class ShapeCastleScene implements V5Scene {
   enter(): void {
     this.ctx.hud.setMode('game');
     this.ctx.setBackdropEdge('bg_shapes', 0x99d6f2, 0x9ac66e);
+    this.session = buildShapeSessionPlan(this.ctx.save.ageBand);
     this.roundIdx = 0;
     this.loadRound();
     this.delay(350, () => {
@@ -249,7 +251,7 @@ export class ShapeCastleScene implements V5Scene {
     if (!this.locked) {
       this.idleMs += dtMs;
       if (this.idleMs >= 7000 && !this.handHint.visible) {
-        const piece = this.pieces.find((p) => !p.placed);
+        const piece = this.pieces.find((p) => !p.placed && !p.isDistractor);
         const slot = piece ? this.findMatchingOpenSlot(piece.kind, piece.slotId) : null;
         if (piece && slot) {
           this.handHint.dragPath(piece.trayX, piece.trayY, slot.def.x, slot.def.y);
@@ -265,7 +267,7 @@ export class ShapeCastleScene implements V5Scene {
   onVoiceCommand(token: string): void {
     if (this.locked || !this.alive) return;
     const kind = token as ShapeKind;
-    const piece = this.pieces.find((p) => !p.placed && p.kind === kind);
+    const piece = this.pieces.find((p) => !p.placed && !p.isDistractor && p.kind === kind);
     if (!piece) return;
     const slot = this.findMatchingOpenSlot(kind, piece.slotId);
     if (!slot) return;
@@ -275,7 +277,9 @@ export class ShapeCastleScene implements V5Scene {
   getDebugState(): ShapeDebugState {
     return {
       round: this.roundIdx + 1,
-      totalRounds: SHAPE_CREATIONS.length,
+      totalRounds: this.session.length,
+      phase: this.currentPhase,
+      hasDistractor: this.pieces.some((p) => p.isDistractor),
       creationId: this.currentCreation.id,
       placedCount: this.slots.filter((s) => s.placed).length,
       totalSlots: this.slots.length,
@@ -294,6 +298,7 @@ export class ShapeCastleScene implements V5Scene {
         x: p.trayX,
         y: p.trayY,
         placed: p.placed,
+        isDistractor: p.isDistractor,
       })),
     };
   }
@@ -320,17 +325,17 @@ export class ShapeCastleScene implements V5Scene {
   }
 
   private clearRound(): void {
-    for (const p of this.pieces) {
-      p.drag.destroy();
-    }
+    for (const p of this.pieces) p.drag.destroy();
     this.pieces = [];
     this.slots = [];
+    this.toyInteractive = false;
     this.slotLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.placedLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.trayLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.blueprintGroup.position.set(DESIGN_W / 2, 448);
     this.blueprintGroup.rotation = 0;
     this.blueprintGroup.scale.set(1);
+    this.blueprintGroup.cursor = 'default';
   }
 
   private loadRound(): void {
@@ -342,12 +347,12 @@ export class ShapeCastleScene implements V5Scene {
     this.doudouSprite.texture = getTex('doudou_clay');
     this.syncDoudouScale();
 
-    this.currentCreation = SHAPE_CREATIONS[this.roundIdx]!;
+    const plan = this.session[this.roundIdx]!;
+    this.currentPhase = plan.phase;
+    this.currentCreation = plan.creation;
     this.drawProgressDots();
 
-    // Sort slots back-to-front by zOrder so overlays (door, porthole, chest star) sit cleanly in front!
     const sorted = [...this.currentCreation.slots].sort((a, b) => a.zOrder - b.zOrder);
-
     for (const def of sorted) {
       const outline = new Graphics();
       this.drawSlotOutline(outline, def, false);
@@ -356,20 +361,36 @@ export class ShapeCastleScene implements V5Scene {
       this.slots.push({ def, outline, placed: false });
     }
 
-    // Shuffle tray order deterministically per round so pieces aren't always left-to-right
-    const trayOrder = [...sorted];
-    if (this.roundIdx % 2 === 1) trayOrder.reverse();
-    else if (trayOrder.length >= 4) {
-      [trayOrder[0], trayOrder[2]] = [trayOrder[2]!, trayOrder[0]!];
+    const trayEntries: Array<{ def: ShapeSlotDef; isDistractor: boolean }> = sorted.map((def) => ({
+      def,
+      isDistractor: false,
+    }));
+    if (this.roundIdx % 2 === 1) trayEntries.reverse();
+    else if (trayEntries.length >= 4) {
+      [trayEntries[0], trayEntries[2]] = [trayEntries[2]!, trayEntries[0]!];
     }
 
-    const traySpacing = 240;
-    const trayStartX = DESIGN_W / 2 - ((trayOrder.length - 1) * traySpacing) / 2;
+    if (plan.distractorKind) {
+      const distractorDef: ShapeSlotDef = {
+        id: `dist_${plan.distractorKind}`,
+        kind: plan.distractorKind,
+        x: 0,
+        y: 0,
+        w: 132,
+        h: 132,
+        color: 0xd9a8ff,
+        darkColor: 0xa46de0,
+        zOrder: 1,
+      };
+      trayEntries.splice(2, 0, { def: distractorDef, isDistractor: true });
+    }
 
-    trayOrder.forEach((def, idx) => {
+    const traySpacing = trayEntries.length >= 5 ? 205 : 240;
+    const trayStartX = DESIGN_W / 2 - ((trayEntries.length - 1) * traySpacing) / 2;
+
+    trayEntries.forEach(({ def, isDistractor }, idx) => {
       const tx = trayStartX + idx * traySpacing;
       const ty = TRAY_Y;
-      // Fit block crisply inside the 200px tall wooden tray while keeping real proportions
       const maxDim = Math.max(def.w, def.h);
       const trayScale = Math.min(1, 146 / maxDim);
 
@@ -380,7 +401,6 @@ export class ShapeCastleScene implements V5Scene {
       node.addChild(block);
       this.trayLayer.addChild(node);
 
-      // Pop-in animation
       node.scale.set(0.05);
       void this.ctx.tweenMgr.to(node.scale, { x: 1, y: 1 }, {
         duration: 320,
@@ -389,7 +409,7 @@ export class ShapeCastleScene implements V5Scene {
       });
 
       const piece: PieceRuntime = {
-        id: `piece_${def.id}`,
+        id: isDistractor ? `piece_dist_${idx}` : `piece_${def.id}`,
         slotId: def.id,
         kind: def.kind,
         def,
@@ -398,6 +418,7 @@ export class ShapeCastleScene implements V5Scene {
         trayY: ty,
         trayScale,
         placed: false,
+        isDistractor,
         drag: null as unknown as DraggableHandle,
       };
 
@@ -412,35 +433,36 @@ export class ShapeCastleScene implements V5Scene {
           this.idleMs = 0;
           this.handHint.hide();
           this.ctx.sfx.play('pickup');
-          // Expand inner block smoothly to full 1:1 blueprint scale as soon as child lifts it!
+          this.highlightMatchingKindSlots(piece.kind);
           void this.ctx.tweenMgr.to(block.scale, { x: 1, y: 1 }, { duration: 150, ease: Ease.outBack });
         },
         onMove: (_x, _y, magnet) => {
-          this.highlightMagnetSlot(magnet?.id ?? null);
+          if (magnet) this.highlightMagnetSlot(magnet.id);
+          else this.highlightMatchingKindSlots(piece.kind);
         },
         onTap: () => {
           this.idleMs = 0;
+          this.highlightMagnetSlot(null);
           void this.ctx.tweenMgr.to(block.scale, { x: trayScale, y: trayScale }, { duration: 160 });
           this.ctx.sfx.play('pop');
           this.speakShape(piece.kind);
         },
         onDrop: (magnet) => {
           this.highlightMagnetSlot(null);
-          if (magnet && !this.locked && !piece.placed) {
+          if (magnet && !this.locked && !piece.placed && !piece.isDistractor) {
             const slot = this.slots.find((s) => s.def.id === magnet.id && !s.placed);
             if (slot && isShapeMatch(piece.kind, slot.def.kind)) {
               this.placePieceInSlot(piece, slot);
               return;
             }
           }
-          // Check if child dropped onto a non-matching open slot -> warm errorless scaffold + glow true slot!
-          const nearWrongSlot = this.slots.some(
+          const nearAnySlot = this.slots.some(
             (s) => !s.placed && Math.hypot(node.x - s.def.x, node.y - s.def.y) <= MAGNET_R + 24
           );
           this.ctx.sfx.play('boing');
           void this.ctx.tweenMgr.to(block.scale, { x: trayScale, y: trayScale }, { duration: 220 });
           void piece.drag.returnHome(240);
-          if (nearWrongSlot) {
+          if (nearAnySlot) {
             this.wrongDropCount += 1;
             const trueSlot = this.findMatchingOpenSlot(piece.kind, piece.slotId);
             if (trueSlot) {
@@ -478,6 +500,13 @@ export class ShapeCastleScene implements V5Scene {
     for (const s of this.slots) {
       if (s.placed) continue;
       this.drawSlotOutline(s.outline, s.def, s.def.id === activeSlotId);
+    }
+  }
+
+  private highlightMatchingKindSlots(kind: ShapeKind): void {
+    for (const s of this.slots) {
+      if (s.placed) continue;
+      this.drawSlotOutline(s.outline, s.def, isShapeMatch(kind, s.def.kind));
     }
   }
 
@@ -522,8 +551,6 @@ export class ShapeCastleScene implements V5Scene {
     slot.outline.visible = false;
     piece.node.visible = false;
 
-    // Render crisp full-scale 3D clay piece locked onto the blueprint creation in exact zOrder!
-    // When placing into a twin identical-size slot (e.g. Castle turrets), honor the child's chosen piece color!
     const sameSize = piece.def.w === slot.def.w && piece.def.h === slot.def.h;
     const renderDef = sameSize
       ? { ...slot.def, color: piece.def.color, darkColor: piece.def.darkColor }
@@ -547,7 +574,6 @@ export class ShapeCastleScene implements V5Scene {
     recordAnswer(this.ctx.save.mastery, shapeKey, { correct: true, hinted: false, now: Date.now() });
     this.ctx.persistSave();
 
-    // Check if entire creation is complete!
     if (this.slots.every((s) => s.placed)) {
       this.locked = true;
       this.playCreationAliveFinale();
@@ -568,6 +594,34 @@ export class ShapeCastleScene implements V5Scene {
     this.doudouSprite.scale.set(sc);
   }
 
+  private triggerToyAnimation(): void {
+    const creation = this.currentCreation;
+    this.ctx.sfx.play('sparkle');
+    if (creation.aliveAnim === 'lift') {
+      void this.ctx.tweenMgr
+        .to(this.blueprintGroup, { y: 392 }, { duration: 520, ease: Ease.outBack })
+        .then(() => {
+          this.ctx.fx.burst(DESIGN_W / 2, 560, 24, 'star');
+          return this.ctx.tweenMgr.to(this.blueprintGroup, { y: 448 }, { duration: 420, ease: Ease.inOutSine });
+        });
+    } else if (creation.aliveAnim === 'rock') {
+      void this.ctx.tweenMgr
+        .to(this.blueprintGroup, { rotation: 0.08 }, { duration: 240, ease: Ease.inOutSine })
+        .then(() =>
+          this.ctx.tweenMgr.to(this.blueprintGroup, { rotation: -0.08 }, { duration: 360, ease: Ease.inOutSine })
+        )
+        .then(() =>
+          this.ctx.tweenMgr.to(this.blueprintGroup, { rotation: 0 }, { duration: 240, ease: Ease.inOutSine })
+        );
+    } else {
+      void this.ctx.tweenMgr
+        .to(this.blueprintGroup.scale, { x: 1.1, y: 1.1 }, { duration: 200, ease: Ease.outBack })
+        .then(() =>
+          this.ctx.tweenMgr.to(this.blueprintGroup.scale, { x: 1, y: 1 }, { duration: 240, ease: Ease.outBack })
+        );
+    }
+  }
+
   private playCreationAliveFinale(): void {
     this.doudouSprite.texture = getTex('doudou_cheer');
     this.syncDoudouScale();
@@ -576,39 +630,31 @@ export class ShapeCastleScene implements V5Scene {
     this.ctx.fx.burst(DESIGN_W / 2, 440, 28, 'confetti');
 
     const creation = this.currentCreation;
-    this.delay(380, () => {
-      if (!this.alive) return;
-      void this.ctx.voice.play(creation.voiceClip, `哇！${creation.label}拼好啦！`);
-    });
+    this.triggerToyAnimation();
 
-    // Bring the assembled 3D clay toy to life!
-    if (creation.aliveAnim === 'lift') {
-      void this.ctx.tweenMgr
-        .to(this.blueprintGroup, { y: 404 }, { duration: 700, ease: Ease.outBack })
-        .then(() => {
-          this.ctx.fx.burst(DESIGN_W / 2, 560, 22, 'star');
-        });
-    } else if (creation.aliveAnim === 'rock') {
-      void this.ctx.tweenMgr
-        .to(this.blueprintGroup, { rotation: 0.08 }, { duration: 280, ease: Ease.inOutSine })
-        .then(() =>
-          this.ctx.tweenMgr.to(this.blueprintGroup, { rotation: -0.08 }, { duration: 420, ease: Ease.inOutSine })
-        )
-        .then(() =>
-          this.ctx.tweenMgr.to(this.blueprintGroup, { rotation: 0 }, { duration: 280, ease: Ease.inOutSine })
-        );
+    const isToybox = this.currentPhase === 'toybox';
+    if (isToybox) {
+      this.toyInteractive = true;
+      this.blueprintGroup.cursor = 'pointer';
+      this.delay(380, () => {
+        if (!this.alive) return;
+        void this.ctx.voice.playSequence([
+          { path: creation.voiceClip, fallback: `哇！${creation.label}拼好啦！`, pauseMs: 120 },
+          { path: 'tts-v5/v5_shape_toybox.mp3', fallback: '点一点拼好的玩具，看看它怎么动起来！' },
+        ]);
+      });
     } else {
-      void this.ctx.tweenMgr
-        .to(this.blueprintGroup.scale, { x: 1.09, y: 1.09 }, { duration: 220, ease: Ease.outBack })
-        .then(() =>
-          this.ctx.tweenMgr.to(this.blueprintGroup.scale, { x: 1, y: 1 }, { duration: 260, ease: Ease.outBack })
-        );
+      this.delay(380, () => {
+        if (!this.alive) return;
+        void this.ctx.voice.play(creation.voiceClip, `哇！${creation.label}拼好啦！`);
+      });
     }
 
-    this.delay(1900, () => {
+    this.delay(isToybox ? 2800 : 1900, () => {
       if (!this.alive) return;
+      this.toyInteractive = false;
       this.roundIdx += 1;
-      if (this.roundIdx >= SHAPE_CREATIONS.length) {
+      if (this.roundIdx >= this.session.length) {
         this.finishSession();
       } else {
         this.loadRound();
@@ -632,6 +678,7 @@ export class ShapeCastleScene implements V5Scene {
           this.activeReward.destroy({ children: true });
           this.activeReward = null;
         }
+        this.session = buildShapeSessionPlan(this.ctx.save.ageBand);
         this.roundIdx = 0;
         this.loadRound();
       },

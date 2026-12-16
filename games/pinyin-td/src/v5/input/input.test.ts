@@ -9,12 +9,14 @@ import { TONE_ITEMS } from '../content/toneItems';
 import { TRAIN_ITEMS } from '../content/trainItems';
 import {
   applyComfortMap,
+  classifyHandPose,
   countRaisedFingers,
   detectGrabState,
   expandVoiceAliases,
   FingerHoldTracker,
   matchSpokenText,
   OneEuroFilter,
+  PatDetector,
   type Landmark3D,
 } from './GestureMath';
 
@@ -99,15 +101,71 @@ describe('v5 GestureMath & Voice Matching', () => {
     expect(countRaisedFingers(makeHand({ raised: [true, true, true, true, true] }))).toBe(5);
   });
 
-  it('detectGrabState triggers on both thumb-index pinch AND toddler whole-fist grab', () => {
+  it('detectGrabState triggers on pinch or full fist, NEVER on 1-3 finger pointing or tilted open hand', () => {
     const open = makeHand({ raised: [true, true, true, true, true] });
+    const point1 = makeHand({ raised: [false, true, false, false, false] });
+    const point2 = makeHand({ raised: [false, true, true, false, false] });
+    const point3 = makeHand({ raised: [false, true, true, true, false] });
     const fist = makeHand({ raised: [false, false, false, false, false] });
     const pinch = makeHand({ raised: [false, false, true, true, true], pinch: true });
 
+    // Simulated open hand tilted ~45 deg toward webcam (y foreshortened, z extending toward camera)
+    const tiltedOpen = makeHand({ raised: [true, true, true, true, true] }).map((p, idx) => {
+      if (idx === 0) return p;
+      const dy = p.y - 0.72;
+      return { x: p.x, y: 0.72 + dy * 0.55, z: dy * 0.85 };
+    });
+
     expect(detectGrabState(open, false)).toBe(false);
+    expect(detectGrabState(point1, false)).toBe(false);
+    expect(detectGrabState(point2, false)).toBe(false);
+    expect(detectGrabState(point3, false)).toBe(false);
+    expect(detectGrabState(tiltedOpen, false)).toBe(false);
+
     expect(detectGrabState(fist, false)).toBe(true);
     expect(detectGrabState(pinch, false)).toBe(true);
+
     expect(detectGrabState(open, true)).toBe(false);
+    expect(detectGrabState(point2, true)).toBe(false);
+    expect(detectGrabState(point3, true)).toBe(false);
+    expect(detectGrabState(fist, true)).toBe(true);
+    expect(detectGrabState(pinch, true)).toBe(true);
+  });
+
+  it('classifyHandPose distinguishes open, point, pinch, and fist poses', () => {
+    expect(classifyHandPose(makeHand({ raised: [true, true, true, true, true] }), false)).toBe('open');
+    expect(classifyHandPose(makeHand({ raised: [false, true, false, false, false] }), false)).toBe('point');
+    expect(classifyHandPose(makeHand({ raised: [false, false, true, true, true], pinch: true }), true)).toBe('pinch');
+    expect(classifyHandPose(makeHand({ raised: [false, false, false, false, false] }), true)).toBe('fist');
+  });
+
+  it('PatDetector fires once on brisk forward palm push and ignores stationary/grabbing/lateral motion', () => {
+    const det = new PatDetector();
+    const scaleHand = (s: number) =>
+      makeHand({ raised: [true, true, true, true, true] }).map((p) => ({
+        x: 0.5 + (p.x - 0.5) * s,
+        y: 0.55 + (p.y - 0.55) * s,
+        z: 0,
+      }));
+
+    // Stationary hand -> never fires pat
+    expect(det.update(scaleHand(1.0), false, 960, 540, 100)).toBe(false);
+    expect(det.update(scaleHand(1.0), false, 960, 540, 220)).toBe(false);
+    expect(det.update(scaleHand(1.0), false, 960, 540, 1500)).toBe(false);
+
+    // Lateral sweep at steady size -> never fires pat
+    expect(det.update(scaleHand(1.0), false, 1300, 540, 1580)).toBe(false);
+
+    // Brisk forward push (+24% palm expansion in ~140ms while aimed) -> fires pat!
+    expect(det.update(scaleHand(1.0), false, 600, 600, 2000)).toBe(false);
+    expect(det.update(scaleHand(1.12), false, 608, 605, 2070)).toBe(false);
+    expect(det.update(scaleHand(1.25), false, 615, 610, 2140)).toBe(true);
+
+    // Held forward / cooldown -> does NOT double-fire
+    expect(det.update(scaleHand(1.28), false, 615, 610, 2210)).toBe(false);
+
+    // While grabbing -> never triggers pat
+    expect(det.update(scaleHand(1.6), true, 615, 610, 3200)).toBe(false);
   });
 
   it('FingerHoldTracker confirms exactly once after holdMs and resets on change', () => {
@@ -152,11 +210,11 @@ describe('v5 GestureMath & Voice Matching', () => {
     expect(matchSpokenText('波', foodCands)).toBe('init_b');
   });
 
-  it('isShapeMatch matches identical shapes and rejects mismatches across all 5 creations', () => {
+  it('isShapeMatch matches identical shapes and rejects mismatches across all 9 creations', () => {
     expect(isShapeMatch('triangle', 'triangle')).toBe(true);
     expect(isShapeMatch('circle', 'square')).toBe(false);
     expect(isShapeMatch('rect', 'square')).toBe(false);
-    expect(SHAPE_CREATIONS).toHaveLength(5);
+    expect(SHAPE_CREATIONS).toHaveLength(9);
     for (const c of SHAPE_CREATIONS) {
       expect(c.slots.length).toBe(4);
     }

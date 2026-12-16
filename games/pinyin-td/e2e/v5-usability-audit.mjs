@@ -562,7 +562,39 @@ try {
     pass('Stop 4 HanziMagic: Reading Hanzi Aloud Magically Paints Stroke');
   }
 
-  // --- STOP 5: CountOrchard (Wrong Drop + Tap Hint + Over-Fingers Guard + 5-6 AgeBand) ---
+  // Complete all 5 HanziMagic rounds (trace -> combine -> word -> finished)
+  const hanziPhases = new Set(['trace']);
+  for (let safety = 0; safety < 80; safety++) {
+    const st = await page.evaluate(() => window.__v5.getHanziState());
+    if (!st || st.finished) break;
+    if (st.locked) {
+      await page.waitForTimeout(220);
+      continue;
+    }
+    hanziPhases.add(st.phase);
+    if (st.phase === 'trace' && st.activeStroke.length >= 2) {
+      await airHandTrace(page, st.activeStroke);
+      await page.waitForTimeout(220);
+    } else if (st.phase === 'combine' && st.combineCards && st.combineCards.length >= 2) {
+      await dragMouse(page, st.combineCards[0], st.combineCards[1], 10);
+      await page.waitForTimeout(450);
+    } else if (st.phase === 'word' && st.wordTarget && st.wordOptions) {
+      const tgtOpt = st.wordOptions.find((o) => o.isTarget);
+      if (tgtOpt) {
+        await dragMouse(page, tgtOpt, st.wordTarget, 10);
+        await page.waitForTimeout(450);
+      }
+    } else {
+      await page.waitForTimeout(200);
+    }
+  }
+  const hanziFinal = await page.evaluate(() => window.__v5.getHanziState());
+  if (!hanziFinal.finished || !hanziPhases.has('combine') || !hanziPhases.has('word')) {
+    throw new Error(`HanziMagic 3-phase audit incomplete: finished=${hanziFinal?.finished}, phases=${[...hanziPhases].join(',')}`);
+  }
+  pass('Stop 4 HanziMagic: Full 3-Phase Loop (trace -> combine -> word)');
+
+  // --- STOP 5: CountOrchard (Wrong Drop + Tap Hint + 3-Phase pick -> fill -> share) ---
   await page.evaluate(() => {
     window.__v5.setAgeBand('5-6');
     window.__v5.goCount();
@@ -584,6 +616,41 @@ try {
   await page.mouse.click(fruitTap.x, fruitTap.y);
   await page.waitForTimeout(250);
   pass('Stop 5 CountOrchard: Mid-Air Drop Return + Tap Drag-Verb Teaching + 5-6 AgeBand');
+
+  // Complete all 5 CountOrchard rounds (pick -> fill -> share)
+  const countPhases = new Set(['pick']);
+  let sawAlreadyInFill = false;
+  for (let safety = 0; safety < 95; safety++) {
+    const st = await page.evaluate(() => window.__v5.getCountState());
+    if (!st || st.finished) break;
+    if (st.locked) {
+      await page.waitForTimeout(250);
+      continue;
+    }
+    countPhases.add(st.phase);
+    if (st.phase === 'fill' && st.alreadyInBasket > 0) sawAlreadyInFill = true;
+    const fruit = st.treeFruits[0];
+    if (!fruit) {
+      await page.waitForTimeout(220);
+      continue;
+    }
+    if (st.phase === 'share' && st.shareTargets) {
+      const tgtBowl =
+        st.shareTargets.left.count < st.shareTargets.perBowl
+          ? st.shareTargets.left
+          : st.shareTargets.right;
+      await dragMouse(page, fruit, tgtBowl, 7);
+    } else {
+      // Quick drag or voice command on remaining fruits
+      await dragMouse(page, fruit, st.basketPos, 7);
+    }
+    await page.waitForTimeout(180);
+  }
+  const countFinal = await page.evaluate(() => window.__v5.getCountState());
+  if (!countFinal.finished || !countPhases.has('fill') || !countPhases.has('share') || !sawAlreadyInFill) {
+    throw new Error(`CountOrchard 3-phase audit incomplete: finished=${countFinal?.finished}, phases=${[...countPhases].join(',')}, fill=${sawAlreadyInFill}`);
+  }
+  pass('Stop 5 CountOrchard: Full 3-Phase Loop (pick -> fill -> equal share)');
 
   // --- STOP 6: ShapeCastle (Base-First Layering Proof + Wrong-Slot Highlight Scaffold + Boat 4 Shapes) ---
   await page.evaluate(() => window.__v5.goShape());
@@ -635,7 +702,39 @@ try {
   console.log('📸 Saved audit-04-ipad-4x3-map.png');
   pass('Responsive 4:3 iPad (1024x768) Seamless Bleed & Coordinate Alignment');
 
+  // Complete full 5-round ShapeCastle (build -> discriminate w/ distractor -> toybox)
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => window.__v5.goShape());
+  await waitForScene(page, 'shape');
+  const shapePhases = new Set(['build']);
+  let sawDistractor = false;
+  for (let safety = 0; safety < 85; safety++) {
+    const st = await page.evaluate(() => window.__v5.getShapeState());
+    if (!st || st.finished) break;
+    if (st.locked) {
+      await page.waitForTimeout(300);
+      continue;
+    }
+    shapePhases.add(st.phase);
+    if (st.hasDistractor) sawDistractor = true;
+    const piece = st.pieces.find((p) => !p.placed && !p.isDistractor);
+    const slot = piece ? st.slots.find((s) => !s.placed && s.kind === piece.kind) : null;
+    if (piece && slot) {
+      await dragMouse(page, piece, slot, 7);
+      await page.waitForTimeout(180);
+    } else {
+      await page.waitForTimeout(250);
+    }
+  }
+  const shapeFinal = await page.evaluate(() => window.__v5.getShapeState());
+  if (!shapeFinal.finished || !shapePhases.has('discriminate') || !shapePhases.has('toybox') || !sawDistractor) {
+    throw new Error(`ShapeCastle 3-phase audit incomplete: finished=${shapeFinal?.finished}, phases=${[...shapePhases].join(',')}, distractor=${sawDistractor}`);
+  }
+  pass('Stop 6 ShapeCastle: Full 3-Phase Loop (build -> discriminate -> toybox)');
+
   // ==================== 6. KID-SAFE EXIT ENTRY, ESC SHORTCUT & PARENT EXIT ====================
+  await page.evaluate(() => window.__v5.goMap());
+  await waitForScene(page, 'map');
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
 
