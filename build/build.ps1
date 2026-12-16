@@ -443,16 +443,19 @@ if ($targetList -contains "test") {
         if (-not $ready) { throw "preview 服务未就绪（4173 端口）" }
         Push-Location $GameDir
         try {
-            Write-Host "→ 鼠标/触屏全流程（smoke.mjs）"
-            & node "e2e/smoke.mjs"
-            if ($LASTEXITCODE -ne 0) { throw "冒烟测试失败（退出码 $LASTEXITCODE）" }
-            Write-Host "→ TV 遥控键盘全流程（tv-input.mjs）"
-            & node "e2e/tv-input.mjs"
-            if ($LASTEXITCODE -ne 0) { throw "TV 遥控测试失败（退出码 $LASTEXITCODE）" }
-            Write-Host "→ Quest 新版全流程验收（quest-verify.mjs）"
-            $env:QUEST_BASE = "http://127.0.0.1:4173/"
-            & node "e2e/quest-verify.mjs"
-            if ($LASTEXITCODE -ne 0) { throw "Quest E2E 验收失败（退出码 $LASTEXITCODE）" }
+            $e2eUrl = "http://127.0.0.1:4173/?e2e"
+            Write-Host "→ v5 M1 核心流程验收（v5-verify.mjs）"
+            & node "e2e/v5-verify.mjs" $e2eUrl
+            if ($LASTEXITCODE -ne 0) { throw "v5 M1 验收失败（退出码 $LASTEXITCODE）" }
+            Write-Host "→ v5 M2 拼读/声调/象形字验收（v5-m2-verify.mjs）"
+            & node "e2e/v5-m2-verify.mjs" $e2eUrl
+            if ($LASTEXITCODE -ne 0) { throw "v5 M2 验收失败（退出码 $LASTEXITCODE）" }
+            Write-Host "→ v5 M3 数数/形状/多模态验收（v5-m3-verify.mjs）"
+            & node "e2e/v5-m3-verify.mjs" $e2eUrl
+            if ($LASTEXITCODE -ne 0) { throw "v5 M3 验收失败（退出码 $LASTEXITCODE）" }
+            Write-Host "→ v5 离线硬件链路与全 6 关交互完整性审计（v5-usability-audit.mjs）"
+            & node "e2e/v5-usability-audit.mjs" $e2eUrl
+            if ($LASTEXITCODE -ne 0) { throw "v5 交互完整性审计失败（退出码 $LASTEXITCODE）" }
         } finally { Pop-Location }
         Write-Ok "冒烟测试通过"
     } finally {
