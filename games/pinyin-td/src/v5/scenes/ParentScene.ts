@@ -7,6 +7,7 @@ import {
   THREE_LETTER_BLENDS,
   TWO_LETTER_BLENDS,
 } from '../content/pinyinCurriculum';
+import { SHAPE_CREATIONS } from '../content/shapeItems';
 import { STICKER_CATALOG } from '../content/stickers';
 import { TONE_ITEMS } from '../content/toneItems';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
@@ -262,6 +263,9 @@ export class ParentScene implements V5Scene {
     });
 
     const phonemeMastered = PINYIN_PHONEMES.filter((p) => (this.ctx.save.mastery[p.id]?.box ?? 0) >= 1).length;
+    const initMastered = PINYIN_PHONEMES.filter((p) => p.category === 'initial' && (this.ctx.save.mastery[p.id]?.box ?? 0) >= 1).length;
+    const finMastered = PINYIN_PHONEMES.filter((p) => p.category === 'final' && (this.ctx.save.mastery[p.id]?.box ?? 0) >= 1).length;
+    const wholeMastered = PINYIN_PHONEMES.filter((p) => p.category === 'whole' && (this.ctx.save.mastery[p.id]?.box ?? 0) >= 1).length;
     const trainMastered = [...TWO_LETTER_BLENDS, ...THREE_LETTER_BLENDS].filter(
       (i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1
     ).length;
@@ -273,20 +277,62 @@ export class ParentScene implements V5Scene {
     const shapeMastered = Object.keys(this.ctx.save.mastery).filter(
       (k) => k.startsWith('shape_') && (this.ctx.save.mastery[k]?.box ?? 0) >= 1
     ).length;
-    const stickerStat = new Text({
-      text: `拼音 ${phonemeMastered}/${PINYIN_PHONEMES.length} · 拼读 ${trainMastered}/${TWO_LETTER_BLENDS.length + THREE_LETTER_BLENDS.length} · 声调 ${toneMastered}/${TONE_ITEMS.length} · 汉字 ${hanziMastered}/${HANZI_ITEMS.length} · 数数 ${countMastered}/10 · 形状 ${shapeMastered}/5 · 贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 20, fill: 0x7b5c42 }),
+
+    const weakPhonemes = PINYIN_PHONEMES.filter((p) => {
+      const m = this.ctx.save.mastery[p.id];
+      return m && m.seen > 0 && m.box <= 1;
+    })
+      .slice(0, 4)
+      .map((p) => p.glyph);
+
+    const statLine1 = new Text({
+      text: `声母 ${initMastered}/23 · 韵母 ${finMastered}/24 · 整读 ${wholeMastered}/16 · 拼读 ${trainMastered}/${TWO_LETTER_BLENDS.length + THREE_LETTER_BLENDS.length} · 声调 ${toneMastered}/${TONE_ITEMS.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 19, fill: 0x7b5c42 }),
     });
-    stickerStat.position.set(px + 422, py + 748);
-    this.root.addChild(stickerStat);
+    statLine1.position.set(px + 346, py + 712);
+    this.root.addChild(statLine1);
+
+    const statLine2 = new Text({
+      text: `汉字 ${hanziMastered}/${HANZI_ITEMS.length} · 数数 ${countMastered}/10 · 形状 ${shapeMastered}/${SHAPE_CREATIONS.length} · 贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 19, fill: 0x7b5c42 }),
+    });
+    statLine2.position.set(px + 346, py + 738);
+    this.root.addChild(statLine2);
+
+    const weakHint = new Text({
+      text: `拼音总掌握 ${phonemeMastered}/63 · ${weakPhonemes.length ? `近期需巩固：${weakPhonemes.join('、')}` : '当前进度很稳健！'}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 20, fill: weakPhonemes.length ? 0xc85e16 : 0x3b8c32 }),
+    });
+    weakHint.position.set(px + 346, py + 766);
+    this.root.addChild(weakHint);
+
+    // Eyecare playtime reminder pill (cycles 10 -> 15 -> 20 -> 30 mins)
+    const timeOptions = [10, 15, 20, 30];
+    this.addPill(
+      px + pw - 270,
+      py + 724,
+      206,
+      72,
+      `护眼 ${this.ctx.save.playMinutesLimit}分`,
+      0x4db5ff,
+      0xffffff,
+      () => {
+        const curIdx = timeOptions.indexOf(this.ctx.save.playMinutesLimit);
+        this.ctx.save.playMinutesLimit = timeOptions[(curIdx + 1) % timeOptions.length]!;
+        this.ctx.persistSave();
+        this.ctx.sfx.play('pop');
+        this.renderPanel();
+      },
+      24
+    );
 
     // Section 4: Safe two-step Reset button
     this.addPill(
       px + 64,
       py + 724,
-      340,
+      258,
       72,
-      this.confirmReset ? '再点一次确认清空' : '重置学习进度',
+      this.confirmReset ? '再点一次确认' : '重置学习进度',
       this.confirmReset ? 0xe85a4f : 0xead8b9,
       this.confirmReset ? 0xffffff : 0x7b4c32,
       () => {
@@ -300,7 +346,8 @@ export class ParentScene implements V5Scene {
           this.confirmReset = false;
           this.renderPanel();
         }
-      }
+      },
+      26
     );
   }
 

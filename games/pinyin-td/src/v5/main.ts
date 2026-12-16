@@ -4,6 +4,7 @@ import { SfxEngine } from './audio/Sfx';
 import { VoicePlayer } from './audio/Voice';
 import { FEED_ITEMS } from './content/feedItems';
 import { getTex, loadAllV5Assets } from './core/Assets';
+import { exitApplication, registerTvBackButton } from './core/AppExit';
 import { computeLayout, DESIGN_H, DESIGN_W, type LayoutMetrics } from './core/Layout';
 import { loadSave, resetSave, writeSave, type V5Save } from './core/Save';
 import { SceneManager } from './core/SceneManager';
@@ -17,10 +18,13 @@ import { HanziMagicScene, type HanziDebugState } from './scenes/HanziMagicScene'
 import { MapScene } from './scenes/MapScene';
 import { ParentScene } from './scenes/ParentScene';
 import { ShapeCastleScene, type ShapeDebugState } from './scenes/ShapeCastleScene';
-import { StickerBookScene } from './scenes/StickerBookScene';
+import { StickerBookScene, type StickerBookDebugState } from './scenes/StickerBookScene';
 import { ToneSlideScene, type SlideDebugState } from './scenes/ToneSlideScene';
 import { TrainBlendScene, type TrainDebugState } from './scenes/TrainBlendScene';
 import { FxLayer } from './ui/Fx';
+import { stepDragPhysics } from './ui/DragController';
+import { ExitConfirmOverlay } from './ui/ExitConfirmOverlay';
+import { GestureGuideOverlay } from './ui/GestureGuideOverlay';
 import { Hud } from './ui/Hud';
 import { MultimodalOverlay } from './ui/MultimodalOverlay';
 
@@ -34,6 +38,7 @@ interface V5TestHook {
   readonly getHanziState: () => HanziDebugState | null;
   readonly getCountState: () => CountDebugState | null;
   readonly getShapeState: () => ShapeDebugState | null;
+  readonly getBookState: () => StickerBookDebugState | null;
   readonly goMap: () => void;
   readonly goFeedGulu: () => void;
   readonly goTrain: () => void;
@@ -43,6 +48,10 @@ interface V5TestHook {
   readonly goShape: () => void;
   readonly goStickerBook: () => void;
   readonly goParent: () => void;
+  readonly requestExit: () => void;
+  readonly isExitConfirmOpen: () => boolean;
+  readonly openGestureGuide: () => void;
+  readonly isGestureGuideOpen: () => boolean;
   readonly setAgeBand: (band: V5Save['ageBand']) => void;
   readonly unlockTier: (tier: 1 | 2 | 3) => void;
   readonly injectHand: (frame: SyntheticHandFrame) => void;
@@ -218,8 +227,12 @@ export async function startKidQuestV5(): Promise<void> {
     onHome: () => ctx.goMap(),
     onBook: () => ctx.goStickerBook(),
     onParent: () => ctx.goParent(),
+    onExit: () => ctx.requestExit(),
     onToggleGesture: () => {
       void ctx.toggleGesture();
+    },
+    onGestureGuide: () => {
+      ctx.openGestureGuide();
     },
     onToggleVoice: () => {
       void ctx.toggleVoice();
@@ -237,8 +250,15 @@ export async function startKidQuestV5(): Promise<void> {
     designToScreen,
     onStatusChange: (status) => {
       hud.setGestureStatus(status);
+      if (status === 'off' || status === 'unavailable') {
+        gestureGuide.close();
+      }
+      if (status === 'unavailable') {
+        multimodalOverlay.showUnavailableToast();
+      }
     },
     onFingersConfirmed: (count) => {
+      if (gestureGuide.isOpen() || exitOverlay.isOpen()) return;
       scenes.active?.onFingerCount?.(count);
     },
   });
@@ -264,12 +284,65 @@ export async function startKidQuestV5(): Promise<void> {
     },
   });
 
-  const multimodalOverlay = new MultimodalOverlay(handBridge, voiceBridge);
+  const exitOverlay = new ExitConfirmOverlay(tweenMgr, sfx, {
+    onConfirmExit: () => {
+      void ctx.quitNow();
+    },
+    onCancel: () => {
+      handBridge.setHoverDwellEnabled(scenes.active?.name === 'map' && !gestureGuide.isOpen());
+    },
+  });
+  designRoot.addChild(exitOverlay);
+
+  const gestureGuide = new GestureGuideOverlay(handBridge, tweenMgr, sfx, fx, {
+    onComplete: () => {
+      save.gestureGuided = true;
+      writeSave(save);
+      handBridge.setHoverDwellEnabled(scenes.active?.name === 'map' && !exitOverlay.isOpen());
+    },
+    onSkip: () => {
+      save.gestureGuided = true;
+      writeSave(save);
+      handBridge.setHoverDwellEnabled(scenes.active?.name === 'map' && !exitOverlay.isOpen());
+    },
+  });
+  designRoot.addChild(gestureGuide);
+
+  const multimodalOverlay = new MultimodalOverlay(handBridge, voiceBridge, () => ({
+    sceneName: scenes.active?.name ?? '',
+    isModalOpen: exitOverlay.isOpen(),
+    isGuideOpen: gestureGuide.isOpen(),
+    countTarget:
+      scenes.active instanceof CountOrchardScene ? scenes.active.getDebugState().target : undefined,
+  }));
   designRoot.addChild(multimodalOverlay);
 
+  let pendingGestureGuide = false;
+
+  const isInteractivePlayScene = (name?: string) =>
+    name === 'map' ||
+    name === 'feed_gulu' ||
+    name === 'train' ||
+    name === 'slide' ||
+    name === 'hanzi' ||
+    name === 'count' ||
+    name === 'shape';
+
   const goScene = (scene: Parameters<SceneManager['go']>[0], opts?: { instant?: boolean }) => {
+    exitOverlay.close();
+    gestureGuide.close();
     handBridge.setHoverDwellEnabled(scene.name === 'map');
-    return scenes.go(scene, opts);
+    const done = scenes.go(scene, opts);
+    if (
+      pendingGestureGuide &&
+      handBridge.getStatus() === 'active' &&
+      !save.gestureGuided &&
+      isInteractivePlayScene(scene.name)
+    ) {
+      pendingGestureGuide = false;
+      ctx.openGestureGuide();
+    }
+    return done;
   };
 
   const ctx: AppContext = {
@@ -323,8 +396,31 @@ export async function startKidQuestV5(): Promise<void> {
     goParent() {
       void goScene(new ParentScene(ctx));
     },
+    requestExit() {
+      gestureGuide.close();
+      handBridge.setHoverDwellEnabled(false);
+      exitOverlay.open();
+    },
+    async quitNow() {
+      voice.stop();
+      handBridge.stop();
+      voiceBridge.stop();
+      const res = await exitApplication();
+      if (res === 'browser') {
+        handBridge.setHoverDwellEnabled(false);
+        exitOverlay.showBrowserNotice();
+      }
+      return res;
+    },
+    openGestureGuide() {
+      if (exitOverlay.isOpen()) return;
+      handBridge.setHoverDwellEnabled(false);
+      gestureGuide.open(handBridge.getSnapshot().present ? 2 : 1);
+    },
     async toggleGesture() {
       if (handBridge.getStatus() === 'active' || handBridge.getStatus() === 'loading') {
+        pendingGestureGuide = false;
+        gestureGuide.close();
         handBridge.stop();
         save.gestureOn = false;
         writeSave(save);
@@ -336,8 +432,17 @@ export async function startKidQuestV5(): Promise<void> {
       if (ok) {
         sfx.play('sparkle');
         void voice.play('tts-v5/v5_hand_on.mp3', '魔法小手打开啦，对着镜头伸出小手试一试吧！');
+        if (!save.gestureGuided && !exitOverlay.isOpen()) {
+          if (isInteractivePlayScene(scenes.active?.name)) {
+            pendingGestureGuide = false;
+            ctx.openGestureGuide();
+          } else {
+            pendingGestureGuide = true;
+          }
+        }
       } else {
         sfx.play('boing');
+        multimodalOverlay.showUnavailableToast();
       }
       return ok;
     },
@@ -373,15 +478,46 @@ export async function startKidQuestV5(): Promise<void> {
     },
   };
 
-  // Drive Tweens, Active Scene, HUD, Particles & Multimodal Overlay from Pixi Ticker
+  // Drive Tweens, Drag Physics, Active Scene, HUD, Particles & Multimodal Overlay from Pixi Ticker
   app.ticker.add((ticker) => {
     const dtMs = ticker.deltaMS;
     tweenMgr.step(dtMs);
+    stepDragPhysics(dtMs);
     scenes.update(dtMs);
     hud.update(dtMs);
     fx.update(dtMs);
+    gestureGuide.update(dtMs);
     multimodalOverlay.update(dtMs);
   });
+
+  // Keyboard Esc / Android TV Back button: return to map from sub-scenes, or open exit confirmation on map
+  const handleBackOrExit = () => {
+    if (exitOverlay.isOpen()) {
+      exitOverlay.close();
+      return;
+    }
+    if (gestureGuide.isOpen()) {
+      gestureGuide.close();
+      save.gestureGuided = true;
+      writeSave(save);
+      handBridge.setHoverDwellEnabled(scenes.active?.name === 'map');
+      return;
+    }
+    if (scenes.isTransitioning) return;
+    const activeName = scenes.active?.name;
+    if (activeName && activeName !== 'map') {
+      ctx.goMap();
+    } else {
+      ctx.requestExit();
+    }
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      handleBackOrExit();
+    }
+  });
+  registerTvBackButton(handleBackOrExit);
 
   // Expose structured debug/E2E hook only in DEV or when `?e2e` query param is present
   const params = new URLSearchParams(location.search);
@@ -402,6 +538,8 @@ export async function startKidQuestV5(): Promise<void> {
         scenes.active instanceof CountOrchardScene ? scenes.active.getDebugState() : null,
       getShapeState: () =>
         scenes.active instanceof ShapeCastleScene ? scenes.active.getDebugState() : null,
+      getBookState: () =>
+        scenes.active instanceof StickerBookScene ? scenes.active.getDebugState() : null,
       goMap: () => ctx.goMap(),
       goFeedGulu: () => ctx.goFeedGulu(),
       goTrain: () => ctx.goTrain(),
@@ -411,6 +549,10 @@ export async function startKidQuestV5(): Promise<void> {
       goShape: () => ctx.goShape(),
       goStickerBook: () => ctx.goStickerBook(),
       goParent: () => ctx.goParent(),
+      requestExit: () => ctx.requestExit(),
+      isExitConfirmOpen: () => exitOverlay.isOpen(),
+      openGestureGuide: () => ctx.openGestureGuide(),
+      isGestureGuideOpen: () => gestureGuide.isOpen(),
       setAgeBand: (band) => {
         save.ageBand = band;
         writeSave(save);

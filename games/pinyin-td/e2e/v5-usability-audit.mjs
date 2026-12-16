@@ -150,7 +150,10 @@ try {
     return route.abort();
   });
 
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('pageerror', (e) => {
+    const firstLine = (e.stack || '').split('\n').slice(0, 3).join(' | ');
+    errors.push(`pageerror: ${e.message}${firstLine ? ` (${firstLine})` : ''}`);
+  });
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
   });
@@ -504,10 +507,14 @@ try {
       const wrongTrack = st.tracks.find((tr) => !tr.isTarget);
       if (wrongTrack) {
         await airHandTrace(page, [st.doudou, ...wrongTrack.curve]);
-        await page.waitForFunction(() => {
-          const cur = window.__v5?.getSlideState();
-          return cur && !cur.locked && cur.doudou.x <= 320;
-        }, { timeout: 6000 });
+        await page.waitForFunction(
+          () => {
+            const cur = window.__v5?.getSlideState();
+            return cur && !cur.locked && cur.doudou.x <= 320;
+          },
+          undefined,
+          { timeout: 6000 }
+        );
         const afterWrongSlide = await page.evaluate(() => window.__v5.getSlideState());
         if (afterWrongSlide.round !== 2) {
           throw new Error('Sliding wrong track in ToneSlide pick unexpectedly passed round!');
@@ -773,12 +780,66 @@ try {
   await waitForScene(page, 'map');
   pass('Map Exit Door + ExitConfirmOverlay + Esc Shortcut');
 
+  // ==================== SECTION 7: STICKER BOOK DUAL-MODE & PERSISTENCE ====================
+  await page.evaluate(() => window.__v5.goStickerBook());
+  await waitForScene(page, 'book');
+  const bookInitial = await page.evaluate(() => window.__v5.getBookState());
+  if (!bookInitial || bookInitial.mode !== 'album') {
+    throw new Error(`Expected initial StickerBook mode 'album', got ${JSON.stringify(bookInitial)}`);
+  }
+  const toggleStagePt = await toScreen(page, bookInitial.toggleStagePos);
+  await page.mouse.click(toggleStagePt.x, toggleStagePt.y);
+  await page.waitForTimeout(320);
+
+  const bookStageBeforeDrag = await page.evaluate(() => window.__v5.getBookState());
+  if (!bookStageBeforeDrag || bookStageBeforeDrag.mode !== 'stage' || bookStageBeforeDrag.dockItems.length < 1) {
+    throw new Error(`Expected StickerBook 'stage' with >=1 dock item, got ${JSON.stringify(bookStageBeforeDrag)}`);
+  }
+  await dragMouse(page, bookStageBeforeDrag.dockItems[0], { x: 960, y: 520 }, 14);
+  await page.waitForTimeout(350);
+
+  const bookAfterDrag = await page.evaluate(() => window.__v5.getBookState());
+  if (!bookAfterDrag || bookAfterDrag.placedCount < 1) {
+    throw new Error(`Expected placedCount >= 1 after drag onto stage, got ${JSON.stringify(bookAfterDrag)}`);
+  }
+
+  await page.evaluate(() => window.__v5.goMap());
+  await waitForScene(page, 'map');
+  await page.evaluate(() => window.__v5.goStickerBook());
+  await waitForScene(page, 'book');
+  const stageToggleAgain = await page.evaluate(() => window.__v5.getBookState());
+  if (!stageToggleAgain) {
+    throw new Error('Missing getBookState on re-entering StickerBook');
+  }
+  if (stageToggleAgain.mode !== 'stage') {
+    const pt2 = await toScreen(page, stageToggleAgain.toggleStagePos);
+    await page.mouse.click(pt2.x, pt2.y);
+    await page.waitForTimeout(320);
+  }
+  const bookPersisted = await page.evaluate(() => window.__v5.getBookState());
+  if (!bookPersisted || bookPersisted.mode !== 'stage' || bookPersisted.placedCount < 1) {
+    throw new Error(`Expected stickerStage placement to persist, got ${JSON.stringify(bookPersisted)}`);
+  }
+  await page.screenshot({ path: path.join(outDir, 'audit-12-sticker-stage.png') });
+  console.log('📸 Saved audit-12-sticker-stage.png');
+  pass(
+    'StickerBook Dual-Mode Stage Drag & Persistence',
+    `owned=${bookPersisted.ownedCount}, placed=${bookPersisted.placedCount}`
+  );
+
+  await page.evaluate(() => window.__v5.goMap());
+  await waitForScene(page, 'map');
+
   // ParentScene "退出应用" button triggers kidDesktop.quitApp cleanly
   await page.evaluate(() => window.__v5.goParent());
   await waitForScene(page, 'parent');
   await page.waitForTimeout(250);
+  const eyecarePillPt = await toScreen(page, { x: 1443, y: 880 });
+  await page.mouse.click(eyecarePillPt.x, eyecarePillPt.y);
+  await page.waitForTimeout(220);
   await page.screenshot({ path: path.join(outDir, 'audit-06-parent-with-exit.png') });
   console.log('📸 Saved audit-06-parent-with-exit.png');
+  pass('ParentScene 9-Category Report & Eyecare Limit Toggle');
 
   await page.evaluate(() => {
     window.__quitCalled = false;

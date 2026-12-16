@@ -480,17 +480,20 @@ export class ToneSlideScene implements V5Scene {
   }
 
   private findClosestLaneEntry(pos: Point2D): { idx: number; t: number } | null {
-    // Wait until child actually reaches a lane's entrance platform (x >= 440)
-    // so diagonal drags from WAITING_STUMP toward top/bottom lanes never get hijacked by middle lane!
-    if (pos.x < 440) return null;
+    // Wait until child actually reaches a lane's entrance platform (x0 = 520 in multi-lane, 430 in single-lane)
+    // so diagonal drags from WAITING_STUMP toward top/bottom lanes never get hijacked by an adjacent lane.
+    const isMulti = this.lanes.length > 1;
+    const minX = isMulti ? 485 : 410;
+    const maxRadius = isMulti ? 72 : 115;
+    if (pos.x < minX) return null;
     let bestIdx = -1;
     let bestDist = Infinity;
     let bestT = 0;
     this.lanes.forEach((lane, idx) => {
-      for (const tSample of [0, 0.08]) {
+      for (const tSample of [0, 0.05]) {
         const pt = pointAtLaneT(lane.tone, lane.rect, tSample);
         const d = Math.hypot(pos.x - pt.x, pos.y - pt.y);
-        if (d <= 102 && d < bestDist) {
+        if (d <= maxRadius && d < bestDist) {
           bestDist = d;
           bestIdx = idx;
           bestT = tSample;
@@ -592,6 +595,18 @@ export class ToneSlideScene implements V5Scene {
 
     if (this.targetProgress >= 0.9) {
       this.advanceTo(this.targetProgress);
+      return;
+    }
+
+    if (this.lanes.length > 1) {
+      this.activeLaneIdx = -1;
+      this.progress = 0;
+      this.targetProgress = 0;
+      void this.ctx.tweenMgr.to(
+        this.doudouWrap,
+        { x: WAITING_STUMP.x, y: WAITING_STUMP.y, rotation: 0 },
+        { duration: 240, ease: Ease.outBack }
+      );
       return;
     }
 

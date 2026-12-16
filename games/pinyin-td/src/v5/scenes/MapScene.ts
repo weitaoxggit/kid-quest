@@ -3,6 +3,7 @@ import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
+import { setSceneInteractionPhase } from '../ui/DragController';
 import { HandHint } from '../ui/HandHint';
 import type { AppContext } from './AppContext';
 
@@ -79,7 +80,14 @@ export class MapScene implements V5Scene {
       this.clouds.push({ sprite: sp, baseY: cfg.y, speed: cfg.speed, phase: i * 2.1 });
     }
 
-    // 3. Easter-egg interactive zones aligned with studio clay trees & flowers
+    // 3. Easter-egg interactive zones aligned with studio clay trees & flowers (+ occasional Pinyin surprise bubbles!)
+    const surpriseVoices = [
+      { path: 'tts-v5/v5_py_word_ma3.mp3', fallback: 'mǎ，哒哒跑的小马！' },
+      { path: 'tts-v5/v5_py_word_hua1.mp3', fallback: 'huā，香香的漂亮小花朵！' },
+      { path: 'tts-v5/v5_py_word_gua1.mp3', fallback: 'guā，又甜又脆的大西瓜！' },
+      { path: 'tts-v5/v5_hz_ri.mp3', fallback: '日！圆圆的太阳公公出来啦！' },
+    ];
+    let eggHits = 0;
     const eggSpots = [
       { x: 355, y: 345, r: 68 },
       { x: 515, y: 270, r: 85 },
@@ -94,10 +102,18 @@ export class MapScene implements V5Scene {
       hit.hitArea = new Circle(0, 0, spot.r);
       hit.eventMode = 'static';
       hit.cursor = 'pointer';
+      hit.on('pointerover', () => {
+        this.ctx.fx.burst(spot.x, spot.y, 4, 'star');
+      });
       hit.on('pointerdown', () => {
         this.ctx.sfx.unlock();
         this.ctx.sfx.play('pop');
         this.ctx.fx.burst(spot.x, spot.y, 12, 'star');
+        eggHits += 1;
+        if (eggHits % 2 === 0) {
+          const line = surpriseVoices[(eggHits / 2) % surpriseVoices.length]!;
+          void this.ctx.voice.play(line.path, line.fallback);
+        }
       });
       this.root.addChild(hit);
     }
@@ -116,10 +132,11 @@ export class MapScene implements V5Scene {
       }
     }
 
-    // 5. Studio 3D clay Doudou mascot waving beside Stop 1 (+ golden celebration crown when all 18 stars earned!)
+    // 5. Studio 3D clay Doudou & Gulu mascots flanking the island
     const totalStars = MAP_NODES.reduce((sum, n) => sum + (this.ctx.save.levelStars[n.id] ?? 0), 0);
     const allCleared = totalStars >= MAP_NODES.length * 3;
     this.mountDoudou(allCleared);
+    this.mountMapGulu();
 
     // 6. Smart pointing hand guides to the next unplayed stop (hides once all unlocked stops have stars!)
     this.handHint = new HandHint();
@@ -194,12 +211,19 @@ export class MapScene implements V5Scene {
       holder.addChild(starRow);
     }
 
+    // Hover highlight ring when hand/pointer aims at pedestal
+    const hoverRing = new Graphics();
+    hoverRing.ellipse(0, 34, 126, 70).stroke({ color: 0xffffff, width: 7, alpha: 0.92 });
+    hoverRing.visible = false;
+    holder.addChild(hoverRing);
+
     // Generous toddler hit area (>= 230px diameter)
     holder.hitArea = new Circle(0, 0, 118);
     holder.eventMode = 'static';
     holder.cursor = 'pointer';
 
     const launchScene = () => {
+      setSceneInteractionPhase('idle');
       if (def.id === 'feed_gulu') this.ctx.goFeedGulu();
       else if (def.id === 'train') this.ctx.goTrain();
       else if (def.id === 'slide') this.ctx.goSlide();
@@ -208,14 +232,34 @@ export class MapScene implements V5Scene {
       else if (def.id === 'shape') this.ctx.goShape();
     };
 
+    holder.on('pointerover', () => {
+      hoverRing.visible = true;
+      setSceneInteractionPhase('hover');
+      this.ctx.tweenMgr.cancelTarget(holder.scale);
+      this.ctx.tweenMgr.cancelTarget(holder);
+      void this.ctx.tweenMgr.to(holder.scale, { x: 1.11, y: 1.11 }, { duration: 120, ease: Ease.outBack });
+      void this.ctx.tweenMgr
+        .to(holder, { rotation: 0.05 }, { duration: 90, ease: Ease.outQuad })
+        .then(() => this.ctx.tweenMgr.to(holder, { rotation: 0 }, { duration: 150, ease: Ease.outBack }));
+    });
+
+    holder.on('pointerout', () => {
+      hoverRing.visible = false;
+      setSceneInteractionPhase('idle');
+      this.ctx.tweenMgr.cancelTarget(holder.scale);
+      void this.ctx.tweenMgr.to(holder.scale, { x: 1, y: 1 }, { duration: 130, ease: Ease.outQuad });
+    });
+
     holder.on('pointerdown', () => {
       this.ctx.sfx.unlock();
       this.ctx.sfx.play('sparkle');
       this.handHint.hide();
+      hoverRing.visible = false;
+      setSceneInteractionPhase('idle');
       this.ctx.fx.burst(def.x, def.y - 10, 20, 'star');
       this.ctx.tweenMgr.cancelTarget(holder.scale);
       void this.ctx.tweenMgr
-        .to(holder.scale, { x: 0.9, y: 0.9 }, { duration: 90, ease: Ease.outQuad })
+        .to(holder.scale, { x: 0.88, y: 0.88 }, { duration: 90, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(holder.scale, { x: 1.08, y: 1.08 }, { duration: 150, ease: Ease.outBack }))
         .then(launchScene);
     });
@@ -313,6 +357,18 @@ export class MapScene implements V5Scene {
     holder.cursor = 'pointer';
 
     let jumping = false;
+    holder.on('pointerover', () => {
+      setSceneInteractionPhase('hover');
+      if (jumping) return;
+      this.ctx.tweenMgr.cancelTarget(holder.scale);
+      void this.ctx.tweenMgr.to(holder.scale, { x: 1.07, y: 1.07 }, { duration: 120, ease: Ease.outBack });
+    });
+    holder.on('pointerout', () => {
+      setSceneInteractionPhase('idle');
+      if (jumping) return;
+      this.ctx.tweenMgr.cancelTarget(holder.scale);
+      void this.ctx.tweenMgr.to(holder.scale, { x: 1, y: 1 }, { duration: 130, ease: Ease.outQuad });
+    });
     holder.on('pointerdown', () => {
       this.ctx.sfx.unlock();
       if (jumping) return;
@@ -333,6 +389,43 @@ export class MapScene implements V5Scene {
     });
 
     this.doudouSprite = sp;
+    this.root.addChild(holder);
+  }
+
+  private mountMapGulu(): void {
+    const holder = new Container();
+    holder.position.set(1620, 815);
+
+    const shadow = new Graphics();
+    shadow.ellipse(0, 18, 72, 22).fill({ color: 0x458534, alpha: 0.28 });
+    holder.addChild(shadow);
+
+    const sp = new Sprite(getTex('gulu_idle'));
+    sp.anchor.set(0.5, 0.92);
+    sp.scale.set(220 / Math.max(1, sp.texture.height));
+    holder.addChild(sp);
+
+    holder.hitArea = new Circle(0, -90, 105);
+    holder.eventMode = 'static';
+    holder.cursor = 'pointer';
+    let cheering = false;
+    holder.on('pointerdown', () => {
+      this.ctx.sfx.unlock();
+      if (cheering) return;
+      cheering = true;
+      this.ctx.sfx.play('burp');
+      this.ctx.fx.burst(holder.x, holder.y - 120, 14, 'bubble');
+      sp.texture = getTex('gulu_happy');
+      void this.ctx.voice.play('tts-v5/v5_yum_2.mp3', '咕噜最喜欢啦！');
+      void this.ctx.tweenMgr
+        .to(sp, { y: -32 }, { duration: 160, ease: Ease.outQuad })
+        .then(() => this.ctx.tweenMgr.to(sp, { y: 0 }, { duration: 240, ease: Ease.outBack }))
+        .then(() => this.ctx.tweenMgr.wait(280))
+        .finally(() => {
+          if (!sp.destroyed) sp.texture = getTex('gulu_idle');
+          cheering = false;
+        });
+    });
     this.root.addChild(holder);
   }
 
@@ -370,6 +463,7 @@ export class MapScene implements V5Scene {
   }
 
   exit(): void {
+    setSceneInteractionPhase('idle');
     this.ctx.tweenMgr.cancelAll();
     this.ctx.voice.stop();
   }

@@ -41,6 +41,12 @@ export interface MasteryEntry {
   last: number;
 }
 
+export interface StickerPlacement {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export interface V5Save {
   version: 1;
   ageBand: AgeBand;
@@ -56,6 +62,7 @@ export interface V5Save {
   pinyinUnitOverride?: number;
   mastery: Record<string, MasteryEntry>;
   stickers: string[];
+  stickerStage: StickerPlacement[];
   levelStars: Record<string, number>;
 }
 
@@ -87,6 +94,7 @@ export function createDefaultSave(): V5Save {
     playMinutesLimit: 15,
     mastery: {},
     stickers: [],
+    stickerStage: [],
     levelStars: {},
   };
 }
@@ -151,6 +159,22 @@ export function loadSave(storage: StorageLike | null = defaultStorage()): V5Save
       mastery,
       stickers: Array.isArray(parsed.stickers)
         ? parsed.stickers.filter((s): s is string => typeof s === 'string')
+        : [],
+      stickerStage: Array.isArray(parsed.stickerStage)
+        ? parsed.stickerStage
+            .filter(
+              (p): p is StickerPlacement =>
+                Boolean(p) &&
+                typeof p === 'object' &&
+                typeof p.id === 'string' &&
+                Number.isFinite(Number(p.x)) &&
+                Number.isFinite(Number(p.y))
+            )
+            .map((p) => ({
+              id: p.id,
+              x: Math.max(180, Math.min(1740, Math.round(Number(p.x)))),
+              y: Math.max(180, Math.min(820, Math.round(Number(p.y)))),
+            }))
         : [],
       levelStars,
     };

@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { STICKER_CATALOG } from '../content/stickers';
+import { exitApplication } from './AppExit';
 import { computeLayout, DESIGN_H, DESIGN_W, screenToDesign } from './Layout';
 import { createDefaultSave, loadSave, resetSave, SAVE_KEY, writeSave } from './Save';
 import { Ease, TweenManager } from './Tween';
@@ -93,14 +97,30 @@ describe('v5/core/Save', () => {
     const store = makeStorage();
     const s = createDefaultSave();
     s.ageBand = '5-6';
+    s.gestureGuided = true;
     s.stickers = ['sticker_star'];
+    s.stickerStage = [{ id: 'sticker_star', x: 640, y: 420 }];
     s.mastery.apple = { box: 2, seen: 3, last: 1000 };
     writeSave(s, store);
 
     const loaded = loadSave(store);
     expect(loaded.ageBand).toBe('5-6');
+    expect(loaded.gestureGuided).toBe(true);
     expect(loaded.stickers).toEqual(['sticker_star']);
+    expect(loaded.stickerStage).toEqual([{ id: 'sticker_star', x: 640, y: 420 }]);
     expect(loaded.mastery.apple.box).toBe(2);
+  });
+
+  it('verifies all 18 stickers have valid offline artKeys and voice clips on disk', () => {
+    const publicDir = resolve(__dirname, '../../../public');
+    const manifest = JSON.parse(readFileSync(resolve(publicDir, 'assets/v5/manifest.json'), 'utf8')) as {
+      assets: Record<string, string>;
+    };
+    expect(STICKER_CATALOG).toHaveLength(18);
+    for (const st of STICKER_CATALOG) {
+      expect(st.artKey in manifest.assets).toBe(true);
+      expect(existsSync(resolve(publicDir, 'audio', st.sayAudio))).toBe(true);
+    }
   });
 
   it('falls back safely when storage JSON is corrupted or invalid', () => {
@@ -117,5 +137,28 @@ describe('v5/core/Save', () => {
 
     resetSave(store);
     expect(store.getItem(SAVE_KEY)).toBeNull();
+  });
+});
+
+describe('v5/core/AppExit', () => {
+  it('prefers Electron kidDesktop.quitApp when available', async () => {
+    const quitApp = vi.fn().mockResolvedValue(undefined);
+    const res = await exitApplication({ kidDesktop: { isDesktop: true, quitApp } });
+    expect(res).toBe('desktop');
+    expect(quitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to Capacitor App.exitApp when desktop bridge is absent', async () => {
+    const exitApp = vi.fn().mockResolvedValue(undefined);
+    const res = await exitApplication({ Capacitor: { Plugins: { App: { exitApp } } } });
+    expect(res).toBe('capacitor');
+    expect(exitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('attempts window.close and returns browser when no native shell is present', async () => {
+    const close = vi.fn();
+    const res = await exitApplication({ close });
+    expect(res).toBe('browser');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
