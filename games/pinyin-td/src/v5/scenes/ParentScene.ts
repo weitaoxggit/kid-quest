@@ -1,13 +1,19 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { FEED_ITEMS } from '../content/feedItems';
 import { HANZI_ITEMS } from '../content/hanziItems';
+import {
+  PINYIN_PHONEMES,
+  PINYIN_UNITS,
+  THREE_LETTER_BLENDS,
+  TWO_LETTER_BLENDS,
+} from '../content/pinyinCurriculum';
 import { STICKER_CATALOG } from '../content/stickers';
 import { TONE_ITEMS } from '../content/toneItems';
-import { TRAIN_ITEMS } from '../content/trainItems';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES, type AgeBand } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
 import { currentTier } from '../learn/Mastery';
+import { unlockedPinyinUnit } from '../learn/PinyinSession';
 import type { AppContext } from './AppContext';
 
 const FONT = "'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', sans-serif";
@@ -57,7 +63,11 @@ export class ParentScene implements V5Scene {
     title.position.set(px + 64, py + 44);
     this.root.addChild(title);
 
-    // Close button (top-right inside panel)
+    // Exit & Close buttons (top-right inside panel)
+    this.addPill(px + pw - 420, py + 44, 190, 68, '退出应用', 0xe85a4f, 0xffffff, () => {
+      this.ctx.sfx.play('tap');
+      void this.ctx.quitNow();
+    });
     this.addPill(px + pw - 210, py + 44, 150, 68, '返回', 0xff9a3c, 0xffffff, () => {
       this.ctx.sfx.play('tap');
       this.ctx.goMap();
@@ -155,22 +165,24 @@ export class ParentScene implements V5Scene {
       }
     );
 
-    // Section 3: Learning Progress Snapshot + Click-to-Select Tier (3 roomy cards)
+    // Section 3: Learning Progress Snapshot + Pinyin Unit Selector
     const autoTier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
     const activeTier = this.ctx.save.tierOverride ?? autoTier;
-    this.addSectionLabel(px + 64, py + 498, '学习进度概览（点击卡片可切换当前练习档位）');
+    const autoUnit = unlockedPinyinUnit(this.ctx.save.mastery);
+    const activeUnit = this.ctx.save.pinyinUnitOverride ?? autoUnit;
+    this.addSectionLabel(px + 64, py + 486, '喂咕噜模式与拼音 9 大单元（点击可直接切换）');
     const tierSummary = ([1, 2, 3] as const).map((t) => {
       const list = FEED_ITEMS.filter((i) => i.tier === t);
       const mastered = list.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 2).length;
       return { t, mastered, total: list.length };
     });
 
-    const names = ['档 1 · 听词识物', '档 2 · 声母饼干', '档 3 · 韵母饼干'];
+    const names = ['档 1 · 食物启蒙', '档 2 · 拼音单元', '档 3 · 韵母进阶'];
     tierSummary.forEach((row, i) => {
       const cx = px + 64 + i * 392;
-      const cy = py + 554;
+      const cy = py + 536;
       const cw = 368;
-      const ch = 126;
+      const ch = 98;
       const isCurrent = row.t === activeTier;
 
       const cardWrap = new Container();
@@ -178,7 +190,7 @@ export class ParentScene implements V5Scene {
 
       const box = new Graphics();
       box
-        .roundRect(0, 0, cw, ch, 24)
+        .roundRect(0, 0, cw, ch, 22)
         .fill({ color: isCurrent ? 0xfff1cc : 0xf6ead2 })
         .stroke({ color: isCurrent ? 0xff9a3c : 0xe4d2b0, width: isCurrent ? 5 : 2 });
       cardWrap.addChild(box);
@@ -187,28 +199,27 @@ export class ParentScene implements V5Scene {
         text: names[i]!,
         style: new TextStyle({
           fontFamily: FONT,
-          fontSize: 28,
+          fontSize: 26,
           fill: isCurrent ? 0xc85e16 : 0x5a3a22,
         }),
       });
-      heading.position.set(22, 18);
+      heading.position.set(20, 14);
       cardWrap.addChild(heading);
 
       const countTxt = new Text({
         text: `${row.mastered} / ${row.total}`,
-        style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42 }),
+        style: new TextStyle({ fontFamily: FONT, fontSize: 24, fill: 0x7b5c42 }),
       });
       countTxt.anchor.set(1, 0);
-      countTxt.position.set(cw - 22, 20);
+      countTxt.position.set(cw - 20, 16);
       cardWrap.addChild(countTxt);
 
-      // Visual mastery progress bar
       const ratio = row.total > 0 ? row.mastered / row.total : 0;
       const bar = new Graphics();
-      bar.roundRect(22, 76, cw - 44, 22, 11).fill({ color: 0xe6d6b8 });
+      bar.roundRect(20, 60, cw - 40, 18, 9).fill({ color: 0xe6d6b8 });
       if (ratio > 0) {
         bar
-          .roundRect(22, 76, Math.max(22, (cw - 44) * ratio), 22, 11)
+          .roundRect(20, 60, Math.max(18, (cw - 40) * ratio), 18, 9)
           .fill({ color: isCurrent ? 0xff9a3c : 0x62cc54 });
       }
       cardWrap.addChild(bar);
@@ -217,7 +228,6 @@ export class ParentScene implements V5Scene {
       cardWrap.cursor = 'pointer';
       cardWrap.on('pointerdown', () => {
         this.ctx.sfx.play('pop');
-        // Clicking the auto tier clears override; clicking another tier selects it explicitly
         this.ctx.save.tierOverride = row.t === autoTier ? undefined : row.t;
         this.ctx.persistSave();
         this.renderPanel();
@@ -225,7 +235,36 @@ export class ParentScene implements V5Scene {
       this.root.addChild(cardWrap);
     });
 
-    const trainMastered = TRAIN_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
+    // Quick 9-Unit Pinyin Selector row
+    PINYIN_UNITS.forEach((unit, idx) => {
+      const ux = px + 64 + idx * 131;
+      const uy = py + 648;
+      const isSelected = unit.id === activeUnit;
+      this.addPill(
+        ux,
+        uy,
+        121,
+        56,
+        `U${unit.id} ${unit.badge.split(' ')[0]}`,
+        isSelected ? 0xff9a3c : 0xefe1c4,
+        isSelected ? 0xffffff : 0x5a3a22,
+        () => {
+          this.ctx.sfx.play('pop');
+          this.ctx.save.pinyinUnitOverride = unit.id === autoUnit ? undefined : unit.id;
+          if (this.ctx.save.tierOverride === 1) {
+            this.ctx.save.tierOverride = 2;
+          }
+          this.ctx.persistSave();
+          this.renderPanel();
+        },
+        20
+      );
+    });
+
+    const phonemeMastered = PINYIN_PHONEMES.filter((p) => (this.ctx.save.mastery[p.id]?.box ?? 0) >= 1).length;
+    const trainMastered = [...TWO_LETTER_BLENDS, ...THREE_LETTER_BLENDS].filter(
+      (i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1
+    ).length;
     const toneMastered = TONE_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
     const hanziMastered = HANZI_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
     const countMastered = Object.keys(this.ctx.save.mastery).filter(
@@ -235,8 +274,8 @@ export class ParentScene implements V5Scene {
       (k) => k.startsWith('shape_') && (this.ctx.save.mastery[k]?.box ?? 0) >= 1
     ).length;
     const stickerStat = new Text({
-      text: `拼读 ${trainMastered}/${TRAIN_ITEMS.length} · 声调 ${toneMastered}/${TONE_ITEMS.length} · 汉字 ${hanziMastered}/${HANZI_ITEMS.length} · 数数 ${countMastered}/10 · 形状 ${shapeMastered}/5 · 贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 22, fill: 0x7b5c42 }),
+      text: `拼音 ${phonemeMastered}/${PINYIN_PHONEMES.length} · 拼读 ${trainMastered}/${TWO_LETTER_BLENDS.length + THREE_LETTER_BLENDS.length} · 声调 ${toneMastered}/${TONE_ITEMS.length} · 汉字 ${hanziMastered}/${HANZI_ITEMS.length} · 数数 ${countMastered}/10 · 形状 ${shapeMastered}/5 · 贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 20, fill: 0x7b5c42 }),
     });
     stickerStat.position.set(px + 422, py + 748);
     this.root.addChild(stickerStat);
@@ -282,7 +321,8 @@ export class ParentScene implements V5Scene {
     text: string,
     bgColor: number,
     textColor: number,
-    onClick: () => void
+    onClick: () => void,
+    fontSize = 30
   ): void {
     const wrap = new Container();
     wrap.position.set(x, y);
@@ -293,7 +333,7 @@ export class ParentScene implements V5Scene {
 
     const label = new Text({
       text,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 30, fill: textColor }),
+      style: new TextStyle({ fontFamily: FONT, fontSize, fill: textColor }),
     });
     label.anchor.set(0.5);
     label.position.set(w / 2, h / 2);

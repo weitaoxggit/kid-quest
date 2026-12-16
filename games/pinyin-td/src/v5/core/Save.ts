@@ -47,10 +47,13 @@ export interface V5Save {
   soundOn: boolean;
   musicOn: boolean;
   gestureOn: boolean;
+  gestureGuided: boolean;
   voiceOn: boolean;
   playMinutesLimit: number;
   /** Optional parent-selected practice tier (undefined = automatic Leitner progression) */
   tierOverride?: 1 | 2 | 3;
+  /** Optional parent/kid-selected Pinyin unit (1..9, undefined = automatic Leitner progression) */
+  pinyinUnitOverride?: number;
   mastery: Record<string, MasteryEntry>;
   stickers: string[];
   levelStars: Record<string, number>;
@@ -79,6 +82,7 @@ export function createDefaultSave(): V5Save {
     soundOn: true,
     musicOn: true,
     gestureOn: false,
+    gestureGuided: false,
     voiceOn: false,
     playMinutesLimit: 15,
     mastery: {},
@@ -126,18 +130,24 @@ export function loadSave(storage: StorageLike | null = defaultStorage()): V5Save
         ? parsed.tierOverride
         : undefined;
 
+    const rawUnit = Number(parsed.pinyinUnitOverride);
+    const pinyinUnitOverride =
+      Number.isInteger(rawUnit) && rawUnit >= 1 && rawUnit <= 9 ? rawUnit : undefined;
+
     return {
       version: 1,
       ageBand: isAgeBand(parsed.ageBand) ? parsed.ageBand : fallback.ageBand,
       soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : true,
       musicOn: typeof parsed.musicOn === 'boolean' ? parsed.musicOn : true,
       gestureOn: typeof parsed.gestureOn === 'boolean' ? parsed.gestureOn : false,
+      gestureGuided: typeof parsed.gestureGuided === 'boolean' ? parsed.gestureGuided : false,
       voiceOn: typeof parsed.voiceOn === 'boolean' ? parsed.voiceOn : false,
       playMinutesLimit:
         typeof parsed.playMinutesLimit === 'number' && parsed.playMinutesLimit >= 5
           ? Math.min(60, Math.round(parsed.playMinutesLimit))
           : fallback.playMinutesLimit,
       tierOverride,
+      pinyinUnitOverride,
       mastery,
       stickers: Array.isArray(parsed.stickers)
         ? parsed.stickers.filter((s): s is string => typeof s === 'string')

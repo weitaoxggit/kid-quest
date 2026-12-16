@@ -1,5 +1,6 @@
 import { Circle, Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import { FEED_ITEMS } from '../content/feedItems';
+import type { PinyinPhoneme, WordSoundItem } from '../content/pinyinCurriculum';
 import { pickNextSticker } from '../content/stickers';
 import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
@@ -7,26 +8,23 @@ import { AGE_PROFILES } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
 import { expandVoiceAliases, type VoiceCandidate } from '../input/GestureMath';
+import { pickDistractors, pickSession, recordAnswer, type LearnItem } from '../learn/Mastery';
 import {
-  currentTier,
-  pickDistractors,
-  pickSession,
-  recordAnswer,
-  type LearnItem,
-} from '../learn/Mastery';
+  activePinyinUnit,
+  buildFeedPinyinSession,
+  unlockedPinyinUnit,
+  type FeedPhase,
+  type FeedRoundPlan,
+} from '../learn/PinyinSession';
 import { IdleTimer, Scaffold } from '../learn/Scaffold';
-import {
-  makeDraggable,
-  type DraggableHandle,
-  type DropTarget,
-} from '../ui/DragController';
+import { makeDraggable, type DraggableHandle, type DropTarget } from '../ui/DragController';
 import { HandHint } from '../ui/HandHint';
+import { createMnemonicBadgeTexture } from '../ui/PinyinArtBadge';
+import { UnitSelectorPill } from '../ui/UnitSelectorPill';
 import type { AppContext } from './AppContext';
 import { RewardOverlay } from './RewardOverlay';
 
-// Standard kindergarten rounded lowercase glyph font (renders single-storey 'a' and open-tail 'g'!)
 const PINYIN_FONT = "'Comic Sans MS', 'ZCOOL KuaiLe', 'PingFang SC', sans-serif";
-const SESSION_ROUNDS = 5;
 const GULU_X = 960;
 const GULU_Y = 505;
 const MOUTH_TARGET: DropTarget = { id: 'gulu_mouth', x: GULU_X, y: GULU_Y + 6 };
@@ -35,20 +33,42 @@ const MAGNET_RADIUS = 240;
 type GuluPose = 'idle' | 'open' | 'chew' | 'happy' | 'shake';
 
 interface FoodSlot {
-  item: LearnItem;
+  id: string;
+  display: string;
+  spokenText: string;
+  sayAudio: string;
+  rhymeAudio?: string;
+  rhymeText?: string;
   isTarget: boolean;
   homeX: number;
   homeY: number;
   node: Container;
   trayShadow: Graphics;
   halo: Graphics;
+  badgeSprite?: Sprite;
   handle: DraggableHandle;
+}
+
+interface ActiveRound {
+  phase: FeedPhase | 'food';
+  targetId: string;
+  spokenText: string;
+  promptAudio: string;
+  sayAudio: string;
+  rhymeAudio?: string;
+  rhymeText?: string;
+  visualBadgeId?: string;
+  visualBadgeText?: string;
+  foodArtKey?: string;
+  wordClue?: WordSoundItem;
 }
 
 export interface FeedDebugState {
   round: number;
   totalRounds: number;
   tier: number;
+  unitId: number;
+  phase: FeedPhase | 'food';
   targetId: string;
   mouth: { x: number; y: number };
   slots: { id: string; isTarget: boolean; x: number; y: number }[];
@@ -63,12 +83,12 @@ const YUM_LINES = [
 ];
 
 /**
- * M1 Flagship Playable Prototype: "Feed Gulu" (喂咕噜)
- * - Studio 3D clay picnic diorama + grounded lift-shadow separation
- * - Direct tactile verb: drag food / chocolate-frosted butter cookie right into Gulu's open mouth
- * - Thought bubble pulses with gentle soundwave ripples whenever speaking
- * - 3 progressive Leitner tiers + parent manual tier override
- * - Interactive background flower & cloud easter eggs for Sago-Mini-style joy
+ * Stop 1: "Feed Gulu" (喂咕噜)
+ * Deepened 3-Phase Pinyin Perception & Discrimination Adventure:
+ * - Phase 1 ('intro'): Mnemonic illustrated letter cookies + oral rhyme discovery
+ * - Phase 2 ('contrast'): Confusable twins combat (b/p/d/q, zh/z, n/l, an/ang)
+ * - Phase 3 ('word'): Word-to-phoneme sound matching (hear "西瓜" -> feed 'x')
+ * - Preserves optional Tier 1 Food mode when parent explicitly selects Tier 1
  */
 export class FeedGuluScene implements V5Scene {
   readonly name = 'feed_gulu';
@@ -83,14 +103,23 @@ export class FeedGuluScene implements V5Scene {
   private readonly trayShadowLayer = new Container();
   private readonly trayLayer = new Container();
   private readonly progressLayer = new Container();
+  private readonly wordPopLayer = new Container();
   private readonly handHint = new HandHint();
+  private unitPill!: UnitSelectorPill;
   private rewardOverlay: RewardOverlay | null = null;
 
   private readonly scaffold = new Scaffold();
   private readonly idleTimer: IdleTimer;
-  private session: LearnItem[] = [];
-  private activeTier: 1 | 2 | 3 = 1;
+
+  private foodMode = false;
+  private foodSession: LearnItem[] = [];
+  private pinyinSession: FeedRoundPlan[] = [];
+  private activeUnitId = 1;
   private roundIdx = 0;
+  private totalRounds = 6;
+  private activeRound: ActiveRound | null = null;
+  private lastAnnouncedPhase: string | null = null;
+
   private locked = false;
   private finished = false;
   private destroyed = false;
@@ -108,15 +137,7 @@ export class FeedGuluScene implements V5Scene {
     this.ctx.setBackdropEdge('bg_picnic', 0x9bd7f7, 0x72b652);
     this.ctx.hud.setMode('game');
 
-    this.activeTier =
-      this.ctx.save.tierOverride ?? currentTier(FEED_ITEMS, this.ctx.save.mastery);
-    this.session = pickSession(FEED_ITEMS, this.ctx.save.mastery, {
-      size: SESSION_ROUNDS,
-      now: Date.now(),
-      tierOverride: this.activeTier,
-    });
-
-    // 1. Studio 3D clay picnic meadow + gingham cloth + sculpted wooden serving tray
+    // 1. Studio 3D clay picnic meadow + gingham cloth + wooden serving tray
     const bg = new Sprite(getTex('bg_picnic'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
@@ -145,42 +166,87 @@ export class FeedGuluScene implements V5Scene {
       this.root.addChild(hit);
     }
 
-    // 3. Top progress beans (5 round dots inside wooden pill track, zero text)
-    this.buildProgressBar();
+    // 3. Progress bar + zero-text Unit Selector pill
     this.root.addChild(this.progressLayer);
+    this.unitPill = new UnitSelectorPill(this.ctx.tweenMgr, this.ctx.sfx, (unitId) => {
+      const auto = unlockedPinyinUnit(this.ctx.save.mastery);
+      this.ctx.save.pinyinUnitOverride = unitId === auto ? undefined : unitId;
+      if (this.ctx.save.tierOverride === 1) this.ctx.save.tierOverride = 2;
+      this.ctx.persistSave();
+      this.restartWithCurrentUnit();
+    });
+    this.root.addChild(this.unitPill);
 
-    // 4. Gulu sitting cleanly on the coral gingham picnic blanket
+    // 4. Gulu + Thought bubble + Word prize pop layer
     this.buildGulu();
     this.root.addChild(this.guluWrap);
-
-    // 5. Studio 3D clay thought bubble with live soundwave ripple
     this.buildThoughtBubble();
     this.root.addChild(this.bubbleWrap);
+    this.root.addChild(this.wordPopLayer);
 
-    // 6. Grounded tray shadows -> Draggable items -> Animated drag guide hand
+    // 5. Grounded tray shadows -> Draggable items -> Hand hint
     this.root.addChild(this.trayShadowLayer);
     this.root.addChild(this.trayLayer);
     this.root.addChild(this.handHint);
 
-    // 7. Start round 1
+    this.restartWithCurrentUnit();
+  }
+
+  private restartWithCurrentUnit(): void {
+    this.roundIdx = 0;
+    this.finished = false;
+    this.lastAnnouncedPhase = null;
+    this.foodMode = this.ctx.save.tierOverride === 1;
+    const profile = AGE_PROFILES[this.ctx.save.ageBand];
+
+    if (this.foodMode) {
+      this.foodSession = pickSession(FEED_ITEMS, this.ctx.save.mastery, {
+        size: 5,
+        now: Date.now(),
+        tierOverride: 1,
+      });
+      this.totalRounds = this.foodSession.length;
+      this.unitPill.visible = false;
+    } else {
+      const unlocked = unlockedPinyinUnit(this.ctx.save.mastery);
+      this.activeUnitId = activePinyinUnit(
+        this.ctx.save.mastery,
+        this.ctx.save.ageBand,
+        this.ctx.save.pinyinUnitOverride
+      );
+      this.pinyinSession = buildFeedPinyinSession({
+        unitId: this.activeUnitId,
+        ageBand: this.ctx.save.ageBand,
+        mastery: this.ctx.save.mastery,
+        optionCount: profile.optionCount,
+      });
+      this.totalRounds = this.pinyinSession.length;
+      this.unitPill.visible = true;
+      this.unitPill.setState(this.activeUnitId, Math.max(unlocked, this.activeUnitId));
+    }
+
+    this.buildProgressBar();
     this.startRound(true);
   }
 
   private buildProgressBar(): void {
+    this.progressLayer.removeChildren();
     this.progressLayer.position.set(DESIGN_W / 2, 118);
+    const barW = this.totalRounds >= 6 ? 464 : 424;
     const track = new Graphics();
-    track.roundRect(-214, -30, 428, 68, 34).fill({ color: 0x4b7e9f, alpha: 0.18 });
+    track.roundRect(-barW / 2 - 2, -30, barW + 4, 68, 34).fill({ color: 0x4b7e9f, alpha: 0.18 });
     track
-      .roundRect(-212, -34, 424, 68, 34)
+      .roundRect(-barW / 2, -34, barW, 68, 34)
       .fill({ color: 0xc98a55 })
       .stroke({ color: 0xffe6c2, width: 5 });
-    track.roundRect(-200, -24, 400, 48, 24).fill({ color: 0xfff8ea });
+    track.roundRect(-barW / 2 + 12, -24, barW - 24, 48, 24).fill({ color: 0xfff8ea });
     this.progressLayer.addChild(track);
 
     this.beanGfx = [];
-    for (let i = 0; i < SESSION_ROUNDS; i++) {
+    const gap = this.totalRounds >= 6 ? 68 : 74;
+    for (let i = 0; i < this.totalRounds; i++) {
       const g = new Graphics();
-      g.position.set((i - (SESSION_ROUNDS - 1) / 2) * 74, 0);
+      g.position.set((i - (this.totalRounds - 1) / 2) * gap, 0);
       this.progressLayer.addChild(g);
       this.beanGfx.push(g);
     }
@@ -195,13 +261,13 @@ export class FeedGuluScene implements V5Scene {
       if (done) {
         const pts: number[] = [];
         for (let k = 0; k < 10; k++) {
-          const r = k % 2 === 0 ? 22 : 10.5;
+          const r = k % 2 === 0 ? 21 : 10;
           const a = (k * Math.PI) / 5 - Math.PI / 2;
           pts.push(Math.cos(a) * r, Math.sin(a) * r);
         }
         g.poly(pts).fill({ color: 0xffd23f }).stroke({ color: 0xee941b, width: 3 });
       } else {
-        g.circle(0, 0, current ? 15 : 12)
+        g.circle(0, 0, current ? 15 : 11.5)
           .fill({ color: current ? 0x7fd163 : 0xe5d4b2 })
           .stroke({ color: 0xffffff, width: 3 });
       }
@@ -210,13 +276,10 @@ export class FeedGuluScene implements V5Scene {
 
   private buildGulu(): void {
     this.guluWrap.position.set(GULU_X, GULU_Y);
-
-    // Soft grounded contact shadow on picnic cloth
     const shadow = new Graphics();
     shadow.ellipse(0, 170, 168, 42).fill({ color: 0x7c3e2e, alpha: 0.25 });
     this.guluWrap.addChild(shadow);
 
-    // Warm golden aura when food approaches Gulu's mouth
     this.mouthGlow.circle(0, 0, 170).fill({ color: 0xffe46b, alpha: 0.3 });
     this.mouthGlow.circle(0, 0, 134).stroke({ color: 0xffffff, alpha: 0.78, width: 8 });
     this.mouthGlow.visible = false;
@@ -226,7 +289,6 @@ export class FeedGuluScene implements V5Scene {
     this.guluWrap.addChild(this.guluSprite);
     this.setGuluPose('idle');
 
-    // Tapping Gulu replays what he wants + cute tummy bounce
     this.guluWrap.hitArea = new Circle(0, 0, 185);
     this.guluWrap.eventMode = 'static';
     this.guluWrap.cursor = 'pointer';
@@ -266,8 +328,6 @@ export class FeedGuluScene implements V5Scene {
 
   private buildThoughtBubble(): void {
     this.bubbleWrap.position.set(1305, 315);
-
-    // Subtle speaking soundwave ripple ring behind the thought bubble
     this.bubbleRipple.visible = false;
     this.bubbleWrap.addChild(this.bubbleRipple);
 
@@ -297,46 +357,58 @@ export class FeedGuluScene implements V5Scene {
     });
   }
 
-  private renderThoughtBubble(item: LearnItem): void {
+  private renderThoughtBubble(round: ActiveRound): void {
     this.bubbleContent.removeChildren();
     const profile = AGE_PROFILES[this.ctx.save.ageBand];
-    const showVisualClue =
-      profile.showPictureHint && (item.kind === 'food' || this.ctx.save.ageBand === '3-4');
 
-    if (showVisualClue) {
-      if (item.kind === 'food') {
-        const sp = new Sprite(getTex(item.artKey));
+    if (round.phase === 'food' && round.foodArtKey) {
+      if (profile.showPictureHint) {
+        const sp = new Sprite(getTex(round.foodArtKey));
         sp.anchor.set(0.5);
-        const s = 114 / Math.max(1, sp.texture.width, sp.texture.height);
-        sp.scale.set(s);
+        sp.scale.set(114 / Math.max(1, sp.texture.width, sp.texture.height));
         this.bubbleContent.addChild(sp);
       } else {
-        const letter = new Text({
-          text: item.badgeText ?? item.display,
-          style: new TextStyle({
-            fontFamily: PINYIN_FONT,
-            fontSize: 78,
-            fill: 0x5c3419,
-            stroke: { color: 0x5c3419, width: 2 },
-          }),
-        });
-        letter.anchor.set(0.5);
-        this.bubbleContent.addChild(letter);
+        this.addSpeakerIcon();
       }
-    } else {
-      const sp = new Sprite(getTex('prop_speaker'));
+    } else if (round.phase === 'word' && round.wordClue) {
+      const sp = new Sprite(getTex(round.wordClue.artKey));
       sp.anchor.set(0.5);
-      const s = 104 / Math.max(1, sp.texture.width, sp.texture.height);
-      sp.scale.set(s);
+      sp.scale.set(112 / Math.max(1, sp.texture.width, sp.texture.height));
       this.bubbleContent.addChild(sp);
+    } else if (round.phase === 'intro' || (round.phase === 'contrast' && this.ctx.save.ageBand === '3-4')) {
+      if (round.visualBadgeId && round.phase === 'intro') {
+        const badge = new Sprite(createMnemonicBadgeTexture(round.visualBadgeId));
+        badge.anchor.set(0.5);
+        badge.scale.set(0.54);
+        badge.position.set(-42, 0);
+        this.bubbleContent.addChild(badge);
+      }
+      const letter = new Text({
+        text: round.visualBadgeText ?? round.spokenText,
+        style: new TextStyle({
+          fontFamily: PINYIN_FONT,
+          fontSize: (round.visualBadgeText?.length ?? 1) > 2 ? 52 : 70,
+          fill: 0x5c3419,
+          stroke: { color: 0x5c3419, width: 2 },
+        }),
+      });
+      letter.anchor.set(0.5);
+      letter.position.set(round.phase === 'intro' ? 30 : 0, 0);
+      this.bubbleContent.addChild(letter);
+    } else {
+      this.addSpeakerIcon();
     }
 
+    this.bubbleWrap.visible = true;
     this.bubbleWrap.scale.set(0.01);
-    void this.ctx.tweenMgr.to(
-      this.bubbleWrap.scale,
-      { x: 1, y: 1 },
-      { duration: 340, ease: Ease.outBack }
-    );
+    void this.ctx.tweenMgr.to(this.bubbleWrap.scale, { x: 1, y: 1 }, { duration: 340, ease: Ease.outBack });
+  }
+
+  private addSpeakerIcon(): void {
+    const sp = new Sprite(getTex('prop_speaker'));
+    sp.anchor.set(0.5);
+    sp.scale.set(104 / Math.max(1, sp.texture.width, sp.texture.height));
+    this.bubbleContent.addChild(sp);
   }
 
   private clearSlots(): void {
@@ -344,6 +416,7 @@ export class FeedGuluScene implements V5Scene {
     this.slots = [];
     this.trayShadowLayer.removeChildren();
     this.trayLayer.removeChildren();
+    this.wordPopLayer.removeChildren();
     this.handHint.hide();
   }
 
@@ -353,7 +426,7 @@ export class FeedGuluScene implements V5Scene {
     this.mouthGlow.visible = false;
     this.scaffold.reset();
 
-    if (this.roundIdx >= this.session.length) {
+    if (this.roundIdx >= this.totalRounds) {
       this.completeSession();
       return;
     }
@@ -362,23 +435,148 @@ export class FeedGuluScene implements V5Scene {
     this.setGuluPose('idle');
     this.refreshProgressBeans();
 
-    const target = this.session[this.roundIdx]!;
     const profile = AGE_PROFILES[this.ctx.save.ageBand];
-    const distractors = pickDistractors(FEED_ITEMS, target, profile.optionCount - 1);
-    const options = [target, ...distractors].sort(() => Math.random() - 0.5);
 
-    this.renderThoughtBubble(target);
+    if (this.foodMode) {
+      const target = this.foodSession[this.roundIdx]!;
+      const distractors = pickDistractors(FEED_ITEMS, target, profile.optionCount - 1);
+      const options = [target, ...distractors].sort(() => Math.random() - 0.5);
+      this.activeRound = {
+        phase: 'food',
+        targetId: target.id,
+        spokenText: target.spokenText,
+        promptAudio: target.promptAudio,
+        sayAudio: target.sayAudio,
+        foodArtKey: target.artKey,
+      };
+      this.renderThoughtBubble(this.activeRound);
+      this.spawnSlots(
+        options.map((item) => ({
+          id: item.id,
+          display: item.display,
+          spokenText: item.spokenText,
+          artKey: item.artKey,
+          badgeText: item.badgeText,
+          sayAudio: item.sayAudio,
+          isTarget: item.id === target.id,
+        })),
+        false
+      );
+    } else {
+      const plan = this.pinyinSession[this.roundIdx]!;
+      const t = plan.target;
+      this.activeRound = {
+        phase: plan.phase,
+        targetId: t.id,
+        spokenText: t.spokenText,
+        promptAudio: plan.phase === 'word' && plan.wordClue ? plan.wordClue.promptAudio : t.sayAudio,
+        sayAudio: t.sayAudio,
+        rhymeAudio: t.rhymeAudio,
+        rhymeText: t.rhymeText,
+        visualBadgeId: t.id,
+        visualBadgeText: t.glyph,
+        wordClue: plan.wordClue,
+      };
+      this.renderThoughtBubble(this.activeRound);
+      this.spawnSlots(
+        plan.options.map((p: PinyinPhoneme) => ({
+          id: p.id,
+          display: p.glyph,
+          spokenText: p.spokenText,
+          artKey: 'prop_cookie_blank',
+          badgeText: p.glyph,
+          sayAudio: p.sayAudio,
+          rhymeAudio: p.rhymeAudio,
+          rhymeText: p.rhymeText,
+          phonemeId: p.id,
+          isTarget: p.id === t.id,
+        })),
+        plan.showMnemonicBadge
+      );
+    }
 
-    // Foods sit snugly inside the studio 3D wooden tray bed (y = 885)
+    this.idleTimer.start();
+    this.speakingPulseUntil = this.elapsed + 2600;
+    this.announceRound(isFirst);
+  }
+
+  private announceRound(isFirst: boolean): void {
+    const r = this.activeRound;
+    if (!r) return;
+    const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
+    const phaseChanged = this.lastAnnouncedPhase !== r.phase;
+    this.lastAnnouncedPhase = r.phase;
+
+    if (r.phase === 'food') {
+      if (isFirst) {
+        void this.ctx.voice.playSequence([
+          { path: 'tts-v5/v5_feed_intro.mp3', fallback: '咕噜肚子饿啦！把好吃的拖到咕噜嘴里吧！', pauseMs: 140 },
+          { path: r.promptAudio, fallback: r.spokenText, rate },
+        ]);
+      } else {
+        this.speakCurrentPrompt();
+      }
+      return;
+    }
+
+    if (r.phase === 'intro') {
+      const clips = isFirst || phaseChanged
+        ? [
+            { path: 'tts-v5/v5_feed_intro_card.mp3', fallback: '先点一点认识新朋友，再拖给咕噜尝一尝吧！', pauseMs: 120 },
+            { path: r.sayAudio, fallback: r.spokenText, rate, pauseMs: 100 },
+            ...(r.rhymeAudio ? [{ path: r.rhymeAudio, fallback: r.rhymeText ?? r.spokenText }] : []),
+          ]
+        : [
+            { path: r.sayAudio, fallback: r.spokenText, rate, pauseMs: 100 },
+            ...(r.rhymeAudio ? [{ path: r.rhymeAudio, fallback: r.rhymeText ?? r.spokenText }] : []),
+          ];
+      void this.ctx.voice.playSequence(clips);
+    } else if (r.phase === 'contrast') {
+      const clips = phaseChanged
+        ? [
+            { path: 'tts-v5/v5_feed_contrast.mp3', fallback: '双胞胎来啦！仔细听一听，喂对的那一个！', pauseMs: 140 },
+            { path: r.sayAudio, fallback: r.spokenText, rate, pauseMs: 240 },
+            { path: r.sayAudio, fallback: r.spokenText, rate },
+          ]
+        : [
+            { path: r.sayAudio, fallback: r.spokenText, rate, pauseMs: 240 },
+            { path: r.sayAudio, fallback: r.spokenText, rate },
+          ];
+      void this.ctx.voice.playSequence(clips);
+    } else if (r.phase === 'word') {
+      const clips = phaseChanged
+        ? [
+            { path: 'tts-v5/v5_feed_word.mp3', fallback: '听听这个词，找出它的拼音宝宝喂给咕噜！', pauseMs: 120 },
+            { path: r.promptAudio, fallback: r.wordClue?.word ?? r.spokenText, rate },
+          ]
+        : [{ path: r.promptAudio, fallback: r.wordClue?.word ?? r.spokenText, rate }];
+      void this.ctx.voice.playSequence(clips);
+    }
+  }
+
+  private spawnSlots(
+    entries: Array<{
+      id: string;
+      display: string;
+      spokenText: string;
+      artKey: string;
+      badgeText?: string;
+      sayAudio: string;
+      rhymeAudio?: string;
+      rhymeText?: string;
+      phonemeId?: string;
+      isTarget: boolean;
+    }>,
+    showMnemonicBadge: boolean
+  ): void {
+    const profile = AGE_PROFILES[this.ctx.save.ageBand];
     const trayY = 886;
-    const xs = options.length === 2 ? [765, 1155] : [640, 960, 1280];
+    const xs = entries.length === 2 ? [765, 1155] : [640, 960, 1280];
 
-    options.forEach((item, idx) => {
+    entries.forEach((item, idx) => {
       const hx = xs[idx]!;
       const hy = trayY;
-      const isTarget = item.id === target.id;
 
-      // Grounded shadow anchored on the wooden tray (shrinks & fades when food is lifted!)
       const trayShadow = new Graphics();
       trayShadow.ellipse(0, 0, 74, 20).fill({ color: 0x8f6232, alpha: 0.28 });
       trayShadow.position.set(hx, hy + 68);
@@ -387,28 +585,26 @@ export class FeedGuluScene implements V5Scene {
       const node = new Container();
       node.position.set(hx, hy);
 
-      // Golden hint halo (hidden until scaffold stage 2, hidden while lifted)
       const halo = new Graphics();
       halo.circle(0, 0, 108).fill({ color: 0xffe46b, alpha: 0.45 });
       halo.circle(0, 0, 104).stroke({ color: 0xffffff, width: 7, alpha: 0.92 });
       halo.visible = false;
       node.addChild(halo);
 
-      // 3D food or plump baked butter cookie sprite
       const sp = new Sprite(getTex(item.artKey));
       sp.anchor.set(0.5);
-      const targetDim = item.kind === 'food' ? 176 : 194;
-      const s = targetDim / Math.max(1, sp.texture.width, sp.texture.height);
-      sp.scale.set(s);
+      const targetDim = item.artKey === 'prop_cookie_blank' ? 194 : 176;
+      sp.scale.set(targetDim / Math.max(1, sp.texture.width, sp.texture.height));
       node.addChild(sp);
 
-      // Crisp chocolate-icing rounded lowercase pinyin letter printed cleanly on the cookie frosting
       if (item.badgeText) {
+        const len = item.badgeText.length;
+        const fontSize = len >= 4 ? 46 : len === 3 ? 54 : len === 2 ? 64 : 80;
         const txt = new Text({
           text: item.badgeText,
           style: new TextStyle({
             fontFamily: PINYIN_FONT,
-            fontSize: item.badgeText.length > 1 ? 66 : 80,
+            fontSize,
             fill: 0x5c3419,
             stroke: { color: 0x5c3419, width: 2.5 },
             dropShadow: {
@@ -425,10 +621,16 @@ export class FeedGuluScene implements V5Scene {
         node.addChild(txt);
       }
 
-      // Generous toddler touch target (220px diameter!)
-      node.hitArea = new Circle(0, 0, 110);
+      let badgeSprite: Sprite | undefined;
+      if (showMnemonicBadge && item.phonemeId) {
+        badgeSprite = new Sprite(createMnemonicBadgeTexture(item.phonemeId));
+        badgeSprite.anchor.set(0.5);
+        badgeSprite.scale.set(0.52);
+        badgeSprite.position.set(-66, -66);
+        node.addChild(badgeSprite);
+      }
 
-      // Cheerful staggered pop-in
+      node.hitArea = new Circle(0, 0, 110);
       node.scale.set(0.01);
       void this.ctx.tweenMgr.to(
         node.scale,
@@ -437,13 +639,19 @@ export class FeedGuluScene implements V5Scene {
       );
 
       const slot: FoodSlot = {
-        item,
-        isTarget,
+        id: item.id,
+        display: item.display,
+        spokenText: item.spokenText,
+        sayAudio: item.sayAudio,
+        rhymeAudio: item.rhymeAudio,
+        rhymeText: item.rhymeText,
+        isTarget: item.isTarget,
         homeX: hx,
         homeY: hy,
         node,
         trayShadow,
         halo,
+        badgeSprite,
         handle: null as unknown as DraggableHandle,
       };
 
@@ -460,39 +668,47 @@ export class FeedGuluScene implements V5Scene {
           this.ctx.sfx.play('pickup');
           this.handHint.hide();
           slot.halo.visible = false;
+          this.mouthGlow.visible = true;
+          this.mouthGlow.alpha = 0.45;
           void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 0.35 }, { duration: 120 });
         },
         onMove: (_x, y, magnet) => {
           this.idleTimer.poke();
-          // Grounded tray shadow fades & shrinks as food lifts away from the tray!
           const lift = Math.max(0, Math.min(1, (hy - y) / 220));
           slot.trayShadow.alpha = 1 - lift * 0.88;
           slot.trayShadow.scale.set(1 - lift * 0.4);
-
           if (magnet) {
             this.setGuluPose('open');
             this.mouthGlow.visible = true;
+            this.mouthGlow.alpha = 1;
           } else {
             this.setGuluPose('idle');
-            this.mouthGlow.visible = false;
+            this.mouthGlow.visible = true;
+            this.mouthGlow.alpha = 0.42;
           }
         },
         onTap: () => {
           this.ctx.sfx.unlock();
           this.idleTimer.poke();
+          this.mouthGlow.visible = false;
           this.ctx.sfx.play('pop');
           slot.trayShadow.alpha = 1;
           slot.trayShadow.scale.set(1);
-          void this.ctx.voice.play(item.sayAudio, item.spokenText, profile.speechRate);
+          if (this.activeRound?.phase === 'intro' && slot.rhymeAudio) {
+            void this.ctx.voice.playSequence([
+              { path: slot.sayAudio, fallback: slot.spokenText, rate: profile.speechRate, pauseMs: 80 },
+              { path: slot.rhymeAudio, fallback: slot.rhymeText ?? slot.spokenText },
+            ]);
+          } else {
+            void this.ctx.voice.play(slot.sayAudio, slot.spokenText, profile.speechRate);
+          }
         },
         onDrop: (hit) => {
           this.idleTimer.poke();
           this.mouthGlow.visible = false;
           if (!hit) {
             this.setGuluPose('idle');
-            if (slot.isTarget && this.scaffold.hadHint) {
-              slot.halo.visible = true;
-            }
+            if (slot.isTarget && this.scaffold.hadHint) slot.halo.visible = true;
             void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 1 }, { duration: 220 });
             void this.ctx.tweenMgr.to(slot.trayShadow.scale, { x: 1, y: 1 }, { duration: 220 });
             void slot.handle.returnHome(240);
@@ -505,56 +721,50 @@ export class FeedGuluScene implements V5Scene {
       this.trayLayer.addChild(node);
       this.slots.push(slot);
     });
-
-    this.idleTimer.start();
-    this.speakingPulseUntil = this.elapsed + 2400;
-    if (isFirst) {
-      void this.ctx.voice.playSequence([
-        { path: 'tts-v5/v5_feed_intro.mp3', fallback: '咕噜肚子饿啦！把好吃的拖到咕噜嘴里吧！', pauseMs: 140 },
-        { path: target.promptAudio, fallback: target.spokenText, rate: profile.speechRate },
-      ]);
-    } else {
-      this.speakCurrentPrompt();
-    }
   }
 
   getVoiceCandidates(): VoiceCandidate[] {
+    const wordExtra = this.activeRound?.wordClue ? [this.activeRound.wordClue.word] : [];
     return this.slots.map((s) => ({
-      token: s.item.id,
-      aliases: expandVoiceAliases(s.item.id, [
-        s.item.display,
-        s.item.spokenText,
-        s.item.badgeText ?? '',
+      token: s.id,
+      aliases: expandVoiceAliases(s.id, [
+        s.display,
+        s.spokenText,
+        ...(s.isTarget ? wordExtra : []),
       ]),
     }));
   }
 
   onVoiceCommand(token: string): void {
     if (this.locked || this.finished || this.destroyed) return;
-    const matched = this.slots.find((s) => s.item.id === token);
+    const matched = this.slots.find((s) => s.id === token);
     if (!matched) return;
     void this.handleFeedAttempt(matched);
   }
 
   private speakCurrentPrompt(): void {
-    const target = this.session[this.roundIdx];
-    if (!target) return;
+    const r = this.activeRound;
+    if (!r) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
     this.speakingPulseUntil = this.elapsed + 1800;
-    // Play crisp short pinyin consonant/vowel prompts twice with a gentle pause so young ears catch clearly!
-    if (target.tier >= 2) {
+    if (r.phase === 'intro' && r.rhymeAudio) {
       void this.ctx.voice.playSequence([
-        { path: target.promptAudio, fallback: target.spokenText, rate, pauseMs: 260 },
-        { path: target.promptAudio, fallback: target.spokenText, rate },
+        { path: r.sayAudio, fallback: r.spokenText, rate, pauseMs: 110 },
+        { path: r.rhymeAudio, fallback: r.rhymeText ?? r.spokenText },
+      ]);
+    } else if (r.phase === 'contrast') {
+      void this.ctx.voice.playSequence([
+        { path: r.promptAudio, fallback: r.spokenText, rate, pauseMs: 240 },
+        { path: r.promptAudio, fallback: r.spokenText, rate },
       ]);
     } else {
-      void this.ctx.voice.play(target.promptAudio, target.spokenText, rate);
+      void this.ctx.voice.play(r.promptAudio, r.spokenText, rate);
     }
   }
 
   private async handleFeedAttempt(slot: FoodSlot): Promise<void> {
-    if (this.locked || this.destroyed) return;
-    const target = this.session[this.roundIdx]!;
+    if (this.locked || this.destroyed || !this.activeRound) return;
+    const r = this.activeRound;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
 
     if (slot.isTarget) {
@@ -563,14 +773,13 @@ export class FeedGuluScene implements V5Scene {
       this.handHint.hide();
       slot.trayShadow.visible = false;
 
-      recordAnswer(this.ctx.save.mastery, target.id, {
+      recordAnswer(this.ctx.save.mastery, r.targetId, {
         correct: true,
         hinted: this.scaffold.hadHint,
         now: Date.now(),
       });
       this.ctx.persistSave();
 
-      // 1. Swoop food smoothly right into Gulu's open mouth
       this.setGuluPose('open');
       await Promise.all([
         this.ctx.tweenMgr.to(
@@ -578,16 +787,11 @@ export class FeedGuluScene implements V5Scene {
           { x: MOUTH_TARGET.x, y: MOUTH_TARGET.y + 18, rotation: 0 },
           { duration: 170, ease: Ease.inQuad }
         ),
-        this.ctx.tweenMgr.to(
-          slot.node.scale,
-          { x: 0.15, y: 0.15 },
-          { duration: 170, ease: Ease.inQuad }
-        ),
+        this.ctx.tweenMgr.to(slot.node.scale, { x: 0.15, y: 0.15 }, { duration: 170, ease: Ease.inQuad }),
       ]);
       if (this.destroyed) return;
       slot.node.visible = false;
 
-      // 2. Juicy chew animation (3 chomps!)
       this.setGuluPose('chew');
       this.ctx.sfx.play('chew');
       for (let i = 0; i < 3; i++) {
@@ -598,17 +802,26 @@ export class FeedGuluScene implements V5Scene {
       }
       this.guluWrap.scale.set(1);
 
-      // 3. Cute bubbly burp + happy jump + star burst + reinforcement speech!
       this.setGuluPose('happy');
       this.ctx.sfx.play('burp');
       this.ctx.sfx.play('sparkle');
       this.ctx.fx.burst(GULU_X, GULU_Y - 40, 26, 'star');
       this.ctx.fx.burst(GULU_X, GULU_Y - 10, 10, 'bubble');
 
+      if (r.phase === 'word' && r.wordClue) {
+        const prize = new Sprite(getTex(r.wordClue.artKey));
+        prize.anchor.set(0.5);
+        prize.position.set(GULU_X, GULU_Y - 135);
+        const targetS = 148 / Math.max(1, prize.texture.width, prize.texture.height);
+        prize.scale.set(0.01);
+        this.wordPopLayer.addChild(prize);
+        void this.ctx.tweenMgr.to(prize.scale, { x: targetS, y: targetS }, { duration: 320, ease: Ease.outBack });
+      }
+
       const yum = YUM_LINES[this.roundIdx % YUM_LINES.length]!;
       void this.ctx.voice.playSequence([
         { path: yum.path, fallback: yum.text, pauseMs: 100 },
-        { path: target.sayAudio, fallback: target.spokenText, rate },
+        { path: r.sayAudio, fallback: r.spokenText, rate },
       ]);
 
       this.roundIdx += 1;
@@ -628,8 +841,7 @@ export class FeedGuluScene implements V5Scene {
       if (this.destroyed) return;
       this.startRound(false);
     } else {
-      // ERRORLESS LEARNING: gentle shake + spring bounce back + progressive scaffold
-      recordAnswer(this.ctx.save.mastery, target.id, {
+      recordAnswer(this.ctx.save.mastery, r.targetId, {
         correct: false,
         hinted: false,
         now: Date.now(),
@@ -658,14 +870,16 @@ export class FeedGuluScene implements V5Scene {
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_retry.mp3', fallback: '唔？再听一次试试吧！', pauseMs: 120 },
-          { path: target.promptAudio, fallback: target.spokenText, rate },
+          { path: r.promptAudio, fallback: r.spokenText, rate },
         ]);
       } else if (stage === 'highlight' && targetSlot) {
         targetSlot.halo.visible = true;
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_hint.mp3', fallback: '看，发光的这个就是哦！', pauseMs: 120 },
-          { path: target.promptAudio, fallback: target.spokenText, rate },
+          ...(r.rhymeAudio
+            ? [{ path: r.rhymeAudio, fallback: r.rhymeText ?? r.spokenText }]
+            : [{ path: r.promptAudio, fallback: r.spokenText, rate }]),
         ]);
       } else if (stage === 'demo' && targetSlot) {
         targetSlot.halo.visible = true;
@@ -673,7 +887,7 @@ export class FeedGuluScene implements V5Scene {
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_demo.mp3', fallback: '跟着小手拖给咕噜吧！', pauseMs: 120 },
-          { path: target.promptAudio, fallback: target.spokenText, rate },
+          { path: r.promptAudio, fallback: r.spokenText, rate },
         ]);
       }
     }
@@ -701,6 +915,7 @@ export class FeedGuluScene implements V5Scene {
     this.clearSlots();
     this.bubbleWrap.visible = false;
     this.guluWrap.visible = false;
+    this.unitPill.visible = false;
     this.refreshProgressBeans();
 
     this.ctx.save.levelStars.feed_gulu = 3;
@@ -720,12 +935,14 @@ export class FeedGuluScene implements V5Scene {
   getDebugState(): FeedDebugState {
     return {
       round: this.roundIdx,
-      totalRounds: this.session.length,
-      tier: this.activeTier,
-      targetId: this.session[this.roundIdx]?.id ?? '',
+      totalRounds: this.totalRounds,
+      tier: this.foodMode ? 1 : 2,
+      unitId: this.activeUnitId,
+      phase: this.activeRound?.phase ?? 'intro',
+      targetId: this.activeRound?.targetId ?? '',
       mouth: { x: MOUTH_TARGET.x, y: MOUTH_TARGET.y },
       slots: this.slots.map((s) => ({
-        id: s.item.id,
+        id: s.id,
         isTarget: s.isTarget,
         x: s.node.x,
         y: s.node.y,
@@ -745,13 +962,11 @@ export class FeedGuluScene implements V5Scene {
     }
 
     if (this.mouthGlow.visible) {
-      const p = 1 + Math.sin(t * 7) * 0.06;
-      this.mouthGlow.scale.set(p);
+      this.mouthGlow.scale.set(1 + Math.sin(t * 7) * 0.06);
     }
 
     if (this.bubbleWrap.visible && this.bubbleWrap.scale.x > 0.9) {
       this.bubbleWrap.y = 315 + Math.sin(t * 2.2) * 7;
-      // Gentle soundwave ripple while Gulu speaks
       if (this.elapsed < this.speakingPulseUntil) {
         const cycle = (this.elapsed % 900) / 900;
         this.bubbleRipple.visible = true;
@@ -766,8 +981,7 @@ export class FeedGuluScene implements V5Scene {
 
     for (const s of this.slots) {
       if (s.halo.visible) {
-        const p = 1 + Math.sin(t * 5.2) * 0.07;
-        s.halo.scale.set(p);
+        s.halo.scale.set(1 + Math.sin(t * 5.2) * 0.07);
       }
     }
 

@@ -68,7 +68,7 @@ export function advanceStrokeProgress(
 ): number {
   if (stroke.length < 2) return 1;
   const minT = Math.max(0, currentT);
-  const maxT = Math.min(1, minT + 0.42);
+  const maxT = Math.min(1, minT + 0.28);
   let bestT = minT;
   let bestDist = Infinity;
   const steps = 20;

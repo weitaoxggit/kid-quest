@@ -3,7 +3,14 @@ import {
   advanceStrokeProgress,
   normalizeHanziMedians,
 } from './StrokeMatcher';
-import { pointAtT, projectAlongTone, sampleToneCurve } from './TonePath';
+import {
+  pointAtLaneT,
+  pointAtT,
+  projectAlongLane,
+  projectAlongTone,
+  sampleLaneCurve,
+  sampleToneCurve,
+} from './TonePath';
 
 describe('v5/learn/TonePath', () => {
   it('models the 4 Mandarin tone height contours accurately', () => {
@@ -37,6 +44,26 @@ describe('v5/learn/TonePath', () => {
     // Jumping directly from start to far end cannot cheat the middle curve
     const cheated = projectAlongTone(pointAtT(3, 1), 3, 0, 150);
     expect(cheated).toBe(0);
+  });
+
+  it('supports compact multi-track lane curves for listening discrimination', () => {
+    const lane = { x0: 460, x1: 1460, yTop: 280, yBot: 430 };
+    const curve2 = sampleLaneCurve(2, lane, 16);
+    expect(curve2).toHaveLength(17);
+    expect(curve2[0]!.y).toBeGreaterThan(curve2[16]!.y);
+    for (const p of curve2) {
+      expect(p.x).toBeGreaterThanOrEqual(lane.x0 - 2);
+      expect(p.x).toBeLessThanOrEqual(lane.x1 + 2);
+      expect(p.y).toBeGreaterThanOrEqual(lane.yTop - 25);
+      expect(p.y).toBeLessThanOrEqual(lane.yBot + 25);
+    }
+
+    let pLane = 0;
+    for (const pt of curve2) {
+      pLane = projectAlongLane(pt, 2, lane, pLane, 90);
+    }
+    expect(pLane).toBeGreaterThanOrEqual(0.95);
+    expect(pointAtLaneT(1, lane, 0.5).normHeight).toBeGreaterThan(0.7);
   });
 });
 

@@ -59,7 +59,7 @@ const mk = (tone: ToneNumber, vowel: string, marked: string, audioPath: string):
   };
 };
 
-/** 20 verified 4-tone items covering a / o / e / i / u — 100% genuine native Mandarin human recordings! */
+/** 24 verified 4-tone items covering a / o / e / i / u / ü — 100% genuine native Mandarin human recordings! */
 export const TONE_ITEMS: ToneItem[] = [
   mk(1, 'a', 'ā', 'phonics/py_a1.mp3'),
   mk(2, 'a', 'á', 'phonics/py_a2.mp3'),
@@ -81,4 +81,8 @@ export const TONE_ITEMS: ToneItem[] = [
   mk(2, 'u', 'ú', 'phonics/py_u2.mp3'),
   mk(3, 'u', 'ǔ', 'phonics/py_u3.mp3'),
   mk(4, 'u', 'ù', 'phonics/py_u4.mp3'),
+  mk(1, 'ü', 'ǖ', 'phonics/py_v1.mp3'),
+  mk(2, 'ü', 'ǘ', 'phonics/py_v2.mp3'),
+  mk(3, 'ü', 'ǚ', 'phonics/py_v3.mp3'),
+  mk(4, 'ü', 'ǜ', 'phonics/py_v4.mp3'),
 ];

@@ -9,8 +9,14 @@ export interface Point2D {
   y: number;
 }
 
+export type HandPoseKind = 'none' | 'open' | 'point' | 'pinch' | 'fist';
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function dist3(a: Landmark3D, b: Landmark3D): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
 }
 
 class LowPass {
@@ -95,11 +101,11 @@ export function countRaisedFingers(lms: Landmark3D[]): 0 | 1 | 2 | 3 | 4 | 5 {
   if (lms.length < 21) return 0;
   const wrist = lms[0]!;
   const palmCenter = lms[9]!;
-  const palmSize = Math.max(0.035, Math.hypot(wrist.x - palmCenter.x, wrist.y - palmCenter.y));
+  const palmSize = Math.max(0.035, dist3(wrist, palmCenter));
 
   let raised = 0;
 
-  // 4 long fingers: compare tip-to-wrist vs PIP-to-wrist distance (orientation invariant)
+  // 4 long fingers: compare 3D tip-to-wrist vs PIP-to-wrist distance (orientation & tilt invariant)
   const fingerPairs: Array<[number, number]> = [
     [8, 6],   // index
     [12, 10], // middle
@@ -107,10 +113,8 @@ export function countRaisedFingers(lms: Landmark3D[]): 0 | 1 | 2 | 3 | 4 | 5 {
     [20, 18], // pinky
   ];
   for (const [tipId, pipId] of fingerPairs) {
-    const tip = lms[tipId]!;
-    const pip = lms[pipId]!;
-    const tipDist = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
-    const pipDist = Math.hypot(pip.x - wrist.x, pip.y - wrist.y);
+    const tipDist = dist3(lms[tipId]!, wrist);
+    const pipDist = dist3(lms[pipId]!, wrist);
     if (tipDist > pipDist + palmSize * 0.16) {
       raised += 1;
     }
@@ -121,9 +125,9 @@ export function countRaisedFingers(lms: Landmark3D[]): 0 | 1 | 2 | 3 | 4 | 5 {
   const thumbIp = lms[3]!;
   const indexMcp = lms[5]!;
   const pinkyMcp = lms[17]!;
-  const thumbSpread = Math.hypot(thumbTip.x - indexMcp.x, thumbTip.y - indexMcp.y);
-  const tipToPinky = Math.hypot(thumbTip.x - pinkyMcp.x, thumbTip.y - pinkyMcp.y);
-  const ipToPinky = Math.hypot(thumbIp.x - pinkyMcp.x, thumbIp.y - pinkyMcp.y);
+  const thumbSpread = dist3(thumbTip, indexMcp);
+  const tipToPinky = dist3(thumbTip, pinkyMcp);
+  const ipToPinky = dist3(thumbIp, pinkyMcp);
   if (thumbSpread > palmSize * 0.48 && tipToPinky > ipToPinky + palmSize * 0.06) {
     raised += 1;
   }
@@ -133,31 +137,72 @@ export function countRaisedFingers(lms: Landmark3D[]): 0 | 1 | 2 | 3 | 4 | 5 {
 
 const PINCH_ENTER = 0.42;
 const PINCH_EXIT = 0.58;
-const FIST_ENTER = 0.85;
+const FIST_ENTER = 0.92;
 const FIST_EXIT = 1.05;
+const LONG_FINGER_PAIRS: Array<[number, number]> = [
+  [8, 6],
+  [12, 10],
+  [16, 14],
+  [20, 18],
+];
+
+function countExtendedLongFingers(lms: Landmark3D[], palmSize: number, margin: number): number {
+  const wrist = lms[0]!;
+  let count = 0;
+  for (const [tipId, pipId] of LONG_FINGER_PAIRS) {
+    if (dist3(lms[tipId]!, wrist) > dist3(lms[pipId]!, wrist) + palmSize * margin) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 /**
  * Toddler-friendly air grab detector with hysteresis:
- * triggers on EITHER thumb-index pinch OR full-hand fist grab,
- * so 3-year-olds can naturally grab cookies/fruits/shapes with their whole fist!
+ * triggers on EITHER thumb-index pinch OR full-hand fist grab (all 4 long fingers curled),
+ * NEVER false-triggering on 1-3 finger pointing or tilted open palms.
  */
 export function detectGrabState(lms: Landmark3D[], wasGrabbing: boolean): boolean {
   if (lms.length < 21) return false;
   const wrist = lms[0]!;
   const palm = lms[9]!;
-  const palmSize = Math.max(0.035, Math.hypot(wrist.x - palm.x, wrist.y - palm.y));
+  const palmSize = Math.max(0.035, dist3(wrist, palm));
 
-  const pinchRatio = Math.hypot(lms[4]!.x - lms[8]!.x, lms[4]!.y - lms[8]!.y) / palmSize;
+  const pinchRatio = dist3(lms[4]!, lms[8]!) / palmSize;
   let tipSum = 0;
   for (const tid of [8, 12, 16, 20]) {
-    tipSum += Math.hypot(lms[tid]!.x - palm.x, lms[tid]!.y - palm.y);
+    tipSum += dist3(lms[tid]!, palm);
   }
   const avgTipRatio = tipSum / 4 / palmSize;
 
   if (wasGrabbing) {
-    return pinchRatio < PINCH_EXIT || avgTipRatio < FIST_EXIT;
+    const extendedOnRelease = countExtendedLongFingers(lms, palmSize, 0.2);
+    return pinchRatio < PINCH_EXIT || (extendedOnRelease === 0 && avgTipRatio < FIST_EXIT);
   }
-  return pinchRatio < PINCH_ENTER || avgTipRatio < FIST_ENTER;
+  const extendedOnEnter = countExtendedLongFingers(lms, palmSize, 0.12);
+  return pinchRatio < PINCH_ENTER || (extendedOnEnter === 0 && avgTipRatio < FIST_ENTER);
+}
+
+/** Classifies current 21-point hand posture for crisp visual cursor & guidance feedback. */
+export function classifyHandPose(lms: Landmark3D[], isGrabbing: boolean): HandPoseKind {
+  if (lms.length < 21) return 'none';
+  const wrist = lms[0]!;
+  const palm = lms[9]!;
+  const palmSize = Math.max(0.035, dist3(wrist, palm));
+
+  if (isGrabbing) {
+    const pinchRatio = dist3(lms[4]!, lms[8]!) / palmSize;
+    const extended = countExtendedLongFingers(lms, palmSize, 0.14);
+    return pinchRatio < PINCH_EXIT && extended >= 1 ? 'pinch' : 'fist';
+  }
+
+  const indexUp = dist3(lms[8]!, wrist) > dist3(lms[6]!, wrist) + palmSize * 0.14;
+  const otherUp =
+    dist3(lms[12]!, wrist) > dist3(lms[10]!, wrist) + palmSize * 0.16 ||
+    dist3(lms[16]!, wrist) > dist3(lms[14]!, wrist) + palmSize * 0.16 ||
+    dist3(lms[20]!, wrist) > dist3(lms[18]!, wrist) + palmSize * 0.16;
+
+  return indexUp && !otherUp ? 'point' : 'open';
 }
 
 export interface FingerHoldResult {
@@ -199,6 +244,71 @@ export class FingerHoldTracker {
     this.candidate = 0;
     this.sinceMs = 0;
     this.fired = false;
+  }
+}
+
+interface PatSample {
+  t: number;
+  palm2D: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Detects an intentional forward palm "pat" (拍一拍) toward the camera:
+ * - Rapid >=18% 2D palm expansion within 55..260ms while aimed steadily (<160px drift)
+ * - Ignored while grabbing or sweeping sideways; enforces 700ms cooldown.
+ */
+export class PatDetector {
+  private history: PatSample[] = [];
+  private cooldownUntil = 0;
+
+  update(
+    lms: Landmark3D[],
+    isGrabbing: boolean,
+    x: number,
+    y: number,
+    nowMs: number
+  ): boolean {
+    if (isGrabbing || lms.length < 21) {
+      this.history.length = 0;
+      return false;
+    }
+
+    const wrist = lms[0]!;
+    const palm = lms[9]!;
+    const palm2D = Math.hypot(wrist.x - palm.x, wrist.y - palm.y);
+
+    // Prune older samples (>260ms)
+    while (this.history.length > 0 && nowMs - this.history[0]!.t > 260) {
+      this.history.shift();
+    }
+
+    let fired = false;
+    if (nowMs >= this.cooldownUntil && palm2D >= 0.08) {
+      let minBase = Infinity;
+      for (const s of this.history) {
+        const dt = nowMs - s.t;
+        if (dt >= 55 && dt <= 260 && Math.hypot(x - s.x, y - s.y) <= 160) {
+          if (s.palm2D < minBase) minBase = s.palm2D;
+        }
+      }
+      if (minBase < Infinity && palm2D >= minBase * 1.18) {
+        fired = true;
+        this.cooldownUntil = nowMs + 700;
+        this.history.length = 0;
+      }
+    }
+
+    if (!fired) {
+      this.history.push({ t: nowMs, palm2D, x, y });
+    }
+    return fired;
+  }
+
+  reset(): void {
+    this.history.length = 0;
+    this.cooldownUntil = 0;
   }
 }
 
@@ -269,11 +379,54 @@ const NATURAL_VOICE_ALIASES: Record<string, string[]> = {
   j: ['j', '鸡', '机'],
   q: ['q', '七', '期'],
   x: ['x', '西', '希'],
+  zh: ['zh', '知', '织'],
+  ch: ['ch', '吃', '痴'],
+  sh: ['sh', '诗', '狮'],
+  r: ['r', '日'],
+  z: ['z', '资', '字'],
+  c: ['c', '刺', '次'],
+  s: ['s', '思', '丝'],
+  y: ['y', '衣', '一'],
+  w: ['w', '乌', '屋'],
+  ai: ['ai', '爱', '哀'],
+  ei: ['ei', '诶'],
+  ui: ['ui', '威', '微'],
+  ao: ['ao', '熬', '奥'],
+  ou: ['ou', '欧', '藕'],
+  iu: ['iu', '优', '邮'],
+  ie: ['ie', '耶', '叶'],
+  ve: ['üe', 've', '约', '月'],
+  er: ['er', '耳', '儿'],
+  an: ['an', '安'],
+  en: ['en', '恩'],
+  in: ['in', '因', '音'],
+  un: ['un', '温'],
+  vn: ['ün', 'vn', '晕', '云'],
+  ang: ['ang', '昂'],
+  eng: ['eng', '鞥'],
+  ing: ['ing', '英', '鹰'],
+  ong: ['ong', '翁'],
+  zhi: ['zhi', '知', '织'],
+  chi: ['chi', '吃'],
+  shi: ['shi', '狮', '十'],
+  ri: ['ri', '日'],
+  zi: ['zi', '字', '紫'],
+  ci: ['ci', '刺'],
+  si: ['si', '丝', '四'],
+  yi: ['yi', '衣', '一'],
+  wu: ['wu', '屋', '五'],
+  yu: ['yu', '鱼', '雨'],
+  ye: ['ye', '叶', '椰'],
+  yue: ['yue', '月'],
+  yuan: ['yuan', '圆'],
+  yin: ['yin', '音'],
+  yun: ['yun', '云'],
+  ying: ['ying', '鹰'],
 };
 
 /** Expand an item id/letter with natural toddler Chinese speech & zh-CN ASR homophone aliases. */
 export function expandVoiceAliases(key: string, extra: string[] = []): string[] {
-  const short = key.replace(/^(init|fin)_/, '');
+  const short = key.replace(/^(init|fin|whole)_/, '');
   const list = new Set<string>(extra.filter(Boolean));
   for (const a of NATURAL_VOICE_ALIASES[key] ?? []) list.add(a);
   for (const a of NATURAL_VOICE_ALIASES[short] ?? []) list.add(a);

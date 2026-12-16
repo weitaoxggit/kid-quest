@@ -9,10 +9,19 @@ export interface ToneSample extends Point2D {
   normHeight: number;
 }
 
-const SLIDE_X0 = 430;
-const SLIDE_X1 = 1480;
-const Y_HIGH = 400;
-const Y_LOW = 745;
+export interface ToneLaneRect {
+  x0: number;
+  x1: number;
+  yTop: number;
+  yBot: number;
+}
+
+export const FULL_TONE_LANE: ToneLaneRect = {
+  x0: 430,
+  x1: 1480,
+  yTop: 400,
+  yBot: 745,
+};
 
 function quadBezier(p0: Point2D, p1: Point2D, p2: Point2D, t: number): Point2D {
   const u = 1 - t;
@@ -22,63 +31,97 @@ function quadBezier(p0: Point2D, p1: Point2D, p2: Point2D, t: number): Point2D {
   };
 }
 
-function rawPoint(tone: ToneNumber, t: number): Point2D {
+function rawLanePoint(tone: ToneNumber, lane: ToneLaneRect, t: number): Point2D {
   const ct = Math.max(0, Math.min(1, t));
+  const h = lane.yBot - lane.yTop;
   switch (tone) {
     case 1:
       // Tone 1 (一声平 —): high level flight with tiny joyful arch
       return {
-        x: SLIDE_X0 + (SLIDE_X1 - SLIDE_X0) * ct,
-        y: 432 - Math.sin(ct * Math.PI) * 10,
+        x: lane.x0 + (lane.x1 - lane.x0) * ct,
+        y: lane.yTop + h * 0.1 - Math.sin(ct * Math.PI) * Math.min(10, h * 0.04),
       };
     case 2:
       // Tone 2 (二声扬 ╱): rising hill from low-left to high-right
       return quadBezier(
-        { x: SLIDE_X0, y: 715 },
-        { x: 980, y: 635 },
-        { x: SLIDE_X1, y: 405 },
+        { x: lane.x0, y: lane.yBot - h * 0.08 },
+        { x: lane.x0 + (lane.x1 - lane.x0) * 0.52, y: lane.yBot - h * 0.32 },
+        { x: lane.x1, y: lane.yTop + h * 0.04 },
         ct
       );
     case 3:
       // Tone 3 (三声拐弯 ∨): dip deep into cozy valley then climb back up!
       return quadBezier(
-        { x: SLIDE_X0, y: 505 },
-        { x: 955, y: 975 },
-        { x: SLIDE_X1, y: 448 },
+        { x: lane.x0, y: lane.yTop + h * 0.3 },
+        { x: lane.x0 + (lane.x1 - lane.x0) * 0.5, y: lane.yBot + h * 0.65 },
+        { x: lane.x1, y: lane.yTop + h * 0.14 },
         ct
       );
     case 4:
       // Tone 4 (四声降 ╲): thrilling downhill slide from high-left to low-right!
       return quadBezier(
-        { x: SLIDE_X0, y: 405 },
-        { x: 960, y: 515 },
-        { x: SLIDE_X1, y: 725 },
+        { x: lane.x0, y: lane.yTop + h * 0.04 },
+        { x: lane.x0 + (lane.x1 - lane.x0) * 0.5, y: lane.yTop + h * 0.34 },
+        { x: lane.x1, y: lane.yBot - h * 0.06 },
         ct
       );
   }
 }
 
-export function pointAtT(tone: ToneNumber, t: number): ToneSample {
+export function pointAtLaneT(tone: ToneNumber, lane: ToneLaneRect, t: number): ToneSample {
   const ct = Math.max(0, Math.min(1, t));
-  const p = rawPoint(tone, ct);
-  const pNext = rawPoint(tone, Math.min(1, ct + 0.02));
-  const pPrev = rawPoint(tone, Math.max(0, ct - 0.02));
+  const p = rawLanePoint(tone, lane, ct);
+  const pNext = rawLanePoint(tone, lane, Math.min(1, ct + 0.02));
+  const pPrev = rawLanePoint(tone, lane, Math.max(0, ct - 0.02));
   const angle = Math.atan2(pNext.y - pPrev.y, pNext.x - pPrev.x);
-  const normHeight = Math.max(0, Math.min(1, (Y_LOW - p.y) / (Y_LOW - Y_HIGH)));
+  const span = Math.max(1, lane.yBot - lane.yTop);
+  const normHeight = Math.max(0, Math.min(1, (lane.yBot - p.y) / span));
   return { x: p.x, y: p.y, angle, normHeight };
 }
 
-export function sampleToneCurve(tone: ToneNumber, steps = 40): ToneSample[] {
+export function sampleLaneCurve(tone: ToneNumber, lane: ToneLaneRect, steps = 40): ToneSample[] {
   const out: ToneSample[] = [];
   for (let i = 0; i <= steps; i++) {
-    out.push(pointAtT(tone, i / steps));
+    out.push(pointAtLaneT(tone, lane, i / steps));
   }
   return out;
 }
 
+export function projectAlongLane(
+  pt: Point2D,
+  tone: ToneNumber,
+  lane: ToneLaneRect,
+  currentT: number,
+  corridorPx = 150
+): number {
+  const minT = Math.max(0, currentT);
+  const maxT = Math.min(1, minT + 0.24);
+  let bestT = minT;
+  let bestDist = Infinity;
+  const samples = 24;
+  for (let i = 0; i <= samples; i++) {
+    const t = minT + ((maxT - minT) * i) / samples;
+    const sp = rawLanePoint(tone, lane, t);
+    const d = Math.hypot(pt.x - sp.x, pt.y - sp.y);
+    if (d <= corridorPx && d < bestDist) {
+      bestDist = d;
+      bestT = t;
+    }
+  }
+  return bestDist <= corridorPx ? Math.max(currentT, bestT) : currentT;
+}
+
+export function pointAtT(tone: ToneNumber, t: number): ToneSample {
+  return pointAtLaneT(tone, FULL_TONE_LANE, t);
+}
+
+export function sampleToneCurve(tone: ToneNumber, steps = 40): ToneSample[] {
+  return sampleLaneCurve(tone, FULL_TONE_LANE, steps);
+}
+
 /**
  * Forgiving magnetic projection along a tone slide curve:
- * - Searches forward within `[currentT, min(1, currentT + 0.34)]` so kids must follow the curve
+ * - Searches forward within `[currentT, min(1, currentT + 0.24)]` so kids must follow the curve
  * - Generous `corridorPx` (default 150) keeps sliding silky even with wobbly 3-year-old fingers
  */
 export function projectAlongTone(
@@ -87,19 +130,5 @@ export function projectAlongTone(
   currentT: number,
   corridorPx = 150
 ): number {
-  const minT = Math.max(0, currentT);
-  const maxT = Math.min(1, minT + 0.34);
-  let bestT = minT;
-  let bestDist = Infinity;
-  const samples = 24;
-  for (let i = 0; i <= samples; i++) {
-    const t = minT + ((maxT - minT) * i) / samples;
-    const sp = rawPoint(tone, t);
-    const d = Math.hypot(pt.x - sp.x, pt.y - sp.y);
-    if (d <= corridorPx && d < bestDist) {
-      bestDist = d;
-      bestT = t;
-    }
-  }
-  return bestDist <= corridorPx ? Math.max(currentT, bestT) : currentT;
+  return projectAlongLane(pt, tone, FULL_TONE_LANE, currentT, corridorPx);
 }

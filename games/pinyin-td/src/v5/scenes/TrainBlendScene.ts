@@ -1,6 +1,10 @@
 import { Circle, Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
+import {
+  markedToneFinal,
+  toneMatchedFinalAudio,
+  type BlendItem,
+} from '../content/pinyinCurriculum';
 import { pickNextSticker } from '../content/stickers';
-import { audioForFinal, TRAIN_ITEMS, type TrainItem } from '../content/trainItems';
 import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES } from '../core/Save';
@@ -8,40 +12,54 @@ import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
 import { expandVoiceAliases, type VoiceCandidate } from '../input/GestureMath';
 import { recordAnswer } from '../learn/Mastery';
-import { IdleTimer, Scaffold } from '../learn/Scaffold';
 import {
-  makeDraggable,
-  type DraggableHandle,
-  type DropTarget,
-} from '../ui/DragController';
+  activePinyinUnit,
+  applyJqxUStripRule,
+  buildTrainPinyinSession,
+  unlockedPinyinUnit,
+  type TrainPhase,
+  type TrainRoundPlan,
+} from '../learn/PinyinSession';
+import { IdleTimer, Scaffold } from '../learn/Scaffold';
+import { makeDraggable, type DraggableHandle, type DropTarget } from '../ui/DragController';
 import { HandHint } from '../ui/HandHint';
+import { createCryingUTearsTexture } from '../ui/PinyinArtBadge';
+import { UnitSelectorPill } from '../ui/UnitSelectorPill';
 import type { AppContext } from './AppContext';
 import { RewardOverlay } from './RewardOverlay';
 
 const PINYIN_FONT = "'Comic Sans MS', 'ZCOOL KuaiLe', 'PingFang SC', sans-serif";
-const SESSION_ROUNDS = 5;
-const ENGINE_X = 650;
+const ENGINE_X = 560;
 const TRACK_Y = 758;
-const HITCH_SNAP_X = 986;
-const HITCH_SNAP_Y = 678;
-const HITCH_TARGET: DropTarget = { id: 'train_hitch', x: HITCH_SNAP_X, y: HITCH_SNAP_Y };
+const HITCH_1_X = 896;
+const HITCH_2_X = 1152;
+const HITCH_Y = 678;
 const MAGNET_RADIUS = 250;
 const CAR_KEYS = ['train_car_blue', 'train_car_coral', 'train_car_mint'] as const;
 
 interface CarSlot {
-  finalLetter: string;
+  choiceKey: string;
+  label: string;
+  audioPath: string;
   isTarget: boolean;
   homeX: number;
   homeY: number;
   node: Container;
   shelfShadow: Graphics;
   halo: Graphics;
+  labelText: Text;
+  tearsSprite?: Sprite;
   handle: DraggableHandle;
 }
 
 export interface TrainDebugState {
   round: number;
   totalRounds: number;
+  unitId: number;
+  phase: TrainPhase;
+  stepInRound: number;
+  needsMedial: boolean;
+  juxTransform: boolean;
   syllable: string;
   hitch: { x: number; y: number };
   slots: { final: string; isTarget: boolean; x: number; y: number }[];
@@ -51,9 +69,11 @@ export interface TrainDebugState {
 
 /**
  * Stop 2: "Pinyin Train" (拼音小火车)
- * - Verb: Drag the matching vowel carriage onto the consonant steam locomotive's brass hitch
- * - On couple: magnetic CLANK -> engine speaks consonant -> carriage speaks vowel -> fused syllable + 3D picture -> train whistles & chugs off!
- * - Zero text UI, 3-stage errorless scaffold, 6s idle reminder, Leitner mastery, sticker reward
+ * Deepened 3-Phase Blending Adventure:
+ * - Carriage audio & tone labels strictly match the target tone (no 1st-tone mismatch)
+ * - Phase 1 ('two'): Two-letter bumper-collision blending + 3D prize jumps aboard
+ * - Phase 2 ('rule_or_three'): j/q/x + ü tear-drop sparkle transform & 3-letter medial + final dual coupling
+ * - Phase 3 ('word_train'): 2-syllable compound word express train finale!
  */
 export class TrainBlendScene implements V5Scene {
   readonly name = 'train';
@@ -80,12 +100,19 @@ export class TrainBlendScene implements V5Scene {
   private readonly carLayer = new Container();
   private readonly steamLayer = new Container();
   private readonly handHint = new HandHint();
+  private unitPill!: UnitSelectorPill;
   private rewardOverlay: RewardOverlay | null = null;
 
   private readonly scaffold = new Scaffold();
   private readonly idleTimer: IdleTimer;
-  private session: TrainItem[] = [];
+  private session: TrainRoundPlan[] = [];
+  private activeUnitId = 8;
   private roundIdx = 0;
+  private wordPartIdx = 0; // 0 or 1 inside word_train
+  private stepInRound = 0; // 0 = medial (if 3-letter) or final; 1 = final after medial
+  private activeHitchTarget: DropTarget = { id: 'train_hitch_1', x: HITCH_1_X, y: HITCH_Y };
+  private coupledCars: Container[] = [];
+
   private locked = false;
   private finished = false;
   private destroyed = false;
@@ -104,60 +131,73 @@ export class TrainBlendScene implements V5Scene {
     this.ctx.setBackdropEdge('bg_train', 0x9bd7f7, 0x72b652);
     this.ctx.hud.setMode('game');
 
-    this.session = this.pickTrainSession();
-
-    // 1. Studio 3D clay meadow + railway track + wooden siding shelf
     const bg = new Sprite(getTex('bg_train'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Progress beans at top
     this.buildProgressBar();
     this.root.addChild(this.progressLayer);
 
-    // 3. Steam puffs & train group
+    this.unitPill = new UnitSelectorPill(this.ctx.tweenMgr, this.ctx.sfx, (unitId) => {
+      const auto = unlockedPinyinUnit(this.ctx.save.mastery);
+      this.ctx.save.pinyinUnitOverride = unitId === auto ? undefined : unitId;
+      this.ctx.persistSave();
+      this.restartSession();
+    });
+    this.root.addChild(this.unitPill);
+
     this.root.addChild(this.steamLayer);
     this.buildTrainEngine();
     this.root.addChild(this.trainGroup);
 
-    // 4. Thought bubble showing target picture / speaker clue (tappable to replay)
     this.buildThoughtBubble();
     this.root.addChild(this.bubbleWrap);
 
-    // 5. Fused syllable celebration badge (appears after coupling!)
-    this.blendBanner.position.set(860, 355);
+    this.blendBanner.position.set(880, 345);
     this.blendBanner.visible = false;
     this.root.addChild(this.blendBanner);
 
-    // 6. Grounded carriage shelf shadows -> draggable vowel carriages -> pointing hand
     this.root.addChild(this.shelfShadowLayer);
     this.root.addChild(this.carLayer);
     this.root.addChild(this.handHint);
 
+    this.restartSession();
+  }
+
+  private restartSession(): void {
+    const unlocked = unlockedPinyinUnit(this.ctx.save.mastery);
+    this.activeUnitId = activePinyinUnit(
+      this.ctx.save.mastery,
+      this.ctx.save.ageBand,
+      this.ctx.save.pinyinUnitOverride
+    );
+    this.session = buildTrainPinyinSession({
+      unitId: this.activeUnitId,
+      ageBand: this.ctx.save.ageBand,
+      mastery: this.ctx.save.mastery,
+    });
+    this.unitPill.setState(this.activeUnitId, Math.max(unlocked, this.activeUnitId));
+    this.roundIdx = 0;
+    this.finished = false;
     this.startRound(true);
   }
 
-  private pickTrainSession(): TrainItem[] {
-    const mastery = this.ctx.save.mastery;
-    // Prioritize unmastered & least-recently-seen syllables
-    const sorted = [...TRAIN_ITEMS].sort((a, b) => {
-      const ma = mastery[a.id];
-      const mb = mastery[b.id];
-      const ba = ma?.box ?? -1;
-      const bb = mb?.box ?? -1;
-      if (ba !== bb) return ba - bb;
-      return (ma?.last ?? 0) - (mb?.last ?? 0);
-    });
-    const pool = sorted.slice(0, Math.min(8, sorted.length));
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  private currentPlan(): TrainRoundPlan | undefined {
+    return this.session[this.roundIdx];
+  }
+
+  private currentBlendItem(): BlendItem | undefined {
+    const plan = this.currentPlan();
+    if (!plan) return undefined;
+    if (plan.phase === 'word_train' && plan.pair) {
+      return plan.pair.parts[this.wordPartIdx] ?? plan.pair.parts[0];
     }
-    return pool.slice(0, SESSION_ROUNDS);
+    return plan.item;
   }
 
   private buildProgressBar(): void {
+    this.progressLayer.removeChildren();
     this.progressLayer.position.set(DESIGN_W / 2, 118);
     const track = new Graphics();
     track.roundRect(-214, -30, 428, 68, 34).fill({ color: 0x4b7e9f, alpha: 0.18 });
@@ -169,9 +209,10 @@ export class TrainBlendScene implements V5Scene {
     this.progressLayer.addChild(track);
 
     this.beanGfx = [];
-    for (let i = 0; i < SESSION_ROUNDS; i++) {
+    const total = 5;
+    for (let i = 0; i < total; i++) {
       const g = new Graphics();
-      g.position.set((i - (SESSION_ROUNDS - 1) / 2) * 74, 0);
+      g.position.set((i - (total - 1) / 2) * 74, 0);
       this.progressLayer.addChild(g);
       this.beanGfx.push(g);
     }
@@ -203,32 +244,26 @@ export class TrainBlendScene implements V5Scene {
     this.trainGroup.position.set(0, 0);
     this.engineWrap.position.set(ENGINE_X, TRACK_Y);
 
-    // Pulsing hitch landing slot ring right behind locomotive's brass hook
-    this.hitchGlow.position.set(HITCH_SNAP_X - ENGINE_X, HITCH_SNAP_Y - TRACK_Y);
+    this.hitchGlow.position.set(HITCH_1_X - ENGINE_X, HITCH_Y - TRACK_Y);
     this.hitchGlow
       .roundRect(-132, -88, 264, 176, 36)
       .fill({ color: 0xffe46b, alpha: 0.24 })
       .stroke({ color: 0xfff8d6, width: 7, alpha: 0.9 });
     this.engineWrap.addChild(this.hitchGlow);
 
-    // Rail contact shadow
     const shadow = new Graphics();
     shadow.ellipse(-10, 6, 185, 22).fill({ color: 0x5c4228, alpha: 0.3 });
     this.engineWrap.addChild(shadow);
 
-    // Studio 3D clay steam locomotive
     const engineSp = new Sprite(getTex('train_engine'));
     engineSp.anchor.set(0.5, 0.96);
-    const eScale = 440 / Math.max(1, engineSp.texture.width);
-    engineSp.scale.set(eScale);
+    engineSp.scale.set(440 / Math.max(1, engineSp.texture.width));
     this.engineWrap.addChild(engineSp);
 
-    // Consonant letter centered cleanly inside the locomotive's sculpted cream side plaque!
     this.engineLabel.anchor.set(0.5);
     this.engineLabel.position.set(-54, -148);
     this.engineWrap.addChild(this.engineLabel);
 
-    // Tapping engine toots whistle and speaks initial + target syllable
     this.engineWrap.hitArea = new Circle(-20, -140, 175);
     this.engineWrap.eventMode = 'static';
     this.engineWrap.cursor = 'pointer';
@@ -237,7 +272,7 @@ export class TrainBlendScene implements V5Scene {
       if (this.locked || this.finished) return;
       this.idleTimer.poke();
       this.ctx.sfx.play('whistle');
-      this.spawnSteamPuff(ENGINE_X - 96, TRACK_Y - 285);
+      this.spawnSteamPuff(this.trainGroup.x + ENGINE_X - 96, TRACK_Y - 285);
       this.speakCurrentPrompt();
     });
 
@@ -245,7 +280,7 @@ export class TrainBlendScene implements V5Scene {
   }
 
   private buildThoughtBubble(): void {
-    this.bubbleWrap.position.set(1175, 315);
+    this.bubbleWrap.position.set(1235, 315);
     this.bubbleRipple.visible = false;
     this.bubbleWrap.addChild(this.bubbleRipple);
 
@@ -269,32 +304,24 @@ export class TrainBlendScene implements V5Scene {
     });
   }
 
-  private renderThoughtBubble(item: TrainItem): void {
+  private renderThoughtBubble(item: BlendItem, pairArtKey?: string): void {
     this.bubbleContent.removeChildren();
     const profile = AGE_PROFILES[this.ctx.save.ageBand];
-
-    if (profile.showPictureHint) {
-      // Picture clue + subtle speaker icon for 3–5 yr olds
-      const sp = new Sprite(getTex(item.artKey));
+    if (profile.showPictureHint || pairArtKey) {
+      const sp = new Sprite(getTex(pairArtKey ?? item.artKey));
       sp.anchor.set(0.5);
-      const s = 112 / Math.max(1, sp.texture.width, sp.texture.height);
-      sp.scale.set(s);
+      sp.scale.set(112 / Math.max(1, sp.texture.width, sp.texture.height));
       this.bubbleContent.addChild(sp);
     } else {
       const sp = new Sprite(getTex('prop_speaker'));
       sp.anchor.set(0.5);
-      const s = 104 / Math.max(1, sp.texture.width, sp.texture.height);
-      sp.scale.set(s);
+      sp.scale.set(104 / Math.max(1, sp.texture.width, sp.texture.height));
       this.bubbleContent.addChild(sp);
     }
 
     this.bubbleWrap.visible = true;
     this.bubbleWrap.scale.set(0.01);
-    void this.ctx.tweenMgr.to(
-      this.bubbleWrap.scale,
-      { x: 1, y: 1 },
-      { duration: 340, ease: Ease.outBack }
-    );
+    void this.ctx.tweenMgr.to(this.bubbleWrap.scale, { x: 1, y: 1 }, { duration: 340, ease: Ease.outBack });
   }
 
   private clearSlots(): void {
@@ -305,11 +332,22 @@ export class TrainBlendScene implements V5Scene {
     this.handHint.hide();
   }
 
+  private clearCoupledCars(): void {
+    for (const c of this.coupledCars) {
+      if (c.parent) c.parent.removeChild(c);
+      c.destroy({ children: true });
+    }
+    this.coupledCars = [];
+  }
+
   private startRound(isFirst: boolean): void {
     if (this.destroyed) return;
     this.clearSlots();
+    this.clearCoupledCars();
     this.blendBanner.visible = false;
     this.scaffold.reset();
+    this.wordPartIdx = 0;
+    this.stepInRound = 0;
 
     if (this.roundIdx >= this.session.length) {
       this.completeSession();
@@ -318,31 +356,76 @@ export class TrainBlendScene implements V5Scene {
 
     this.locked = false;
     this.refreshProgressBeans();
-    const item = this.session[this.roundIdx]!;
-    const profile = AGE_PROFILES[this.ctx.save.ageBand];
+    const plan = this.currentPlan()!;
+    const item = this.currentBlendItem()!;
 
-    // Roll locomotive cleanly onto the track
+    this.trainGroup.visible = true;
     this.trainGroup.x = isFirst ? 0 : 900;
     this.engineWrap.position.set(ENGINE_X, TRACK_Y);
     this.engineLabel.text = item.initial;
-    this.hitchGlow.visible = true;
-    this.hitchGlow.alpha = 0.65;
     if (!isFirst) {
       void this.ctx.tweenMgr.to(this.trainGroup, { x: 0 }, { duration: 480, ease: Ease.outBack });
     }
 
-    this.renderThoughtBubble(item);
+    this.renderThoughtBubble(item, plan.phase === 'word_train' ? plan.pair?.artKey : undefined);
+    this.setupSubStep(item, isFirst);
+  }
 
-    // Build 2 or 3 colorful clay vowel carriages on the wooden siding shelf (y = 918)
-    const distractors = item.distractorFinals.slice(0, profile.optionCount - 1);
-    const finals = [item.final, ...distractors].sort(() => Math.random() - 0.5);
+  private setupSubStep(item: BlendItem, isFirstRoundEntry = false): void {
+    this.clearSlots();
+    this.scaffold.reset();
+    const profile = AGE_PROFILES[this.ctx.save.ageBand];
+    const isMedialStep = Boolean(item.medial) && this.stepInRound === 0;
+
+    // Update active hitch position behind engine or behind attached medial car
+    const hitchLocalX = isMedialStep || !item.medial ? HITCH_1_X : HITCH_2_X;
+    this.activeHitchTarget = {
+      id: isMedialStep || !item.medial ? 'train_hitch_1' : 'train_hitch_2',
+      x: this.trainGroup.x + hitchLocalX,
+      y: HITCH_Y,
+    };
+    this.hitchGlow.position.set(hitchLocalX - ENGINE_X, HITCH_Y - TRACK_Y);
+    this.hitchGlow.visible = true;
+    this.hitchGlow.alpha = 0.7;
+
+    let choices: Array<{ key: string; label: string; audio: string; isTarget: boolean; cryingU: boolean }> = [];
+    if (isMedialStep && item.medial) {
+      const altMedials = ['i', 'u', 'ü'].filter((m) => m !== item.medial);
+      const pickedAlt = altMedials.slice(0, profile.optionCount - 1);
+      choices = [item.medial, ...pickedAlt].map((m) => ({
+        key: m,
+        label: m,
+        audio: toneMatchedFinalAudio(m, 1),
+        isTarget: m === item.medial,
+        cryingU: false,
+      }));
+    } else {
+      const distractors = item.distractorFinals.slice(0, profile.optionCount - 1);
+      choices = [
+        {
+          key: item.final,
+          label: item.markedFinal,
+          audio: item.finalAudio,
+          isTarget: true,
+          cryingU: Boolean(item.isJqxU),
+        },
+        ...distractors.map((d) => ({
+          key: d.rawFinal,
+          label: d.label,
+          audio: d.audio,
+          isTarget: false,
+          cryingU: Boolean((item.initial === 'j' || item.initial === 'q' || item.initial === 'x') && d.rawFinal === 'ü'),
+        })),
+      ];
+    }
+    choices.sort(() => Math.random() - 0.5);
+
     const shelfY = 916;
-    const xs = finals.length === 2 ? [765, 1155] : [655, 960, 1265];
+    const xs = choices.length === 2 ? [765, 1155] : [655, 960, 1265];
 
-    finals.forEach((f, idx) => {
+    choices.forEach((choice, idx) => {
       const hx = xs[idx]!;
       const hy = shelfY;
-      const isTarget = f === item.final;
 
       const shelfShadow = new Graphics();
       shelfShadow.ellipse(0, 0, 96, 18).fill({ color: 0x8f6232, alpha: 0.25 });
@@ -363,22 +446,30 @@ export class TrainBlendScene implements V5Scene {
       const carKey = CAR_KEYS[idx % CAR_KEYS.length]!;
       const carSp = new Sprite(getTex(carKey));
       carSp.anchor.set(0.5);
-      const cScale = 236 / Math.max(1, carSp.texture.width);
-      carSp.scale.set(cScale);
+      carSp.scale.set(236 / Math.max(1, carSp.texture.width));
       node.addChild(carSp);
 
-      const txt = new Text({
-        text: f,
+      const labelText = new Text({
+        text: choice.label,
         style: new TextStyle({
           fontFamily: PINYIN_FONT,
-          fontSize: 72,
+          fontSize: choice.label.length >= 3 ? 58 : 72,
           fill: 0x5c3419,
           stroke: { color: 0x5c3419, width: 2.5 },
         }),
       });
-      txt.anchor.set(0.5);
-      txt.position.set(4, -6);
-      node.addChild(txt);
+      labelText.anchor.set(0.5);
+      labelText.position.set(4, -6);
+      node.addChild(labelText);
+
+      let tearsSprite: Sprite | undefined;
+      if (choice.cryingU) {
+        tearsSprite = new Sprite(createCryingUTearsTexture());
+        tearsSprite.anchor.set(0.5);
+        tearsSprite.position.set(4, -56);
+        tearsSprite.scale.set(0.9);
+        node.addChild(tearsSprite);
+      }
 
       node.hitArea = new Circle(0, 0, 115);
       node.scale.set(0.01);
@@ -389,13 +480,17 @@ export class TrainBlendScene implements V5Scene {
       );
 
       const slot: CarSlot = {
-        finalLetter: f,
-        isTarget,
+        choiceKey: choice.key,
+        label: choice.label,
+        audioPath: choice.audio,
+        isTarget: choice.isTarget,
         homeX: hx,
         homeY: hy,
         node,
         shelfShadow,
         halo,
+        labelText,
+        tearsSprite,
         handle: null as unknown as DraggableHandle,
       };
 
@@ -403,7 +498,7 @@ export class TrainBlendScene implements V5Scene {
         homeX: hx,
         homeY: hy,
         magnetRadius: MAGNET_RADIUS,
-        getTargets: () => [HITCH_TARGET],
+        getTargets: () => [this.activeHitchTarget],
         tweenMgr: this.ctx.tweenMgr,
         isEnabled: () => !this.locked && !this.finished,
         onLift: () => {
@@ -427,7 +522,8 @@ export class TrainBlendScene implements V5Scene {
           this.ctx.sfx.play('pop');
           slot.shelfShadow.alpha = 1;
           slot.shelfShadow.scale.set(1);
-          void this.ctx.voice.play(audioForFinal(f), f, profile.speechRate);
+          // Tone-matched carriage tap audio!
+          void this.ctx.voice.play(slot.audioPath, slot.label, profile.speechRate);
         },
         onDrop: (hit) => {
           this.idleTimer.poke();
@@ -449,10 +545,21 @@ export class TrainBlendScene implements V5Scene {
 
     this.idleTimer.start();
     this.speakingPulseUntil = this.elapsed + 2400;
-    if (isFirst) {
+
+    if (isFirstRoundEntry) {
       void this.ctx.voice.playSequence([
         { path: 'tts-v5/v5_train_intro.mp3', fallback: '呜呜！把正确的韵母车厢挂到火车头上吧！', pauseMs: 120 },
-        { path: item.syllableAudio, fallback: item.spokenHint, rate: profile.speechRate },
+        { path: item.syllableAudio, fallback: item.wordHint, rate: profile.speechRate },
+      ]);
+    } else if (isMedialStep) {
+      void this.ctx.voice.playSequence([
+        { path: 'tts-v5/v5_py_three_step1.mp3', fallback: '先挂上中间的介母小车厢！', pauseMs: 100 },
+        { path: item.syllableAudio, fallback: item.wordHint, rate: profile.speechRate },
+      ]);
+    } else if (item.medial && this.stepInRound === 1) {
+      void this.ctx.voice.playSequence([
+        { path: 'tts-v5/v5_py_three_step2.mp3', fallback: '再挂上响亮的韵母大车厢！', pauseMs: 100 },
+        { path: item.finalAudio, fallback: item.markedFinal, rate: profile.speechRate },
       ]);
     } else {
       this.speakCurrentPrompt();
@@ -460,42 +567,48 @@ export class TrainBlendScene implements V5Scene {
   }
 
   getVoiceCandidates(): VoiceCandidate[] {
-    const item = this.session[this.roundIdx];
+    const item = this.currentBlendItem();
     if (!item) return [];
     const out: VoiceCandidate[] = this.slots.map((s) => ({
-      token: s.finalLetter,
-      aliases: expandVoiceAliases(s.finalLetter, [s.finalLetter]),
+      token: s.choiceKey,
+      aliases: expandVoiceAliases(s.choiceKey, [s.choiceKey, s.label]),
     }));
-    // Also match spoken target word/syllable directly to reward reading aloud!
-    out.push({
-      token: item.final,
-      aliases: [item.syllable, item.markedSyllable, item.wordHint, item.spokenHint].filter(Boolean),
-    });
+    const targetChoice = this.slots.find((s) => s.isTarget);
+    if (targetChoice) {
+      out.push({
+        token: targetChoice.choiceKey,
+        aliases: [item.syllable, item.markedSyllable, item.wordHint].filter(Boolean),
+      });
+    }
     return out;
   }
 
   onVoiceCommand(token: string): void {
     if (this.locked || this.finished || this.destroyed) return;
-    const matched = this.slots.find((s) => s.finalLetter === token);
+    const matched = this.slots.find((s) => s.choiceKey === token);
     if (!matched) return;
     void this.handleCoupleAttempt(matched);
   }
 
   private speakCurrentPrompt(): void {
-    const item = this.session[this.roundIdx];
+    const item = this.currentBlendItem();
     if (!item) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
     this.speakingPulseUntil = this.elapsed + 1800;
-    void this.ctx.voice.playSequence([
-      { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 90 },
-      { path: item.finalAudio, fallback: item.final, rate, pauseMs: 130 },
-      { path: item.syllableAudio, fallback: item.spokenHint, rate },
-    ]);
+    const seq = [
+      { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 80 },
+      ...(item.medialAudio ? [{ path: item.medialAudio, fallback: item.medial ?? '', rate, pauseMs: 80 }] : []),
+      { path: item.finalAudio, fallback: item.markedFinal, rate, pauseMs: 120 },
+      { path: item.syllableAudio, fallback: item.wordHint, rate },
+    ];
+    void this.ctx.voice.playSequence(seq);
   }
 
   private async handleCoupleAttempt(slot: CarSlot): Promise<void> {
     if (this.locked || this.destroyed) return;
-    const item = this.session[this.roundIdx]!;
+    const plan = this.currentPlan();
+    const item = this.currentBlendItem();
+    if (!plan || !item) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
 
     if (slot.isTarget) {
@@ -505,6 +618,58 @@ export class TrainBlendScene implements V5Scene {
       this.hitchGlow.visible = false;
       slot.shelfShadow.visible = false;
 
+      const isMedialStep = Boolean(item.medial) && this.stepInRound === 0;
+      const targetLocalX = isMedialStep || !item.medial ? HITCH_1_X : HITCH_2_X;
+
+      // 1. Snap carriage into trainGroup & run bumper-collision fuse effect!
+      this.ctx.sfx.play('clank');
+      this.ctx.fx.burst(this.trainGroup.x + targetLocalX, HITCH_Y, 22, 'star');
+      await Promise.all([
+        this.ctx.tweenMgr.to(
+          slot.node,
+          { x: this.trainGroup.x + targetLocalX, y: HITCH_Y, rotation: 0 },
+          { duration: 170, ease: Ease.outBack }
+        ),
+        this.ctx.tweenMgr.to(slot.node.scale, { x: 1.15, y: 1.15 }, { duration: 170, ease: Ease.outBack }),
+      ]);
+      if (this.destroyed) return;
+
+      this.carLayer.removeChild(slot.node);
+      slot.node.x = targetLocalX;
+      this.trainGroup.addChild(slot.node);
+      this.coupledCars.push(slot.node);
+      slot.handle.destroy();
+
+      // Bumper bounce: locomotive bumps back slightly then locks forward
+      await this.ctx.tweenMgr.to(this.engineWrap, { x: ENGINE_X + 18 }, { duration: 85, ease: Ease.outQuad });
+      if (this.destroyed) return;
+      await this.ctx.tweenMgr.to(this.engineWrap, { x: ENGINE_X }, { duration: 120, ease: Ease.outBack });
+      if (this.destroyed) return;
+
+      // If 3-letter medial step finished -> advance to final carriage step!
+      if (isMedialStep) {
+        this.stepInRound = 1;
+        this.locked = false;
+        void this.ctx.voice.playSequence([
+          { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 60 },
+          { path: item.medialAudio!, fallback: item.medial!, rate },
+        ]);
+        this.setupSubStep(item, false);
+        return;
+      }
+
+      // j/q/x + ü tear-drop sparkle animation!
+      if (item.isJqxU && slot.tearsSprite) {
+        const tears = slot.tearsSprite;
+        this.ctx.sfx.play('sparkle');
+        this.ctx.fx.burst(this.trainGroup.x + targetLocalX, HITCH_Y - 50, 26, 'star');
+        void this.ctx.tweenMgr
+          .to(tears, { y: -120, alpha: 0 }, { duration: 420, ease: Ease.outQuad })
+          .then(() => tears.destroy());
+        const stripped = applyJqxUStripRule(item.initial, item.markedFinal);
+        slot.labelText.text = stripped.display.slice(item.initial.length);
+      }
+
       recordAnswer(this.ctx.save.mastery, item.id, {
         correct: true,
         hinted: this.scaffold.hadHint,
@@ -512,40 +677,46 @@ export class TrainBlendScene implements V5Scene {
       });
       this.ctx.persistSave();
 
-      // 1. Magnetic CLANK snap onto the locomotive's brass coupler!
-      this.ctx.sfx.play('clank');
-      this.ctx.fx.burst(ENGINE_X + 215, TRACK_Y - 62, 22, 'star');
-      await Promise.all([
-        this.ctx.tweenMgr.to(
-          slot.node,
-          { x: HITCH_SNAP_X, y: HITCH_SNAP_Y, rotation: 0 },
-          { duration: 180, ease: Ease.outBack }
-        ),
-        this.ctx.tweenMgr.to(slot.node.scale, { x: 1.18, y: 1.18 }, { duration: 180, ease: Ease.outBack }),
-      ]);
-      if (this.destroyed) return;
-
-      // Re-parent coupled carriage into trainGroup so both chug away together!
-      this.carLayer.removeChild(slot.node);
-      this.trainGroup.addChild(slot.node);
-
-      // 2. Rhythmic blending celebration: engine bounce -> carriage bounce -> fused syllable badge!
       this.bubbleWrap.visible = false;
       this.showBlendBanner(item);
       this.ctx.sfx.play('sparkle');
-      void this.ctx.voice.playSequence([
-        { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 70 },
-        { path: item.finalAudio, fallback: item.final, rate, pauseMs: 90 },
-        { path: item.syllableAudio, fallback: item.spokenHint, rate, pauseMs: 120 },
-        { path: 'tts-v5/v5_train_go.mp3', fallback: '咔嚓！挂好啦，小火车出发咯！' },
-      ]);
 
-      await this.ctx.tweenMgr.to(this.engineWrap.scale, { x: 1.08, y: 0.94 }, { duration: 120, ease: Ease.outQuad });
-      if (this.destroyed) return;
-      await this.ctx.tweenMgr.to(this.engineWrap.scale, { x: 1, y: 1 }, { duration: 140, ease: Ease.outBack });
-      if (this.destroyed) return;
+      // Speak full blending sequence + rule narration if applicable
+      const celebrationClips = [
+        { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 60 },
+        ...(item.medialAudio ? [{ path: item.medialAudio, fallback: item.medial ?? '', rate, pauseMs: 60 }] : []),
+        { path: item.finalAudio, fallback: item.markedFinal, rate, pauseMs: 80 },
+        { path: item.syllableAudio, fallback: item.wordHint, rate, pauseMs: 110 },
+        ...(item.isJqxU
+          ? [{ path: 'tts-v5/v5_py_jux_rule.mp3', fallback: '小 ü 见到 j q x，擦掉眼泪笑嘻嘻，还念 ü！', pauseMs: 100 }]
+          : item.medial
+            ? [{ path: 'tts-v5/v5_py_three_rule.mp3', fallback: '声母轻，介母快，韵母响亮连起来！', pauseMs: 100 }]
+            : []),
+        ...(item.wordAudio ? [{ path: item.wordAudio, fallback: item.wordHint, pauseMs: 80 }] : []),
+      ];
+      void this.ctx.voice.playSequence(celebrationClips);
 
-      // Pop progress star
+      // Word-train part 1 -> transition cleanly to part 2!
+      if (plan.phase === 'word_train' && plan.pair && this.wordPartIdx === 0) {
+        await this.ctx.tweenMgr.wait(item.medial ? 1200 : 850);
+        if (this.destroyed) return;
+        this.wordPartIdx = 1;
+        this.stepInRound = 0;
+        const nextItem = plan.pair.parts[1];
+        this.clearCoupledCars();
+        this.blendBanner.visible = false;
+        this.engineLabel.text = nextItem.initial;
+        this.renderThoughtBubble(nextItem, plan.pair.artKey);
+        this.locked = false;
+        void this.ctx.voice.play('tts-v5/v5_py_pair_train.mp3', '好耶！再拼下一节，组成词语长列车！');
+        this.setupSubStep(nextItem, false);
+        return;
+      }
+
+      if (plan.phase === 'word_train' && plan.pair) {
+        this.showBlendBanner(item, plan.pair.word, plan.pair.artKey);
+      }
+
       this.roundIdx += 1;
       this.refreshProgressBeans();
       const poppedBean = this.beanGfx[this.roundIdx - 1];
@@ -554,22 +725,17 @@ export class TrainBlendScene implements V5Scene {
         void this.ctx.tweenMgr.to(poppedBean.scale, { x: 1, y: 1 }, { duration: 380, ease: Ease.outElastic });
       }
 
-      // 3. Whistle & chug joyfully off the left side of the railway!
       this.ctx.sfx.play('whistle');
-      this.spawnSteamPuff(ENGINE_X - 96, TRACK_Y - 285);
-      await this.ctx.tweenMgr.wait(320);
+      this.spawnSteamPuff(this.trainGroup.x + ENGINE_X - 96, TRACK_Y - 285);
+      await this.ctx.tweenMgr.wait(item.isJqxU ? 900 : 420);
       if (this.destroyed) return;
 
       await this.ctx.tweenMgr.to(this.trainGroup, { x: -1350 }, { duration: 760, ease: Ease.inQuad });
       if (this.destroyed) return;
 
-      // Remove coupled carriage before next locomotive rolls in
-      this.trainGroup.removeChild(slot.node);
-      slot.node.destroy({ children: true });
-
+      this.clearCoupledCars();
       this.startRound(false);
     } else {
-      // Errorless bounce-back + 3-stage scaffold
       recordAnswer(this.ctx.save.mastery, item.id, {
         correct: false,
         hinted: false,
@@ -589,48 +755,54 @@ export class TrainBlendScene implements V5Scene {
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_train_retry.mp3', fallback: '哎呀，再听一次，换一节车厢试试吧！', pauseMs: 120 },
-          { path: item.syllableAudio, fallback: item.spokenHint, rate },
+          { path: targetSlot?.audioPath ?? item.syllableAudio, fallback: item.wordHint, rate },
         ]);
       } else if (stage === 'highlight' && targetSlot) {
         targetSlot.halo.visible = true;
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_hint.mp3', fallback: '看，发光的这个就是哦！', pauseMs: 120 },
-          { path: item.finalAudio, fallback: item.final, rate },
+          { path: targetSlot.audioPath, fallback: targetSlot.label, rate },
         ]);
       } else if (stage === 'demo' && targetSlot) {
         targetSlot.halo.visible = true;
-        this.handHint.dragPath(targetSlot.homeX, targetSlot.homeY, HITCH_TARGET.x, HITCH_TARGET.y);
+        this.handHint.dragPath(
+          targetSlot.homeX,
+          targetSlot.homeY,
+          this.activeHitchTarget.x,
+          this.activeHitchTarget.y
+        );
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_demo.mp3', fallback: '跟着小手拖过来吧！', pauseMs: 120 },
-          { path: item.syllableAudio, fallback: item.spokenHint, rate },
+          { path: targetSlot.audioPath, fallback: targetSlot.label, rate },
         ]);
       }
     }
   }
 
-  private showBlendBanner(item: TrainItem): void {
+  private showBlendBanner(item: BlendItem, overrideTitle?: string, overrideArtKey?: string): void {
     this.blendBanner.removeChildren();
+    const labelStr = overrideTitle ?? item.markedSyllable;
+    const w = labelStr.length >= 4 ? 480 : 420;
     const pill = new Graphics();
     pill
-      .roundRect(-210, -82, 420, 164, 48)
+      .roundRect(-w / 2, -82, w, 164, 48)
       .fill({ color: 0xfff8e8 })
       .stroke({ color: 0xffd23f, width: 10 });
     this.blendBanner.addChild(pill);
 
-    const art = new Sprite(getTex(item.artKey));
+    const art = new Sprite(getTex(overrideArtKey ?? item.artKey));
     art.anchor.set(0.5);
-    const s = 112 / Math.max(1, art.texture.width, art.texture.height);
-    art.scale.set(s);
-    art.position.set(-108, 0);
+    art.scale.set(112 / Math.max(1, art.texture.width, art.texture.height));
+    art.position.set(-w / 2 + 104, 0);
     this.blendBanner.addChild(art);
 
     const txt = new Text({
-      text: item.markedSyllable,
+      text: labelStr,
       style: new TextStyle({
         fontFamily: PINYIN_FONT,
-        fontSize: 92,
+        fontSize: labelStr.length >= 4 ? 72 : 90,
         fill: 0xd96b27,
         stroke: { color: 0x5c3419, width: 3 },
       }),
@@ -641,11 +813,7 @@ export class TrainBlendScene implements V5Scene {
 
     this.blendBanner.visible = true;
     this.blendBanner.scale.set(0.01);
-    void this.ctx.tweenMgr.to(
-      this.blendBanner.scale,
-      { x: 1, y: 1 },
-      { duration: 360, ease: Ease.outBack }
-    );
+    void this.ctx.tweenMgr.to(this.blendBanner.scale, { x: 1, y: 1 }, { duration: 360, ease: Ease.outBack });
   }
 
   private spawnSteamPuff(x: number, y: number): void {
@@ -681,9 +849,11 @@ export class TrainBlendScene implements V5Scene {
     this.locked = true;
     this.idleTimer.stop();
     this.clearSlots();
+    this.clearCoupledCars();
     this.bubbleWrap.visible = false;
     this.blendBanner.visible = false;
     this.trainGroup.visible = false;
+    this.unitPill.visible = false;
     this.refreshProgressBeans();
 
     this.ctx.save.levelStars.train = 3;
@@ -705,13 +875,20 @@ export class TrainBlendScene implements V5Scene {
   }
 
   getDebugState(): TrainDebugState {
+    const plan = this.currentPlan();
+    const item = this.currentBlendItem();
     return {
       round: this.roundIdx,
       totalRounds: this.session.length,
-      syllable: this.session[this.roundIdx]?.syllable ?? '',
-      hitch: { x: HITCH_TARGET.x, y: HITCH_TARGET.y },
+      unitId: this.activeUnitId,
+      phase: plan?.phase ?? 'two',
+      stepInRound: this.stepInRound,
+      needsMedial: Boolean(item?.medial) && this.stepInRound === 0,
+      juxTransform: Boolean(item?.isJqxU),
+      syllable: item?.syllable ?? '',
+      hitch: { x: this.activeHitchTarget.x, y: this.activeHitchTarget.y },
       slots: this.slots.map((s) => ({
-        final: s.finalLetter,
+        final: s.choiceKey,
         isTarget: s.isTarget,
         x: s.node.x,
         y: s.node.y,
@@ -725,7 +902,6 @@ export class TrainBlendScene implements V5Scene {
     this.elapsed += dtMs;
     const t = this.elapsed / 1000;
 
-    // Gentle living steam puff from chimney every ~1.2s
     if (!this.finished && this.trainGroup.x > -400) {
       this.steamCooldown -= dtMs;
       if (this.steamCooldown <= 0) {
@@ -734,7 +910,6 @@ export class TrainBlendScene implements V5Scene {
       }
     }
 
-    // Step rising steam puffs
     if (this.steamPuffs.length) {
       const dt = Math.min(dtMs, 50) / 1000;
       const alive: typeof this.steamPuffs = [];
@@ -755,7 +930,6 @@ export class TrainBlendScene implements V5Scene {
       this.steamPuffs = alive;
     }
 
-    // Hitch slot gentle shimmer
     if (this.hitchGlow.visible && !this.locked) {
       this.hitchGlow.alpha = 0.55 + Math.sin(t * 4) * 0.2;
     }
@@ -787,6 +961,7 @@ export class TrainBlendScene implements V5Scene {
     this.destroyed = true;
     this.idleTimer.stop();
     this.clearSlots();
+    this.clearCoupledCars();
     for (const p of this.steamPuffs) p.g.destroy();
     this.steamPuffs = [];
     this.ctx.tweenMgr.cancelAll();
