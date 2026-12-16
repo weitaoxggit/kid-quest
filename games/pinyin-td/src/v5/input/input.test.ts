@@ -1,6 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildCountRounds } from '../content/countItems';
+import { FEED_ITEMS } from '../content/feedItems';
+import { HANZI_ITEMS } from '../content/hanziItems';
 import { isShapeMatch, SHAPE_CREATIONS } from '../content/shapeItems';
+import { TONE_ITEMS } from '../content/toneItems';
+import { TRAIN_ITEMS } from '../content/trainItems';
 import {
   applyComfortMap,
   countRaisedFingers,
@@ -164,5 +170,41 @@ describe('v5 GestureMath & Voice Matching', () => {
     expect(r34.every((r) => r.target >= 1 && r.target <= 5)).toBe(true);
     expect(r45.every((r) => r.target >= 2 && r.target <= 7)).toBe(true);
     expect(r56.every((r) => r.target >= 3 && r.target <= 10)).toBe(true);
+  });
+
+  it('every curriculum audio MP3 exists on disk (>2KB), uses native Mandarin tones, and matches train tones', () => {
+    const audioRoot = path.resolve(__dirname, '../../../public/audio');
+    const allPaths = new Set<string>();
+
+    for (const f of FEED_ITEMS) {
+      allPaths.add(f.promptAudio);
+      allPaths.add(f.sayAudio);
+    }
+    for (const t of TRAIN_ITEMS) {
+      allPaths.add(t.initialAudio);
+      allPaths.add(t.finalAudio);
+      allPaths.add(t.syllableAudio);
+      // Verify tone-matched blending: finalAudio & syllableAudio must share identical tone digit (1..4)!
+      const finTone = t.finalAudio.match(/([1-4])\.mp3$/)?.[1];
+      const sylTone = t.syllableAudio.match(/([1-4])\.mp3$/)?.[1];
+      expect(finTone).toBeDefined();
+      expect(finTone).toBe(sylTone);
+    }
+    for (const tn of TONE_ITEMS) {
+      // Strictly native human phonics recordings, NEVER broken TTS vowels!
+      expect(tn.audioPath.startsWith('phonics/py_')).toBe(true);
+      allPaths.add(tn.audioPath);
+      allPaths.add(tn.rhymeAudio);
+    }
+    for (const hz of HANZI_ITEMS) {
+      allPaths.add(hz.sayAudio);
+      allPaths.add(hz.magicAudio);
+    }
+
+    for (const rel of allPaths) {
+      const full = path.join(audioRoot, rel);
+      expect(fs.existsSync(full), `Missing audio: ${rel}`).toBe(true);
+      expect(fs.statSync(full).size, `Audio too small: ${rel}`).toBeGreaterThan(2000);
+    }
   });
 });

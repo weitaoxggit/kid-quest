@@ -243,6 +243,7 @@ export async function startKidQuestV5(): Promise<void> {
     },
   });
 
+  let lastVoiceCheerPraiseMs = 0;
   const voiceBridge = new VoiceBridge({
     onStatusChange: (status) => {
       hud.setVoiceStatus(status);
@@ -254,6 +255,12 @@ export async function startKidQuestV5(): Promise<void> {
     onVoiceCheer: () => {
       sfx.play('sparkle');
       fx.burst(DESIGN_W / 2, 960, 12, 'star');
+      // Non-intrusive offline read-aloud praise (never interrupts active lesson narration!)
+      const now = performance.now();
+      if (!voice.isPlaying && now - lastVoiceCheerPraiseMs >= 8000) {
+        lastVoiceCheerPraiseMs = now;
+        void voice.play('tts-v5/v5_voice_cheer.mp3', '声音真响亮，太棒啦！');
+      }
     },
   });
 

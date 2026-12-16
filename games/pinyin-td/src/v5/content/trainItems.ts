@@ -2,11 +2,18 @@ export interface TrainItem {
   id: string;
   initial: string;
   final: string;
+  /** Unmarked syllable key (e.g. 'ma') */
   syllable: string;
+  /** Tone-marked display syllable shown on the fused celebration banner (e.g. 'mǎ') */
+  markedSyllable: string;
+  /** Real Chinese word represented by the 3D illustration (e.g. '小马') */
+  wordHint: string;
   initialAudio: string;
+  /** Tone-matched native human vowel recording for authentic Chinese blending (m + ǎ -> mǎ!) */
   finalAudio: string;
+  /** Tone-matched native human fused syllable recording */
   syllableAudio: string;
-  /** Fun 3D Fluent illustration associated with this syllable */
+  /** Fun 3D Fluent illustration matching the exact syllable & tone */
   artKey: string;
   spokenHint: string;
   /** Distractor vowels to show on the other train carriages */
@@ -28,40 +35,45 @@ export function audioForFinal(f: string): string {
 const mk = (
   initial: string,
   final: string,
-  syllableAudio: string,
+  tone: 1 | 2 | 3 | 4,
+  markedSyllable: string,
+  wordHint: string,
   artKey: string,
-  spokenHint: string,
   distractorFinals: string[]
 ): TrainItem => ({
   id: `train_${initial}${final}`,
   initial,
   final,
   syllable: `${initial}${final}`,
+  markedSyllable,
+  wordHint,
   initialAudio: `phonics/py_init_${initial}.mp3`,
-  finalAudio: audioForFinal(final),
-  syllableAudio: `phonics/${syllableAudio}`,
+  finalAudio: `phonics/py_${final}${tone}.mp3`,
+  syllableAudio: `phonics/py_${initial}${final}${tone}.mp3`,
   artKey,
-  spokenHint,
+  spokenHint: wordHint,
   distractorFinals,
 });
 
 /**
- * 12 verified two-letter Pinyin blending items (100% backed by local public/audio/phonics/*.mp3).
+ * 15 textbook-accurate Mandarin two-letter blending items:
+ * Every single item matches Initial + Tone-Matched Final -> Exact Fused Syllable + Exact 3D Picture,
+ * 100% backed by authentic native Mandarin human recordings in public/audio/phonics/*.mp3!
  */
 export const TRAIN_ITEMS: TrainItem[] = [
-  mk('b', 'a', 'py_ba1.mp3', 'food_banana', 'ba', ['o', 'u']),
-  mk('b', 'o', 'py_bo1.mp3', 'tr_wave', 'bo', ['a', 'i']),
-  mk('p', 'a', 'py_pa1.mp3', 'hz_mountain', 'pa', ['o', 'u']),
-  mk('p', 'o', 'py_po1.mp3', 'hz_water', 'po', ['a', 'e']),
-  mk('m', 'a', 'py_ma1.mp3', 'hz_horse', 'ma', ['o', 'i']),
-  mk('m', 'o', 'py_mo1.mp3', 'tr_mushroom', 'mo', ['a', 'u']),
-  mk('f', 'a', 'py_fa1.mp3', 'tr_flower', 'fa', ['o', 'u']),
-  mk('d', 'a', 'py_da1.mp3', 'hz_elephant', 'da', ['e', 'i']),
-  mk('t', 'a', 'py_ta1.mp3', 'hz_tree', 'ta', ['o', 'u']),
-  mk('n', 'i', 'py_ni1.mp3', 'hz_person', 'ni', ['a', 'u']),
-  mk('l', 'a', 'py_la1.mp3', 'tr_music', 'la', ['i', 'o']),
-  mk('g', 'u', 'py_gu1.mp3', 'tr_drum', 'gu', ['a', 'e']),
-  mk('j', 'i', 'py_ji1.mp3', 'hz_chick', 'ji', ['a', 'u']),
-  mk('q', 'i', 'py_qi1.mp3', 'sticker_rainbow', 'qi', ['a', 'o']),
-  mk('x', 'i', 'py_xi1.mp3', 'food_watermelon', 'xi', ['a', 'u']),
+  mk('b', 'o', 1, 'bō', '波浪', 'tr_wave', ['a', 'i']),
+  mk('p', 'o', 1, 'pō', '泼水', 'hz_water', ['a', 'e']),
+  mk('p', 'a', 2, 'pá', '爬山', 'hz_mountain', ['o', 'u']),
+  mk('m', 'a', 3, 'mǎ', '小马', 'hz_horse', ['o', 'i']),
+  mk('m', 'o', 2, 'mó', '蘑菇', 'tr_mushroom', ['a', 'u']),
+  mk('m', 'u', 4, 'mù', '木头', 'hz_tree', ['a', 'o']),
+  mk('f', 'a', 1, 'fā', '发芽', 'hz_seedling', ['o', 'u']),
+  mk('d', 'a', 4, 'dà', '大象', 'hz_elephant', ['e', 'i']),
+  mk('t', 'u', 4, 'tù', '兔子', 'sticker_rabbit', ['a', 'o']),
+  mk('n', 'i', 3, 'nǐ', '你好', 'hz_person', ['a', 'u']),
+  mk('l', 'i', 2, 'lí', '梨子', 'food_pear', ['a', 'o']),
+  mk('g', 'u', 3, 'gǔ', '小鼓', 'tr_drum', ['a', 'e']),
+  mk('j', 'i', 1, 'jī', '小鸡', 'hz_chick', ['a', 'u']),
+  mk('q', 'i', 1, 'qī', '七色彩虹', 'sticker_rainbow', ['a', 'o']),
+  mk('x', 'i', 1, 'xī', '西瓜', 'food_watermelon', ['a', 'u']),
 ];

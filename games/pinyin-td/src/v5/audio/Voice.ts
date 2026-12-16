@@ -30,6 +30,10 @@ export class VoicePlayer {
     if (!on) this.stop();
   }
 
+  get isPlaying(): boolean {
+    return this.currentEl !== null;
+  }
+
   stop(): void {
     this.token += 1;
     if (this.currentEl) {

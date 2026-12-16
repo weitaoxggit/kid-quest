@@ -624,6 +624,10 @@ export class CountOrchardScene implements V5Scene {
         this.activeReward = null;
         this.ctx.goMap();
       },
+      winVoice: {
+        path: 'tts-v5/v5_count_win.mp3',
+        text: '耶！篮子装满啦，你是小小数学家，送你一张新贴纸！',
+      },
     });
     this.root.addChild(this.activeReward);
   }

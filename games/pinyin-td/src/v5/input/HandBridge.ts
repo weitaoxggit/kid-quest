@@ -63,6 +63,9 @@ export class HandBridge {
   private readonly fingerTracker = new FingerHoldTracker(300);
 
   private wasGrabbing = false;
+  private grabEnterFrames = 0;
+  private grabExitFrames = 0;
+  private lastHandSeenMs = 0;
   private hoverDwellEnabled = false;
   private dwellAnchor: { x: number; y: number; sinceMs: number } | null = null;
   private dwellCooldownUntil = 0;
@@ -187,6 +190,10 @@ export class HandBridge {
     this.fx.reset();
     this.fy.reset();
     this.fingerTracker.reset();
+    this.wasGrabbing = false;
+    this.grabEnterFrames = 0;
+    this.grabExitFrames = 0;
+    this.lastHandSeenMs = 0;
     this.dwellAnchor = null;
     this.snap = {
       present: false,
@@ -240,9 +247,14 @@ export class HandBridge {
       const res = this.landmarker.detectForVideo(this.video, nowMs);
       const raw = res.landmarks?.[0];
       if (!raw || raw.length < 21) {
+        // 140ms occlusion grace carry so brief toddler motion blur never drops a held object mid-air!
+        if (this.snap.present && nowMs - this.lastHandSeenMs <= 140) {
+          return;
+        }
         this.handleNoHand();
         return;
       }
+      this.lastHandSeenMs = nowMs;
 
       // Mirror X so moving child's hand right moves the magic glove right
       const mirrored = raw.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z ?? 0 }));
@@ -253,11 +265,34 @@ export class HandBridge {
 
       const x = comfort.x * DESIGN_W;
       const y = comfort.y * DESIGN_H;
-      const grabbing = detectGrabState(mirrored, this.wasGrabbing);
+      // 2-frame grab enter / 3-frame grab release debounce eliminates noisy 1-frame flickers on real webcams
+      const rawGrab = detectGrabState(mirrored, this.wasGrabbing);
+      let stableGrab = this.wasGrabbing;
+      if (!this.wasGrabbing) {
+        if (rawGrab) {
+          this.grabEnterFrames += 1;
+          if (this.grabEnterFrames >= 2) {
+            stableGrab = true;
+            this.grabEnterFrames = 0;
+          }
+        } else {
+          this.grabEnterFrames = 0;
+        }
+      } else {
+        if (!rawGrab) {
+          this.grabExitFrames += 1;
+          if (this.grabExitFrames >= 3) {
+            stableGrab = false;
+            this.grabExitFrames = 0;
+          }
+        } else {
+          this.grabExitFrames = 0;
+        }
+      }
       const fingers = countRaisedFingers(mirrored);
-      const hold = this.fingerTracker.update(grabbing ? 0 : fingers, nowMs);
+      const hold = this.fingerTracker.update(stableGrab ? 0 : fingers, nowMs);
 
-      this.applyProcessedHand(x, y, grabbing, hold.count, hold.progress, hold.confirmed, nowMs);
+      this.applyProcessedHand(x, y, stableGrab, hold.count, hold.progress, hold.confirmed, nowMs);
     } catch {
       // Ignore transient frame decode hiccups
     }
@@ -296,6 +331,10 @@ export class HandBridge {
   private handleNoHand(): void {
     this.releaseGrabIfHeld();
     this.fingerTracker.reset();
+    this.wasGrabbing = false;
+    this.grabEnterFrames = 0;
+    this.grabExitFrames = 0;
+    this.lastHandSeenMs = 0;
     this.dwellAnchor = null;
     this.snap = {
       ...this.snap,

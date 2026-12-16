@@ -469,7 +469,7 @@ export class TrainBlendScene implements V5Scene {
     // Also match spoken target word/syllable directly to reward reading aloud!
     out.push({
       token: item.final,
-      aliases: [item.syllable, item.spokenHint].filter(Boolean),
+      aliases: [item.syllable, item.markedSyllable, item.wordHint, item.spokenHint].filter(Boolean),
     });
     return out;
   }
@@ -627,7 +627,7 @@ export class TrainBlendScene implements V5Scene {
     this.blendBanner.addChild(art);
 
     const txt = new Text({
-      text: item.syllable,
+      text: item.markedSyllable,
       style: new TextStyle({
         fontFamily: PINYIN_FONT,
         fontSize: 92,
@@ -696,6 +696,10 @@ export class TrainBlendScene implements V5Scene {
     this.rewardOverlay = new RewardOverlay(this.ctx, sticker, {
       onReplay: () => this.ctx.goTrain(),
       onMap: () => this.ctx.goMap(),
+      winVoice: {
+        path: 'tts-v5/v5_train_win.mp3',
+        text: '耶！小火车开到终点啦，送你一张新贴纸！',
+      },
     });
     this.root.addChild(this.rewardOverlay);
   }

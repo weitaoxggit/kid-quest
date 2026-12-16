@@ -8,6 +8,7 @@ import type { AppContext } from './AppContext';
 export interface RewardOverlayCallbacks {
   onReplay: () => void;
   onMap: () => void;
+  winVoice?: { path: string; text: string };
 }
 
 /**
@@ -134,7 +135,11 @@ export class RewardOverlay extends Container {
     this.ctx.fx.burst(545, 480, 18, 'confetti');
     this.ctx.fx.burst(1375, 480, 18, 'confetti');
 
-    void this.ctx.voice.play('tts-v5/v5_win.mp3', '耶！咕噜吃饱啦，送你一张新贴纸！');
+    const winVoice = this.cb.winVoice ?? {
+      path: 'tts-v5/v5_win.mp3',
+      text: '耶！咕噜吃饱啦，送你一张新贴纸！',
+    };
+    void this.ctx.voice.play(winVoice.path, winVoice.text);
     void this.ctx.tweenMgr
       .to(this.stickerWrap.scale, { x: 1.04, y: 1.04 }, { duration: 540, ease: Ease.outElastic })
       .then(() => {

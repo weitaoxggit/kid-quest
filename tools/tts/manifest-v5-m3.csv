@@ -1,15 +1,15 @@
 id,text,voice,rate,pitch
 v5_count_intro,摘下果子放到篮子里，一起大声数一数吧！,zh-CN-YunxiaNeural,+0%,+18Hz
-v5_count_ask_1,摘 1 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_2,摘 2 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_3,摘 3 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_4,摘 4 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_5,摘 5 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_6,摘 6 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_7,摘 7 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_8,摘 8 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_9,摘 9 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
-v5_count_ask_10,摘 10 个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_1,摘一个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_2,摘两个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_3,摘三个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_4,摘四个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_5,摘五个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_6,摘六个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_7,摘七个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_8,摘八个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_9,摘九个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
+v5_count_ask_10,摘十个果子放进篮子吧！,zh-CN-YunxiaNeural,-4%,+16Hz
 v5_num_1,一！,zh-CN-YunxiaNeural,+2%,+20Hz
 v5_num_2,二！,zh-CN-YunxiaNeural,+2%,+20Hz
 v5_num_3,三！,zh-CN-YunxiaNeural,+2%,+20Hz

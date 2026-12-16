@@ -541,7 +541,15 @@ export class FeedGuluScene implements V5Scene {
     if (!target) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
     this.speakingPulseUntil = this.elapsed + 1800;
-    void this.ctx.voice.play(target.promptAudio, target.spokenText, rate);
+    // Play crisp short pinyin consonant/vowel prompts twice with a gentle pause so young ears catch clearly!
+    if (target.tier >= 2) {
+      void this.ctx.voice.playSequence([
+        { path: target.promptAudio, fallback: target.spokenText, rate, pauseMs: 260 },
+        { path: target.promptAudio, fallback: target.spokenText, rate },
+      ]);
+    } else {
+      void this.ctx.voice.play(target.promptAudio, target.spokenText, rate);
+    }
   }
 
   private async handleFeedAttempt(slot: FoodSlot): Promise<void> {

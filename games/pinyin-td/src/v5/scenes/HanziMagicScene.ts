@@ -544,6 +544,10 @@ export class HanziMagicScene implements V5Scene {
     this.rewardOverlay = new RewardOverlay(this.ctx, sticker, {
       onReplay: () => this.ctx.goHanzi(),
       onMap: () => this.ctx.goMap(),
+      winVoice: {
+        path: 'tts-v5/v5_hanzi_win.mp3',
+        text: '哇！你是小小魔法书法家，送你一张新贴纸！',
+      },
     });
     this.root.addChild(this.rewardOverlay);
   }

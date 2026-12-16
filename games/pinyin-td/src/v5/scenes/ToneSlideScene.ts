@@ -353,6 +353,10 @@ export class ToneSlideScene implements V5Scene {
       this.handHint.hide();
       this.idleTimer.poke();
       this.ctx.sfx.play('pickup');
+      // Reinforce exact native tone sound right as child starts sliding Doudou along the curve!
+      if (this.progress < 0.12) {
+        void this.ctx.voice.play(item.audioPath, item.marked);
+      }
       this.doudouWrap.cursor = 'grabbing';
       this.advanceTo(Math.max(this.progress, projected));
     }
@@ -484,6 +488,10 @@ export class ToneSlideScene implements V5Scene {
     this.rewardOverlay = new RewardOverlay(this.ctx, sticker, {
       onReplay: () => this.ctx.goSlide(),
       onMap: () => this.ctx.goMap(),
+      winVoice: {
+        path: 'tts-v5/v5_slide_win.mp3',
+        text: '太棒啦！四声滑梯全都会滑了，送你一张新贴纸！',
+      },
     });
     this.root.addChild(this.rewardOverlay);
   }

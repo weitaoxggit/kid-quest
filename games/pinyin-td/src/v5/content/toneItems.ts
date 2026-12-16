@@ -6,6 +6,7 @@ export interface ToneItem {
   vowel: string;
   /** Marked vowel printed cleanly on the wooden slide sign (e.g. ā / á / ǎ / à) */
   marked: string;
+  /** 100% authentic native Mandarin human studio recording in public/audio/phonics/ */
   audioPath: string;
   rhymeAudio: string;
   rhymeText: string;
@@ -58,22 +59,26 @@ const mk = (tone: ToneNumber, vowel: string, marked: string, audioPath: string):
   };
 };
 
-/** 16 verified 4-tone items covering a / o / e / i (100% local offline MP3s). */
+/** 20 verified 4-tone items covering a / o / e / i / u — 100% genuine native Mandarin human recordings! */
 export const TONE_ITEMS: ToneItem[] = [
   mk(1, 'a', 'ā', 'phonics/py_a1.mp3'),
   mk(2, 'a', 'á', 'phonics/py_a2.mp3'),
   mk(3, 'a', 'ǎ', 'phonics/py_a3.mp3'),
   mk(4, 'a', 'à', 'phonics/py_a4.mp3'),
-  mk(1, 'o', 'ō', 'tts-v5/v5_tone_o1.mp3'),
-  mk(2, 'o', 'ó', 'tts-v5/v5_tone_o2.mp3'),
-  mk(3, 'o', 'ǒ', 'tts-v5/v5_tone_o3.mp3'),
-  mk(4, 'o', 'ò', 'tts-v5/v5_tone_o4.mp3'),
-  mk(1, 'e', 'ē', 'tts-v5/v5_tone_e1.mp3'),
-  mk(2, 'e', 'é', 'tts-v5/v5_tone_e2.mp3'),
-  mk(3, 'e', 'ě', 'tts-v5/v5_tone_e3.mp3'),
-  mk(4, 'e', 'è', 'tts-v5/v5_tone_e4.mp3'),
-  mk(1, 'i', 'ī', 'tts-v5/v5_tone_i1.mp3'),
-  mk(2, 'i', 'í', 'tts-v5/v5_tone_i2.mp3'),
-  mk(3, 'i', 'ǐ', 'tts-v5/v5_tone_i3.mp3'),
-  mk(4, 'i', 'ì', 'tts-v5/v5_tone_i4.mp3'),
+  mk(1, 'o', 'ō', 'phonics/py_o1.mp3'),
+  mk(2, 'o', 'ó', 'phonics/py_o2.mp3'),
+  mk(3, 'o', 'ǒ', 'phonics/py_o3.mp3'),
+  mk(4, 'o', 'ò', 'phonics/py_o4.mp3'),
+  mk(1, 'e', 'ē', 'phonics/py_e1.mp3'),
+  mk(2, 'e', 'é', 'phonics/py_e2.mp3'),
+  mk(3, 'e', 'ě', 'phonics/py_e3.mp3'),
+  mk(4, 'e', 'è', 'phonics/py_e4.mp3'),
+  mk(1, 'i', 'ī', 'phonics/py_i1.mp3'),
+  mk(2, 'i', 'í', 'phonics/py_i2.mp3'),
+  mk(3, 'i', 'ǐ', 'phonics/py_i3.mp3'),
+  mk(4, 'i', 'ì', 'phonics/py_i4.mp3'),
+  mk(1, 'u', 'ū', 'phonics/py_u1.mp3'),
+  mk(2, 'u', 'ú', 'phonics/py_u2.mp3'),
+  mk(3, 'u', 'ǔ', 'phonics/py_u3.mp3'),
+  mk(4, 'u', 'ù', 'phonics/py_u4.mp3'),
 ];

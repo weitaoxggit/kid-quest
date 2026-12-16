@@ -523,7 +523,12 @@ export class ShapeCastleScene implements V5Scene {
     piece.node.visible = false;
 
     // Render crisp full-scale 3D clay piece locked onto the blueprint creation in exact zOrder!
-    const placedBlock = buildClayBlock(slot.def);
+    // When placing into a twin identical-size slot (e.g. Castle turrets), honor the child's chosen piece color!
+    const sameSize = piece.def.w === slot.def.w && piece.def.h === slot.def.h;
+    const renderDef = sameSize
+      ? { ...slot.def, color: piece.def.color, darkColor: piece.def.darkColor }
+      : slot.def;
+    const placedBlock = buildClayBlock(renderDef);
     placedBlock.position.set(slot.def.x, slot.def.y);
     placedBlock.zIndex = slot.def.zOrder;
     placedBlock.scale.set(0.84);
@@ -633,6 +638,10 @@ export class ShapeCastleScene implements V5Scene {
       onMap: () => {
         this.activeReward = null;
         this.ctx.goMap();
+      },
+      winVoice: {
+        path: 'tts-v5/v5_shape_win.mp3',
+        text: '太厉害啦！小小建筑师，送你一张新贴纸！',
       },
     });
     this.root.addChild(this.activeReward);
