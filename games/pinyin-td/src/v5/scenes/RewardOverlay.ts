@@ -11,14 +11,17 @@ export interface RewardOverlayCallbacks {
 }
 
 /**
- * Joyful zero-text sticker award celebration overlay:
- * - Rotating warm sunbeams behind a glossy newly earned 3D sticker
- * - Happy Gulu cheering beside it + golden star bursts
- * - Tapping the sticker sparkles it; two giant tactile clay buttons let child replay or go home
+ * Exquisite Studio 3D Clay Celebration Overlay:
+ * - Warm velvety dim curtain + layered golden sunlit halo (no harsh triangular spokes!)
+ * - Studio clay cheering duo: gulu_happy (left) + doudou_cheer (right)
+ * - Giant die-cut 3D sticker badge + glowing star orb swooping right into the top-right Sticker Book!
+ * - Matching twin wooden-rim 3D clay buttons: btn_replay (mint ▶) & btn_home (house)
  */
 export class RewardOverlay extends Container {
-  private readonly rays = new Container();
+  private readonly glowHalo = new Container();
   private readonly stickerWrap = new Container();
+  private readonly gulu: Sprite;
+  private readonly doudou: Sprite;
   private elapsed = 0;
 
   constructor(
@@ -28,52 +31,52 @@ export class RewardOverlay extends Container {
   ) {
     super();
 
-    // Soft warm translucent curtain
+    // Rich warm velvety scrim so background tray recedes completely behind the celebration
     const dim = new Graphics();
-    dim.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0x3b2c1d, alpha: 0.48 });
+    dim.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0x261d14, alpha: 0.62 });
     dim.eventMode = 'static';
     this.addChild(dim);
 
-    // Spinning sunlit golden rays behind sticker
-    this.rays.position.set(DESIGN_W / 2, 470);
-    const rayGfx = new Graphics();
+    // Soft layered golden radial sunlit glow behind the sticker (dreamy & refined)
+    this.glowHalo.position.set(DESIGN_W / 2, 465);
+    const halo = new Graphics();
+    halo.circle(0, 0, 390).fill({ color: 0xffd966, alpha: 0.1 });
+    halo.circle(0, 0, 300).fill({ color: 0xffe47a, alpha: 0.16 });
+    halo.circle(0, 0, 235).fill({ color: 0xfff0a6, alpha: 0.24 });
+    // Soft rotating dotted sparkle ring
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const spread = 0.14;
-      rayGfx
-        .moveTo(0, 0)
-        .lineTo(Math.cos(a - spread) * 440, Math.sin(a - spread) * 440)
-        .lineTo(Math.cos(a + spread) * 440, Math.sin(a + spread) * 440)
-        .closePath()
-        .fill({ color: 0xffe478, alpha: 0.28 });
+      const rad = i % 2 === 0 ? 255 : 290;
+      const r = i % 2 === 0 ? 11 : 7;
+      halo.circle(Math.cos(a) * rad, Math.sin(a) * rad, r).fill({ color: 0xfff5c0, alpha: 0.72 });
     }
-    this.rays.addChild(rayGfx);
-    this.addChild(this.rays);
+    this.glowHalo.addChild(halo);
+    this.addChild(this.glowHalo);
 
-    // Cheering Gulu beside the sticker
-    const gulu = new Sprite(getTex('gulu_happy'));
-    gulu.anchor.set(0.5);
-    gulu.scale.set(0.58);
-    gulu.position.set(570, 560);
-    this.addChild(gulu);
+    // Studio 3D clay cheering duo flanking the sticker!
+    this.gulu = new Sprite(getTex('gulu_happy'));
+    this.gulu.anchor.set(0.5);
+    this.gulu.scale.set(355 / Math.max(1, this.gulu.texture.height));
+    this.gulu.position.set(545, 535);
+    this.addChild(this.gulu);
 
-    // Cheering Doudou on the right
-    const doudou = new Sprite(getTex('doudou_clay'));
-    doudou.anchor.set(0.5);
-    doudou.scale.set(0.65);
-    doudou.position.set(1355, 575);
-    this.addChild(doudou);
+    this.doudou = new Sprite(getTex('doudou_cheer'));
+    this.doudou.anchor.set(0.5);
+    this.doudou.scale.set(345 / Math.max(1, this.doudou.texture.height));
+    this.doudou.position.set(1375, 535);
+    this.addChild(this.doudou);
 
-    // Giant die-cut 3D Sticker badge in the center
-    this.stickerWrap.position.set(DESIGN_W / 2, 470);
+    // Giant die-cut 3D Sticker badge in center
+    this.stickerWrap.position.set(DESIGN_W / 2, 465);
     const card = new Graphics();
-    card.circle(0, 12, 186).fill({ color: 0x5a3a22, alpha: 0.22 });
-    card.circle(0, 0, 184).fill({ color: 0xffffff }).stroke({ color: 0xffd23f, width: 14 });
+    card.circle(0, 14, 192).fill({ color: 0x2a1808, alpha: 0.28 });
+    card.circle(0, 0, 188).fill({ color: 0xffffff }).stroke({ color: 0xffd23f, width: 14 });
+    card.circle(0, 0, 166).stroke({ color: 0xfff0b3, width: 5 });
     this.stickerWrap.addChild(card);
 
     const sp = new Sprite(getTex(sticker.artKey));
     sp.anchor.set(0.5);
-    const stScale = 240 / Math.max(1, sp.texture.width, sp.texture.height);
+    const stScale = 242 / Math.max(1, sp.texture.width, sp.texture.height);
     sp.scale.set(stScale);
     this.stickerWrap.addChild(sp);
     this.stickerWrap.scale.set(0.01);
@@ -81,72 +84,112 @@ export class RewardOverlay extends Container {
     this.stickerWrap.cursor = 'pointer';
     this.stickerWrap.on('pointerdown', () => {
       this.ctx.sfx.play('sparkle');
-      this.ctx.fx.burst(DESIGN_W / 2, 470, 26, 'star');
+      this.ctx.fx.burst(DESIGN_W / 2, 465, 28, 'star');
       this.ctx.tweenMgr.cancelTarget(this.stickerWrap.scale);
       void this.ctx.tweenMgr
-        .to(this.stickerWrap.scale, { x: 1.18, y: 1.18 }, { duration: 140, ease: Ease.outQuad })
+        .to(this.stickerWrap.scale, { x: 1.16, y: 1.16 }, { duration: 130, ease: Ease.outQuad })
         .then(() =>
           this.ctx.tweenMgr.to(this.stickerWrap.scale, { x: 1, y: 1 }, { duration: 240, ease: Ease.outBack })
         );
     });
     this.addChild(this.stickerWrap);
 
-    // Two big zero-text clay action pills below: Replay (green circle with ▶) & Home (warm clay house)
+    // Twin matching studio 3D clay wooden-rim action buttons below: Replay & Home
     const btnRow = new Container();
     btnRow.position.set(DESIGN_W / 2, 825);
     btnRow.alpha = 0;
 
-    // Big green Play Again button
-    const replayBtn = new Container();
-    replayBtn.position.set(-145, 0);
-    const rg = new Graphics();
-    rg.circle(0, 10, 92).fill({ color: 0x2c6e26, alpha: 0.35 });
-    rg.circle(0, 0, 90).fill({ color: 0x62cc54 }).stroke({ color: 0xfff5dc, width: 10 });
-    // Rounded play triangle
-    rg.poly([-22, -34, 42, 0, -22, 34]).fill({ color: 0xffffff });
-    replayBtn.addChild(rg);
-    replayBtn.hitArea = new Circle(0, 0, 105);
-    replayBtn.eventMode = 'static';
-    replayBtn.cursor = 'pointer';
-    replayBtn.on('pointerdown', () => {
-      this.ctx.sfx.play('pop');
-      this.cb.onReplay();
-    });
-    btnRow.addChild(replayBtn);
+    const addClayAction = (texKey: string, xPos: number, onTap: () => void) => {
+      const btn = new Container();
+      btn.position.set(xPos, 0);
+      const shadow = new Graphics();
+      shadow.ellipse(0, 82, 86, 26).fill({ color: 0x1a1008, alpha: 0.36 });
+      btn.addChild(shadow);
 
-    // Big warm Home Map button
-    const mapBtn = new Container();
-    mapBtn.position.set(145, 0);
-    const homeSp = new Sprite(getTex('btn_home'));
-    homeSp.anchor.set(0.5);
-    homeSp.scale.set(188 / Math.max(1, homeSp.texture.width));
-    mapBtn.addChild(homeSp);
-    mapBtn.hitArea = new Circle(0, 0, 105);
-    mapBtn.eventMode = 'static';
-    mapBtn.cursor = 'pointer';
-    mapBtn.on('pointerdown', () => {
-      this.ctx.sfx.play('tap');
-      this.cb.onMap();
-    });
-    btnRow.addChild(mapBtn);
+      const sprite = new Sprite(getTex(texKey));
+      sprite.anchor.set(0.5);
+      sprite.scale.set(192 / Math.max(1, sprite.texture.width, sprite.texture.height));
+      btn.addChild(sprite);
 
+      btn.hitArea = new Circle(0, 0, 108);
+      btn.eventMode = 'static';
+      btn.cursor = 'pointer';
+      btn.on('pointerdown', () => {
+        this.ctx.sfx.play('pop');
+        void this.ctx.tweenMgr
+          .to(btn.scale, { x: 0.9, y: 0.9 }, { duration: 85, ease: Ease.outQuad })
+          .then(() => this.ctx.tweenMgr.to(btn.scale, { x: 1, y: 1 }, { duration: 150, ease: Ease.outBack }))
+          .then(onTap);
+      });
+      btnRow.addChild(btn);
+    };
+
+    addClayAction('btn_replay', -150, () => this.cb.onReplay());
+    addClayAction('btn_home', 150, () => this.cb.onMap());
     this.addChild(btnRow);
 
-    // Play celebration sequence
+    // Launch celebration bursts + orb swoop into top-right Sticker Book icon!
     this.ctx.sfx.play('win');
-    this.ctx.fx.burst(DESIGN_W / 2, 470, 36, 'star');
-    this.ctx.fx.burst(570, 480, 20, 'confetti');
-    this.ctx.fx.burst(1355, 480, 20, 'confetti');
-    this.ctx.hud.setNewStickerBadge(true);
+    this.ctx.fx.burst(DESIGN_W / 2, 465, 36, 'star');
+    this.ctx.fx.burst(545, 480, 18, 'confetti');
+    this.ctx.fx.burst(1375, 480, 18, 'confetti');
 
     void this.ctx.voice.play('tts-v5/v5_win.mp3', '耶！咕噜吃饱啦，送你一张新贴纸！');
     void this.ctx.tweenMgr
-      .to(this.stickerWrap.scale, { x: 1.05, y: 1.05 }, { duration: 540, ease: Ease.outElastic })
-      .then(() => this.ctx.tweenMgr.to(btnRow, { alpha: 1 }, { duration: 280, ease: Ease.outQuad }));
+      .to(this.stickerWrap.scale, { x: 1.04, y: 1.04 }, { duration: 540, ease: Ease.outElastic })
+      .then(() => {
+        this.launchBookSwoop();
+        return this.ctx.tweenMgr.to(btnRow, { alpha: 1 }, { duration: 280, ease: Ease.outQuad });
+      });
+  }
+
+  /** Golden sparkle orb flies gracefully from the earned sticker into the top-right Sticker Book button. */
+  private launchBookSwoop(): void {
+    const target = this.ctx.hud.getBookGlobalPos();
+    const orb = new Graphics();
+    orb.circle(0, 0, 26).fill({ color: 0xffd23f }).stroke({ color: 0xffffff, width: 6 });
+    orb.position.set(DESIGN_W / 2, 465);
+    this.addChild(orb);
+
+    const state = { t: 0 };
+    const sx = DESIGN_W / 2;
+    const sy = 465;
+    const cx = (sx + target.x) / 2 + 60;
+    const cy = Math.min(sy, target.y) - 90;
+
+    void this.ctx.tweenMgr
+      .to(state, { t: 1 }, {
+        duration: 620,
+        ease: Ease.inOutSine,
+        onUpdate: () => {
+          const u = 1 - state.t;
+          orb.x = u * u * sx + 2 * u * state.t * cx + state.t * state.t * target.x;
+          orb.y = u * u * sy + 2 * u * state.t * cy + state.t * state.t * target.y;
+          orb.scale.set(1 - state.t * 0.45);
+        },
+      })
+      .then(() => {
+        if (!orb.destroyed) orb.destroy();
+        this.ctx.hud.setNewStickerBadge(true);
+        this.ctx.fx.burst(target.x, target.y, 16, 'star');
+        this.ctx.sfx.play('sparkle');
+        void this.ctx.tweenMgr
+          .to(this.ctx.hud.bookBtn.scale, { x: 1.2, y: 1.2 }, { duration: 140, ease: Ease.outQuad })
+          .then(() =>
+            this.ctx.tweenMgr.to(
+              this.ctx.hud.bookBtn.scale,
+              { x: 1, y: 1 },
+              { duration: 260, ease: Ease.outBack }
+            )
+          );
+      });
   }
 
   update(dtMs: number): void {
     this.elapsed += dtMs / 1000;
-    this.rays.rotation = this.elapsed * 0.45;
+    this.glowHalo.rotation = this.elapsed * 0.32;
+    // Cheerful gentle celebration bob for both Gulu & Doudou
+    this.gulu.y = 535 + Math.sin(this.elapsed * 4.2) * 10;
+    this.doudou.y = 535 + Math.sin(this.elapsed * 4.2 + 0.8) * 10;
   }
 }

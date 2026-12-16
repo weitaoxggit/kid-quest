@@ -20,7 +20,7 @@ export class StickerBookScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
-    this.ctx.setBleed(0xa6dfff, 0xa6dfff);
+    this.ctx.setBackdropEdge(null, 0xa6dfff, 0xa6dfff);
     this.ctx.hud.setMode('book');
     this.ctx.hud.setNewStickerBadge(false);
 

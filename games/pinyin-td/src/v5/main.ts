@@ -1,9 +1,9 @@
 import './v5.css';
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { SfxEngine } from './audio/Sfx';
 import { VoicePlayer } from './audio/Voice';
 import { FEED_ITEMS } from './content/feedItems';
-import { loadAllV5Assets } from './core/Assets';
+import { getTex, loadAllV5Assets } from './core/Assets';
 import { computeLayout, DESIGN_H, DESIGN_W, type LayoutMetrics } from './core/Layout';
 import { loadSave, resetSave, writeSave, type V5Save } from './core/Save';
 import { SceneManager } from './core/SceneManager';
@@ -74,23 +74,86 @@ export async function startKidQuestV5(): Promise<void> {
   // Preload all 54 offline 3D clay & Fluent 3D assets
   await loadAllV5Assets(baseUrl);
 
-  // Seamless sky-gradient bleed behind designRoot so 16:10 / 4:3 / 21:9 tablets NEVER show edge seams!
-  const skyBleed = new Graphics();
-  app.stage.addChild(skyBleed);
+  // Edge-clamped seamless bleed layer behind designRoot so ANY aspect ratio (16:10, 4:3, 21:9) has ZERO seams!
+  const bleedLayer = new Container();
+  const bleedSolid = new Graphics();
+  const bleedTopSp = new Sprite();
+  const bleedBotSp = new Sprite();
+  const bleedLeftSp = new Sprite();
+  const bleedRightSp = new Sprite();
+  bleedLayer.addChild(bleedSolid, bleedTopSp, bleedBotSp, bleedLeftSp, bleedRightSp);
+  app.stage.addChild(bleedLayer);
 
   // Unified 1920x1080 design stage centered inside the viewport
   const designRoot = new Container();
   app.stage.addChild(designRoot);
 
-  let bleedTop = 0x6bc0f2;
-  let bleedBottom = 0xdaf3ff;
+  let bleedAlias: string | null = 'bg_map';
+  let bleedTopColor = 0x6ec2f2;
+  let bleedBotColor = 0xd6f3ff;
   let currentLayout = computeLayout(app.renderer.width, app.renderer.height);
+
+  const destroyEdgeTex = (sp: Sprite) => {
+    if (sp.texture && sp.texture !== Texture.EMPTY) {
+      sp.texture.destroy(false);
+    }
+    sp.texture = Texture.EMPTY;
+  };
+
   const drawBleed = () => {
-    skyBleed.clear();
-    skyBleed.rect(0, 0, currentLayout.viewW, currentLayout.viewH / 2).fill({ color: bleedTop });
-    skyBleed
-      .rect(0, currentLayout.viewH / 2, currentLayout.viewW, currentLayout.viewH / 2 + 2)
-      .fill({ color: bleedBottom });
+    const { viewW, viewH, scale, offsetX, offsetY } = currentLayout;
+    const stageW = DESIGN_W * scale;
+    const stageH = DESIGN_H * scale;
+    bleedSolid.clear();
+    bleedSolid.rect(0, 0, viewW, viewH / 2).fill({ color: bleedTopColor });
+    bleedSolid.rect(0, viewH / 2, viewW, viewH / 2 + 2).fill({ color: bleedBotColor });
+
+    destroyEdgeTex(bleedTopSp);
+    destroyEdgeTex(bleedBotSp);
+    destroyEdgeTex(bleedLeftSp);
+    destroyEdgeTex(bleedRightSp);
+
+    const baseTex = bleedAlias ? getTex(bleedAlias) : Texture.EMPTY;
+    if (!baseTex || baseTex === Texture.EMPTY || baseTex.width < 10) {
+      bleedTopSp.visible = bleedBotSp.visible = bleedLeftSp.visible = bleedRightSp.visible = false;
+      return;
+    }
+
+    const tw = baseTex.width;
+    const th = baseTex.height;
+    const src = baseTex.source;
+
+    if (offsetY > 0.5) {
+      bleedTopSp.texture = new Texture({ source: src, frame: new Rectangle(0, 0, tw, 3) });
+      bleedTopSp.position.set(offsetX, 0);
+      bleedTopSp.width = stageW;
+      bleedTopSp.height = offsetY + 2;
+      bleedTopSp.visible = true;
+
+      bleedBotSp.texture = new Texture({ source: src, frame: new Rectangle(0, th - 3, tw, 3) });
+      bleedBotSp.position.set(offsetX, offsetY + stageH - 1);
+      bleedBotSp.width = stageW;
+      bleedBotSp.height = viewH - (offsetY + stageH) + 3;
+      bleedBotSp.visible = true;
+    } else {
+      bleedTopSp.visible = bleedBotSp.visible = false;
+    }
+
+    if (offsetX > 0.5) {
+      bleedLeftSp.texture = new Texture({ source: src, frame: new Rectangle(0, 0, 3, th) });
+      bleedLeftSp.position.set(0, offsetY);
+      bleedLeftSp.width = offsetX + 2;
+      bleedLeftSp.height = stageH;
+      bleedLeftSp.visible = true;
+
+      bleedRightSp.texture = new Texture({ source: src, frame: new Rectangle(tw - 3, 0, 3, th) });
+      bleedRightSp.position.set(offsetX + stageW - 1, offsetY);
+      bleedRightSp.width = viewW - (offsetX + stageW) + 3;
+      bleedRightSp.height = stageH;
+      bleedRightSp.visible = true;
+    } else {
+      bleedLeftSp.visible = bleedRightSp.visible = false;
+    }
   };
   const applyLayout = () => {
     currentLayout = computeLayout(app.renderer.width, app.renderer.height);
@@ -163,9 +226,10 @@ export async function startKidQuestV5(): Promise<void> {
     goParent() {
       void scenes.go(new ParentScene(ctx));
     },
-    setBleed(topColor: number, bottomColor: number) {
-      bleedTop = topColor;
-      bleedBottom = bottomColor;
+    setBackdropEdge(texAlias: string | null, fallbackTop: number, fallbackBottom = fallbackTop) {
+      bleedAlias = texAlias;
+      bleedTopColor = fallbackTop;
+      bleedBotColor = fallbackBottom;
       drawBleed();
     },
   };

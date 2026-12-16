@@ -47,6 +47,8 @@ export interface V5Save {
   soundOn: boolean;
   musicOn: boolean;
   playMinutesLimit: number;
+  /** Optional parent-selected practice tier (undefined = automatic Leitner progression) */
+  tierOverride?: 1 | 2 | 3;
   mastery: Record<string, MasteryEntry>;
   stickers: string[];
   levelStars: Record<string, number>;
@@ -115,6 +117,11 @@ export function loadSave(storage: StorageLike | null = defaultStorage()): V5Save
       }
     }
 
+    const tierOverride =
+      parsed.tierOverride === 1 || parsed.tierOverride === 2 || parsed.tierOverride === 3
+        ? parsed.tierOverride
+        : undefined;
+
     return {
       version: 1,
       ageBand: isAgeBand(parsed.ageBand) ? parsed.ageBand : fallback.ageBand,
@@ -124,6 +131,7 @@ export function loadSave(storage: StorageLike | null = defaultStorage()): V5Save
         typeof parsed.playMinutesLimit === 'number' && parsed.playMinutesLimit >= 5
           ? Math.min(60, Math.round(parsed.playMinutesLimit))
           : fallback.playMinutesLimit,
+      tierOverride,
       mastery,
       stickers: Array.isArray(parsed.stickers)
         ? parsed.stickers.filter((s): s is string => typeof s === 'string')

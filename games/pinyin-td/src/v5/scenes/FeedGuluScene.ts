@@ -23,12 +23,13 @@ import { HandHint } from '../ui/HandHint';
 import type { AppContext } from './AppContext';
 import { RewardOverlay } from './RewardOverlay';
 
-const FONT = "'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+// Standard kindergarten rounded lowercase glyph font (renders single-storey 'a' and open-tail 'g'!)
+const PINYIN_FONT = "'Comic Sans MS', 'ZCOOL KuaiLe', 'PingFang SC', sans-serif";
 const SESSION_ROUNDS = 5;
 const GULU_X = 960;
-const GULU_Y = 468;
-const MOUTH_TARGET: DropTarget = { id: 'gulu_mouth', x: GULU_X, y: GULU_Y + 8 };
-const MAGNET_RADIUS = 235;
+const GULU_Y = 505;
+const MOUTH_TARGET: DropTarget = { id: 'gulu_mouth', x: GULU_X, y: GULU_Y + 6 };
+const MAGNET_RADIUS = 240;
 
 type GuluPose = 'idle' | 'open' | 'chew' | 'happy' | 'shake';
 
@@ -38,6 +39,7 @@ interface FoodSlot {
   homeX: number;
   homeY: number;
   node: Container;
+  trayShadow: Graphics;
   halo: Graphics;
   handle: DraggableHandle;
 }
@@ -61,9 +63,11 @@ const YUM_LINES = [
 
 /**
  * M1 Flagship Playable Prototype: "Feed Gulu" (喂咕噜)
- * - Direct tactile verb: drag food / pinyin cookie right into Gulu's open mouth
- * - 3 progressive Leitner tiers (daily foods -> initials -> finals)
- * - Zero text UI, 3-stage errorless scaffold, 6s gentle idle reminder, sticker reward
+ * - Studio 3D clay picnic diorama + grounded lift-shadow separation
+ * - Direct tactile verb: drag food / chocolate-frosted butter cookie right into Gulu's open mouth
+ * - Thought bubble pulses with gentle soundwave ripples whenever speaking
+ * - 3 progressive Leitner tiers + parent manual tier override
+ * - Interactive background flower & cloud easter eggs for Sago-Mini-style joy
  */
 export class FeedGuluScene implements V5Scene {
   readonly name = 'feed_gulu';
@@ -73,7 +77,9 @@ export class FeedGuluScene implements V5Scene {
   private readonly guluSprite = new Sprite();
   private readonly mouthGlow = new Graphics();
   private readonly bubbleWrap = new Container();
+  private readonly bubbleRipple = new Graphics();
   private readonly bubbleContent = new Container();
+  private readonly trayShadowLayer = new Container();
   private readonly trayLayer = new Container();
   private readonly progressLayer = new Container();
   private readonly handHint = new HandHint();
@@ -82,7 +88,7 @@ export class FeedGuluScene implements V5Scene {
   private readonly scaffold = new Scaffold();
   private readonly idleTimer: IdleTimer;
   private session: LearnItem[] = [];
-  private activeTier = 1;
+  private activeTier: 1 | 2 | 3 = 1;
   private roundIdx = 0;
   private locked = false;
   private finished = false;
@@ -91,55 +97,83 @@ export class FeedGuluScene implements V5Scene {
   private slots: FoodSlot[] = [];
   private beanGfx: Graphics[] = [];
   private elapsed = 0;
+  private speakingPulseUntil = 0;
 
   constructor(private readonly ctx: AppContext) {
     this.idleTimer = new IdleTimer(6000, () => this.handleIdleHint());
   }
 
   enter(): void {
-    this.ctx.setBleed(0x74c7f7, 0x58a83b);
+    this.ctx.setBackdropEdge('bg_picnic', 0x9bd7f7, 0x72b652);
     this.ctx.hud.setMode('game');
-    this.activeTier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
+
+    this.activeTier =
+      this.ctx.save.tierOverride ?? currentTier(FEED_ITEMS, this.ctx.save.mastery);
     this.session = pickSession(FEED_ITEMS, this.ctx.save.mastery, {
       size: SESSION_ROUNDS,
       now: Date.now(),
-      tierOverride: this.activeTier as 1 | 2 | 3,
+      tierOverride: this.activeTier,
     });
 
-    // 1. Pre-rendered sunlit clay picnic background + wooden tray
+    // 1. Studio 3D clay picnic meadow + gingham cloth + sculpted wooden serving tray
     const bg = new Sprite(getTex('bg_picnic'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Top progress beans (5 round dots, zero text)
+    // 2. Interactive background flower & cloud easter eggs (Sago Mini toy feel)
+    const toys = [
+      { x: 175, y: 745, r: 58, kind: 'star' as const },
+      { x: 325, y: 865, r: 58, kind: 'star' as const },
+      { x: 1645, y: 795, r: 58, kind: 'star' as const },
+      { x: 1705, y: 895, r: 56, kind: 'star' as const },
+      { x: 350, y: 165, r: 95, kind: 'bubble' as const },
+      { x: 1560, y: 160, r: 95, kind: 'bubble' as const },
+    ];
+    for (const toy of toys) {
+      const hit = new Container();
+      hit.position.set(toy.x, toy.y);
+      hit.hitArea = new Circle(0, 0, toy.r);
+      hit.eventMode = 'static';
+      hit.cursor = 'pointer';
+      hit.on('pointerdown', () => {
+        this.ctx.sfx.unlock();
+        this.ctx.sfx.play('pop');
+        this.ctx.fx.burst(toy.x, toy.y, 10, toy.kind);
+      });
+      this.root.addChild(hit);
+    }
+
+    // 3. Top progress beans (5 round dots inside wooden pill track, zero text)
     this.buildProgressBar();
     this.root.addChild(this.progressLayer);
 
-    // 3. Gulu character sitting on the checkered picnic blanket
+    // 4. Gulu sitting cleanly on the coral gingham picnic blanket
     this.buildGulu();
     this.root.addChild(this.guluWrap);
 
-    // 4. Thought bubble floating beside Gulu (tappable to replay voice)
+    // 5. Studio 3D clay thought bubble with live soundwave ripple
     this.buildThoughtBubble();
     this.root.addChild(this.bubbleWrap);
 
-    // 5. Draggable tray items layer + pointing hand demo layer
+    // 6. Grounded tray shadows -> Draggable items -> Animated drag guide hand
+    this.root.addChild(this.trayShadowLayer);
     this.root.addChild(this.trayLayer);
     this.root.addChild(this.handHint);
 
-    // 6. Start round 1
+    // 7. Start round 1
     this.startRound(true);
   }
 
   private buildProgressBar(): void {
     this.progressLayer.position.set(DESIGN_W / 2, 118);
     const track = new Graphics();
+    track.roundRect(-214, -30, 428, 68, 34).fill({ color: 0x4b7e9f, alpha: 0.18 });
     track
-      .roundRect(-210, -34, 420, 68, 34)
+      .roundRect(-212, -34, 424, 68, 34)
       .fill({ color: 0xc98a55 })
       .stroke({ color: 0xffe6c2, width: 5 });
-    track.roundRect(-198, -24, 396, 48, 24).fill({ color: 0xfff7e6 });
+    track.roundRect(-200, -24, 400, 48, 24).fill({ color: 0xfff8ea });
     this.progressLayer.addChild(track);
 
     this.beanGfx = [];
@@ -158,7 +192,6 @@ export class FeedGuluScene implements V5Scene {
       const done = i < this.roundIdx;
       const current = i === this.roundIdx && !this.finished;
       if (done) {
-        // Golden 5-point star
         const pts: number[] = [];
         for (let k = 0; k < 10; k++) {
           const r = k % 2 === 0 ? 22 : 10.5;
@@ -177,14 +210,14 @@ export class FeedGuluScene implements V5Scene {
   private buildGulu(): void {
     this.guluWrap.position.set(GULU_X, GULU_Y);
 
-    // Contact shadow on picnic blanket
+    // Soft grounded contact shadow on picnic cloth
     const shadow = new Graphics();
-    shadow.ellipse(0, 178, 170, 44).fill({ color: 0x6f3926, alpha: 0.24 });
+    shadow.ellipse(0, 170, 168, 42).fill({ color: 0x7c3e2e, alpha: 0.25 });
     this.guluWrap.addChild(shadow);
 
-    // Soft glowing magnet aura shown when food gets near mouth
-    this.mouthGlow.circle(0, 0, 165).fill({ color: 0xffe46b, alpha: 0.32 });
-    this.mouthGlow.circle(0, 0, 128).stroke({ color: 0xffffff, alpha: 0.78, width: 8 });
+    // Warm golden aura when food approaches Gulu's mouth
+    this.mouthGlow.circle(0, 0, 170).fill({ color: 0xffe46b, alpha: 0.3 });
+    this.mouthGlow.circle(0, 0, 134).stroke({ color: 0xffffff, alpha: 0.78, width: 8 });
     this.mouthGlow.visible = false;
     this.guluWrap.addChild(this.mouthGlow);
 
@@ -192,7 +225,7 @@ export class FeedGuluScene implements V5Scene {
     this.guluWrap.addChild(this.guluSprite);
     this.setGuluPose('idle');
 
-    // Tapping Gulu replays what he wants + playful tummy bounce!
+    // Tapping Gulu replays what he wants + cute tummy bounce
     this.guluWrap.hitArea = new Circle(0, 0, 185);
     this.guluWrap.eventMode = 'static';
     this.guluWrap.cursor = 'pointer';
@@ -211,7 +244,7 @@ export class FeedGuluScene implements V5Scene {
     this.currentPose = pose;
     const tex = getTex(`gulu_${pose}`);
     this.guluSprite.texture = tex;
-    const scale = 390 / Math.max(1, tex.width, tex.height);
+    const scale = 385 / Math.max(1, tex.width, tex.height);
     this.guluSprite.scale.set(scale);
   }
 
@@ -231,16 +264,21 @@ export class FeedGuluScene implements V5Scene {
   }
 
   private buildThoughtBubble(): void {
-    this.bubbleWrap.position.set(1295, 290);
+    this.bubbleWrap.position.set(1305, 315);
+
+    // Subtle speaking soundwave ripple ring behind the thought bubble
+    this.bubbleRipple.visible = false;
+    this.bubbleWrap.addChild(this.bubbleRipple);
+
     const bubbleBg = new Sprite(getTex('prop_bubble'));
     bubbleBg.anchor.set(0.5);
     bubbleBg.scale.set(0.76);
     this.bubbleWrap.addChild(bubbleBg);
 
-    this.bubbleContent.position.set(14, -14);
+    this.bubbleContent.position.set(8, -22);
     this.bubbleWrap.addChild(this.bubbleContent);
 
-    this.bubbleWrap.hitArea = new Circle(10, -10, 118);
+    this.bubbleWrap.hitArea = new Circle(8, -18, 125);
     this.bubbleWrap.eventMode = 'static';
     this.bubbleWrap.cursor = 'pointer';
     this.bubbleWrap.on('pointerdown', () => {
@@ -268,19 +306,23 @@ export class FeedGuluScene implements V5Scene {
       if (item.kind === 'food') {
         const sp = new Sprite(getTex(item.artKey));
         sp.anchor.set(0.5);
-        const s = 112 / Math.max(1, sp.texture.width, sp.texture.height);
+        const s = 114 / Math.max(1, sp.texture.width, sp.texture.height);
         sp.scale.set(s);
         this.bubbleContent.addChild(sp);
       } else {
         const letter = new Text({
           text: item.badgeText ?? item.display,
-          style: new TextStyle({ fontFamily: FONT, fontSize: 78, fill: 0x5a3a22, fontWeight: '700' }),
+          style: new TextStyle({
+            fontFamily: PINYIN_FONT,
+            fontSize: 78,
+            fill: 0x5c3419,
+            stroke: { color: 0x5c3419, width: 2 },
+          }),
         });
         letter.anchor.set(0.5);
         this.bubbleContent.addChild(letter);
       }
     } else {
-      // Listening mode: friendly 3D speaker icon inside thought bubble
       const sp = new Sprite(getTex('prop_speaker'));
       sp.anchor.set(0.5);
       const s = 104 / Math.max(1, sp.texture.width, sp.texture.height);
@@ -299,6 +341,7 @@ export class FeedGuluScene implements V5Scene {
   private clearSlots(): void {
     for (const s of this.slots) s.handle.destroy();
     this.slots = [];
+    this.trayShadowLayer.removeChildren();
     this.trayLayer.removeChildren();
     this.handHint.hide();
   }
@@ -325,59 +368,66 @@ export class FeedGuluScene implements V5Scene {
 
     this.renderThoughtBubble(target);
 
-    // Position foods generously on the sculpted 3D wooden tray (y = 876)
-    const trayY = 874;
-    const xs =
-      options.length === 2 ? [760, 1160] : [610, 960, 1310];
+    // Foods sit snugly inside the studio 3D wooden tray bed (y = 885)
+    const trayY = 886;
+    const xs = options.length === 2 ? [765, 1155] : [640, 960, 1280];
 
     options.forEach((item, idx) => {
       const hx = xs[idx]!;
       const hy = trayY;
       const isTarget = item.id === target.id;
 
+      // Grounded shadow anchored on the wooden tray (shrinks & fades when food is lifted!)
+      const trayShadow = new Graphics();
+      trayShadow.ellipse(0, 0, 74, 20).fill({ color: 0x8f6232, alpha: 0.28 });
+      trayShadow.position.set(hx, hy + 68);
+      this.trayShadowLayer.addChild(trayShadow);
+
       const node = new Container();
       node.position.set(hx, hy);
 
-      // Golden hint halo (hidden until scaffold stage 2)
+      // Golden hint halo (hidden until scaffold stage 2, hidden while lifted)
       const halo = new Graphics();
-      halo.circle(0, 0, 112).fill({ color: 0xffe46b, alpha: 0.48 });
-      halo.circle(0, 0, 108).stroke({ color: 0xffffff, width: 7, alpha: 0.9 });
+      halo.circle(0, 0, 108).fill({ color: 0xffe46b, alpha: 0.45 });
+      halo.circle(0, 0, 104).stroke({ color: 0xffffff, width: 7, alpha: 0.92 });
       halo.visible = false;
       node.addChild(halo);
 
-      // Soft contact shadow on tray
-      const shadow = new Graphics();
-      shadow.ellipse(0, 74, 72, 20).fill({ color: 0x8f6232, alpha: 0.24 });
-      node.addChild(shadow);
-
-      // 3D food or butter cookie sprite
+      // 3D food or plump baked butter cookie sprite
       const sp = new Sprite(getTex(item.artKey));
       sp.anchor.set(0.5);
-      const targetDim = item.kind === 'food' ? 186 : 196;
+      const targetDim = item.kind === 'food' ? 176 : 194;
       const s = targetDim / Math.max(1, sp.texture.width, sp.texture.height);
       sp.scale.set(s);
       node.addChild(sp);
 
-      // Print clear bold pinyin letter on cookie icing for Tier 2 & 3
+      // Crisp chocolate-icing rounded lowercase pinyin letter printed cleanly on the cookie frosting
       if (item.badgeText) {
         const txt = new Text({
           text: item.badgeText,
           style: new TextStyle({
-            fontFamily: FONT,
-            fontSize: item.badgeText.length > 1 ? 66 : 82,
-            fill: 0x5a3a22,
-            fontWeight: '700',
+            fontFamily: PINYIN_FONT,
+            fontSize: item.badgeText.length > 1 ? 66 : 80,
+            fill: 0x5c3419,
+            stroke: { color: 0x5c3419, width: 2.5 },
+            dropShadow: {
+              color: 0xffffff,
+              alpha: 0.65,
+              blur: 0,
+              distance: 2,
+              angle: Math.PI / 2,
+            },
           }),
         });
         txt.anchor.set(0.5);
-        txt.position.set(0, -4);
+        txt.position.set(0, -10);
         node.addChild(txt);
       }
 
-      // Huge generous toddler touch target (220px diameter!)
-      node.hitArea = new Circle(0, 0, 112);
+      // Generous toddler touch target (220px diameter!)
+      node.hitArea = new Circle(0, 0, 110);
 
-      // Staggered cheerful pop-in
+      // Cheerful staggered pop-in
       node.scale.set(0.01);
       void this.ctx.tweenMgr.to(
         node.scale,
@@ -391,6 +441,7 @@ export class FeedGuluScene implements V5Scene {
         homeX: hx,
         homeY: hy,
         node,
+        trayShadow,
         halo,
         handle: null as unknown as DraggableHandle,
       };
@@ -408,9 +459,15 @@ export class FeedGuluScene implements V5Scene {
           this.ctx.sfx.play('pickup');
           this.handHint.hide();
           slot.halo.visible = false;
+          void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 0.35 }, { duration: 120 });
         },
-        onMove: (_x, _y, magnet) => {
+        onMove: (_x, y, magnet) => {
           this.idleTimer.poke();
+          // Grounded tray shadow fades & shrinks as food lifts away from the tray!
+          const lift = Math.max(0, Math.min(1, (hy - y) / 220));
+          slot.trayShadow.alpha = 1 - lift * 0.88;
+          slot.trayShadow.scale.set(1 - lift * 0.4);
+
           if (magnet) {
             this.setGuluPose('open');
             this.mouthGlow.visible = true;
@@ -423,7 +480,8 @@ export class FeedGuluScene implements V5Scene {
           this.ctx.sfx.unlock();
           this.idleTimer.poke();
           this.ctx.sfx.play('pop');
-          // Reward toddler curiosity: tapping any food names it gently!
+          slot.trayShadow.alpha = 1;
+          slot.trayShadow.scale.set(1);
           void this.ctx.voice.play(item.sayAudio, item.spokenText, profile.speechRate);
         },
         onDrop: (hit) => {
@@ -434,6 +492,8 @@ export class FeedGuluScene implements V5Scene {
             if (slot.isTarget && this.scaffold.hadHint) {
               slot.halo.visible = true;
             }
+            void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 1 }, { duration: 220 });
+            void this.ctx.tweenMgr.to(slot.trayShadow.scale, { x: 1, y: 1 }, { duration: 220 });
             void slot.handle.returnHome(240);
             return;
           }
@@ -446,6 +506,7 @@ export class FeedGuluScene implements V5Scene {
     });
 
     this.idleTimer.start();
+    this.speakingPulseUntil = this.elapsed + 2400;
     if (isFirst) {
       void this.ctx.voice.playSequence([
         { path: 'tts-v5/v5_feed_intro.mp3', fallback: '咕噜肚子饿啦！把好吃的拖到咕噜嘴里吧！', pauseMs: 140 },
@@ -460,6 +521,7 @@ export class FeedGuluScene implements V5Scene {
     const target = this.session[this.roundIdx];
     if (!target) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
+    this.speakingPulseUntil = this.elapsed + 1800;
     void this.ctx.voice.play(target.promptAudio, target.spokenText, rate);
   }
 
@@ -472,8 +534,8 @@ export class FeedGuluScene implements V5Scene {
       this.locked = true;
       this.idleTimer.stop();
       this.handHint.hide();
+      slot.trayShadow.visible = false;
 
-      // Update Leitner mastery
       recordAnswer(this.ctx.save.mastery, target.id, {
         correct: true,
         hinted: this.scaffold.hadHint,
@@ -522,7 +584,6 @@ export class FeedGuluScene implements V5Scene {
         { path: target.sayAudio, fallback: target.spokenText, rate },
       ]);
 
-      // Advance progress bean right away with a celebratory pop
       this.roundIdx += 1;
       this.refreshProgressBeans();
       const poppedBean = this.beanGfx[this.roundIdx - 1];
@@ -531,7 +592,6 @@ export class FeedGuluScene implements V5Scene {
         void this.ctx.tweenMgr.to(poppedBean.scale, { x: 1, y: 1 }, { duration: 380, ease: Ease.outElastic });
       }
 
-      // Gulu happy jump
       await this.ctx.tweenMgr.to(this.guluWrap, { y: GULU_Y - 46 }, { duration: 190, ease: Ease.outQuad });
       if (this.destroyed) return;
       await this.ctx.tweenMgr.to(this.guluWrap, { y: GULU_Y }, { duration: 260, ease: Ease.outBack });
@@ -541,7 +601,7 @@ export class FeedGuluScene implements V5Scene {
       if (this.destroyed) return;
       this.startRound(false);
     } else {
-      // ERRORLESS LEARNING: gentle shake + soft spring bounce back + progressive scaffold
+      // ERRORLESS LEARNING: gentle shake + spring bounce back + progressive scaffold
       recordAnswer(this.ctx.save.mastery, target.id, {
         correct: false,
         hinted: false,
@@ -553,7 +613,6 @@ export class FeedGuluScene implements V5Scene {
       this.ctx.sfx.play('boing');
       const stage = this.scaffold.miss();
 
-      // Gentle head wiggle
       void this.ctx.tweenMgr
         .to(this.guluWrap, { x: GULU_X - 18 }, { duration: 80, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(this.guluWrap, { x: GULU_X + 18 }, { duration: 110, ease: Ease.inOutSine }))
@@ -562,17 +621,21 @@ export class FeedGuluScene implements V5Scene {
           if (!this.destroyed && !this.locked) this.setGuluPose('idle');
         });
 
+      void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 1 }, { duration: 260 });
+      void this.ctx.tweenMgr.to(slot.trayShadow.scale, { x: 1, y: 1 }, { duration: 260 });
       await slot.handle.returnHome(300);
       if (this.destroyed) return;
 
       const targetSlot = this.slots.find((s) => s.isTarget);
       if (stage === 'retry') {
+        this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_retry.mp3', fallback: '唔？再听一次试试吧！', pauseMs: 120 },
           { path: target.promptAudio, fallback: target.spokenText, rate },
         ]);
       } else if (stage === 'highlight' && targetSlot) {
         targetSlot.halo.visible = true;
+        this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_hint.mp3', fallback: '看，发光的这个就是哦！', pauseMs: 120 },
           { path: target.promptAudio, fallback: target.spokenText, rate },
@@ -580,6 +643,7 @@ export class FeedGuluScene implements V5Scene {
       } else if (stage === 'demo' && targetSlot) {
         targetSlot.halo.visible = true;
         this.handHint.dragPath(targetSlot.homeX, targetSlot.homeY, MOUTH_TARGET.x, MOUTH_TARGET.y);
+        this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
           { path: 'tts-v5/v5_demo.mp3', fallback: '跟着小手拖给咕噜吧！', pauseMs: 120 },
           { path: target.promptAudio, fallback: target.spokenText, rate },
@@ -609,10 +673,9 @@ export class FeedGuluScene implements V5Scene {
     this.idleTimer.stop();
     this.clearSlots();
     this.bubbleWrap.visible = false;
-    this.setGuluPose('happy');
+    this.guluWrap.visible = false;
     this.refreshProgressBeans();
 
-    // Award stars & next collectible sticker
     this.ctx.save.levelStars.feed_gulu = 3;
     const sticker = pickNextSticker(this.ctx.save.stickers);
     if (!this.ctx.save.stickers.includes(sticker.id)) {
@@ -627,7 +690,6 @@ export class FeedGuluScene implements V5Scene {
     this.root.addChild(this.rewardOverlay);
   }
 
-  /** Used only by DEV / `?e2e` automated Playwright verification to read live coordinates. */
   getDebugState(): FeedDebugState {
     return {
       round: this.roundIdx,
@@ -650,24 +712,31 @@ export class FeedGuluScene implements V5Scene {
     this.elapsed += dtMs;
     const t = this.elapsed / 1000;
 
-    // Gulu gentle alive breathing when calm
     if (!this.locked && this.currentPose === 'idle') {
       const b = Math.sin(t * ((Math.PI * 2) / 2.4));
       this.guluWrap.scale.set(1 - b * 0.016, 1 + b * 0.022);
     }
 
-    // Mouth glow gentle shimmer
     if (this.mouthGlow.visible) {
       const p = 1 + Math.sin(t * 7) * 0.06;
       this.mouthGlow.scale.set(p);
     }
 
-    // Thought bubble soft float
     if (this.bubbleWrap.visible && this.bubbleWrap.scale.x > 0.9) {
-      this.bubbleWrap.y = 290 + Math.sin(t * 2.2) * 7;
+      this.bubbleWrap.y = 315 + Math.sin(t * 2.2) * 7;
+      // Gentle soundwave ripple while Gulu speaks
+      if (this.elapsed < this.speakingPulseUntil) {
+        const cycle = (this.elapsed % 900) / 900;
+        this.bubbleRipple.visible = true;
+        this.bubbleRipple.clear();
+        this.bubbleRipple
+          .ellipse(8, -22, 130 + cycle * 42, 92 + cycle * 32)
+          .stroke({ color: 0xffffff, alpha: (1 - cycle) * 0.75, width: 6 });
+      } else {
+        this.bubbleRipple.visible = false;
+      }
     }
 
-    // Pulsing golden hint ring
     for (const s of this.slots) {
       if (s.halo.visible) {
         const p = 1 + Math.sin(t * 5.2) * 0.07;

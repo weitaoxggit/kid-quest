@@ -21,7 +21,7 @@ export class ParentScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
-    this.ctx.setBleed(0x4e7999, 0x4e7999);
+    this.ctx.setBackdropEdge(null, 0x4e7999, 0x4e7999);
     this.ctx.hud.setMode('parent');
     this.confirmReset = false;
     this.renderPanel();
@@ -49,7 +49,7 @@ export class ParentScene implements V5Scene {
     // Header title
     const title = new Text({
       text: '家长设置 · 豆豆黏土岛',
-      style: new TextStyle({ fontFamily: FONT, fontSize: 48, fill: 0x5a3a22, fontWeight: '700' }),
+      style: new TextStyle({ fontFamily: FONT, fontSize: 48, fill: 0x5a3a22 }),
     });
     title.position.set(px + 64, py + 44);
     this.root.addChild(title);
@@ -120,9 +120,10 @@ export class ParentScene implements V5Scene {
       }
     );
 
-    // Section 3: Learning Progress Snapshot (3 roomy progress cards, zero overlap)
-    this.addSectionLabel(px + 64, py + 498, '学习进度概览');
-    const tier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
+    // Section 3: Learning Progress Snapshot + Click-to-Select Tier (3 roomy cards)
+    const autoTier = currentTier(FEED_ITEMS, this.ctx.save.mastery);
+    const activeTier = this.ctx.save.tierOverride ?? autoTier;
+    this.addSectionLabel(px + 64, py + 498, '学习进度概览（点击卡片可切换当前练习档位）');
     const tierSummary = ([1, 2, 3] as const).map((t) => {
       const list = FEED_ITEMS.filter((i) => i.tier === t);
       const mastered = list.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 2).length;
@@ -134,15 +135,18 @@ export class ParentScene implements V5Scene {
       const cx = px + 64 + i * 392;
       const cy = py + 554;
       const cw = 368;
-      const ch = 122;
-      const isCurrent = row.t === tier;
+      const ch = 126;
+      const isCurrent = row.t === activeTier;
+
+      const cardWrap = new Container();
+      cardWrap.position.set(cx, cy);
 
       const box = new Graphics();
       box
-        .roundRect(cx, cy, cw, ch, 24)
+        .roundRect(0, 0, cw, ch, 24)
         .fill({ color: isCurrent ? 0xfff1cc : 0xf6ead2 })
-        .stroke({ color: isCurrent ? 0xffa63d : 0xe4d2b0, width: isCurrent ? 4 : 2 });
-      this.root.addChild(box);
+        .stroke({ color: isCurrent ? 0xff9a3c : 0xe4d2b0, width: isCurrent ? 5 : 2 });
+      cardWrap.addChild(box);
 
       const heading = new Text({
         text: names[i]!,
@@ -150,35 +154,45 @@ export class ParentScene implements V5Scene {
           fontFamily: FONT,
           fontSize: 28,
           fill: isCurrent ? 0xc85e16 : 0x5a3a22,
-          fontWeight: '700',
         }),
       });
-      heading.position.set(cx + 24, cy + 18);
-      this.root.addChild(heading);
+      heading.position.set(22, 18);
+      cardWrap.addChild(heading);
 
       const countTxt = new Text({
         text: `${row.mastered} / ${row.total}`,
-        style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42, fontWeight: '700' }),
+        style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42 }),
       });
       countTxt.anchor.set(1, 0);
-      countTxt.position.set(cx + cw - 24, cy + 20);
-      this.root.addChild(countTxt);
+      countTxt.position.set(cw - 22, 20);
+      cardWrap.addChild(countTxt);
 
       // Visual mastery progress bar
       const ratio = row.total > 0 ? row.mastered / row.total : 0;
       const bar = new Graphics();
-      bar.roundRect(cx + 24, cy + 74, cw - 48, 22, 11).fill({ color: 0xe6d6b8 });
+      bar.roundRect(22, 76, cw - 44, 22, 11).fill({ color: 0xe6d6b8 });
       if (ratio > 0) {
         bar
-          .roundRect(cx + 24, cy + 74, Math.max(22, (cw - 48) * ratio), 22, 11)
+          .roundRect(22, 76, Math.max(22, (cw - 44) * ratio), 22, 11)
           .fill({ color: isCurrent ? 0xff9a3c : 0x62cc54 });
       }
-      this.root.addChild(bar);
+      cardWrap.addChild(bar);
+
+      cardWrap.eventMode = 'static';
+      cardWrap.cursor = 'pointer';
+      cardWrap.on('pointerdown', () => {
+        this.ctx.sfx.play('pop');
+        // Clicking the auto tier clears override; clicking another tier selects it explicitly
+        this.ctx.save.tierOverride = row.t === autoTier ? undefined : row.t;
+        this.ctx.persistSave();
+        this.renderPanel();
+      });
+      this.root.addChild(cardWrap);
     });
 
     const stickerStat = new Text({
       text: `已收集贴纸：${this.ctx.save.stickers.length} / ${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 28, fill: 0x7b5c42, fontWeight: '700' }),
+      style: new TextStyle({ fontFamily: FONT, fontSize: 28, fill: 0x7b5c42 }),
     });
     stickerStat.position.set(px + 440, py + 746);
     this.root.addChild(stickerStat);
@@ -210,7 +224,7 @@ export class ParentScene implements V5Scene {
   private addSectionLabel(x: number, y: number, text: string): void {
     const t = new Text({
       text,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 32, fill: 0x7c5b40, fontWeight: '700' }),
+      style: new TextStyle({ fontFamily: FONT, fontSize: 32, fill: 0x7c5b40 }),
     });
     t.position.set(x, y);
     this.root.addChild(t);
@@ -235,7 +249,7 @@ export class ParentScene implements V5Scene {
 
     const label = new Text({
       text,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 30, fill: textColor, fontWeight: '700' }),
+      style: new TextStyle({ fontFamily: FONT, fontSize: 30, fill: textColor }),
     });
     label.anchor.set(0.5);
     label.position.set(w / 2, h / 2);

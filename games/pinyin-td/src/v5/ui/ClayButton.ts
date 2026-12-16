@@ -107,8 +107,9 @@ export class ClayButton extends Container {
     const ratio = Math.min(1, this.holdElapsed / this.holdMs);
     const r = this.opts.size * 0.56;
     this.ring.clear();
-    this.ring.circle(0, 0, r).stroke({ color: 0xffffff, alpha: 0.45, width: 10 });
+    this.ring.circle(0, 0, r).stroke({ color: 0xffffff, alpha: 0.5, width: 10 });
     this.ring
+      .moveTo(0, -r)
       .arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio)
       .stroke({ color: 0xffd23f, width: 12, cap: 'round' });
 

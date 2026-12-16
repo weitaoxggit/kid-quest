@@ -19,5 +19,6 @@ export interface AppContext {
   goFeedGulu(): void;
   goStickerBook(): void;
   goParent(): void;
-  setBleed(topColor: number, bottomColor: number): void;
+  /** Seamlessly extends edges outside 1920x1080 stage using exact backdrop edge strips or solid color. */
+  setBackdropEdge(texAlias: string | null, fallbackTop: number, fallbackBottom?: number): void;
 }

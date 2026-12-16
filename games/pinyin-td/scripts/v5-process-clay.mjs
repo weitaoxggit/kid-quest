@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Process AI-generated 3D clay sprites using headless Chromium Canvas:
- * - Flood-fill chroma-key from image borders (protects interior green/pink areas!)
- * - Soft anti-aliased alpha edge + boundary color despill
- * - Auto-trim with padding + resize to target max dimension
- * - Extract circular wooden-rim HUD buttons from the reference clay mockup
- * - Build public/assets/v5/manifest.json
+ * Process ALL studio-rendered 3D clay sprites & backgrounds using headless Chromium Canvas:
+ * - Flood-fill chroma-key from borders + enclosed interior pure-key holes (protects sage-green characters!)
+ * - Anti-aliased soft edge feathering + boundary spill suppression (despill)
+ * - Auto-trim with padding + crisp high-quality resize
+ * - Encode 1920x1080 studio clay backgrounds as lightweight WebP (~120KB each)
+ * - Extract circular wooden-rim HUD buttons cleanly from the reference mockup
+ * - Rebuild public/assets/v5/manifest.json
  */
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
@@ -14,7 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const ARTIFACT_DIR = process.argv[2] || 'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\478ffceb-5a7d-4b72-82bc-4489e3bcab21';
+const ARTIFACT_DIR =
+  process.argv[2] ||
+  'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\478ffceb-5a7d-4b72-82bc-4489e3bcab21';
 const CLAY_OUT = path.join(ROOT, 'public', 'assets', 'v5', 'clay');
 const FLUENT_DIR = path.join(ROOT, 'public', 'assets', 'v5', 'fluent');
 const MANIFEST_OUT = path.join(ROOT, 'public', 'assets', 'v5', 'manifest.json');
@@ -22,16 +25,36 @@ const MANIFEST_OUT = path.join(ROOT, 'public', 'assets', 'v5', 'manifest.json');
 fs.mkdirSync(CLAY_OUT, { recursive: true });
 
 const SPRITES = [
+  // Gulu 5 poses (magenta chroma-key)
   { id: 'gulu_idle', file: 'gulu_idle_1797349795743.jpg', key: 'magenta', maxSize: 480 },
   { id: 'gulu_open', file: 'gulu_open_1797349835538.jpg', key: 'magenta', maxSize: 480 },
   { id: 'gulu_chew', file: 'gulu_chew_1797349845313.jpg', key: 'magenta', maxSize: 480 },
   { id: 'gulu_happy', file: 'gulu_happy_1797349864895.jpg', key: 'magenta', maxSize: 480 },
   { id: 'gulu_shake', file: 'gulu_shake_1797349874080.jpg', key: 'magenta', maxSize: 480 },
+
+  // Doudou 2 poses (green chroma-key)
+  { id: 'doudou_clay', file: 'doudou_clay_idle_1797387959398.jpg', key: 'green', maxSize: 460 },
+  { id: 'doudou_cheer', file: 'doudou_clay_cheer_1797387970893.jpg', key: 'green', maxSize: 460 },
+
+  // All 6 studio clay level pedestals (green chroma-key)
   { id: 'lv_feed', file: 'lv_feed_1797349836722.jpg', key: 'green', maxSize: 320 },
   { id: 'lv_train', file: 'lv_train_1797349857582.jpg', key: 'green', maxSize: 320 },
+  { id: 'lv_slide', file: 'lv_slide_clay_1797388022528.jpg', key: 'green', maxSize: 320 },
   { id: 'lv_hanzi', file: 'lv_hanzi_1797349879779.jpg', key: 'green', maxSize: 320 },
   { id: 'lv_count', file: 'lv_count_1797349891081.jpg', key: 'green', maxSize: 320 },
   { id: 'lv_shape', file: 'lv_shape_1797349907378.jpg', key: 'green', maxSize: 320 },
+
+  // Studio clay props & reward replay button
+  { id: 'prop_cookie_blank', file: 'cookie_clay_1797388038480.jpg', key: 'green', maxSize: 300 },
+  { id: 'prop_hand_clay', file: 'hand_clay_1797388049680.jpg', key: 'green', maxSize: 240 },
+  { id: 'prop_bubble', file: 'bubble_clay_v2_1797388255195.jpg', key: 'green', maxSize: 400 },
+  { id: 'prop_fog_cloud', file: 'cloud_clay_v2_1797388265729.jpg', key: 'green', maxSize: 380 },
+  { id: 'btn_replay', file: 'btn_replay_clay_1797388062190.jpg', key: 'magenta', maxSize: 220 },
+];
+
+const BACKGROUNDS = [
+  { id: 'bg_map', file: 'bg_map_clay_1797387959804.jpg', width: 1920, height: 1080 },
+  { id: 'bg_picnic', file: 'bg_picnic_clay_1797388001127.jpg', width: 1920, height: 1080 },
 ];
 
 const MOCKUP_FILE = 'kid_quest_home_ui_mockup_1797349461918.jpg';
@@ -46,6 +69,7 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage();
 
+  // 1. Chroma-key & trim all 18 studio 3D clay sprites
   for (const sp of SPRITES) {
     const srcPath = path.join(ARTIFACT_DIR, sp.file);
     if (!fs.existsSync(srcPath)) {
@@ -68,26 +92,22 @@ async function main() {
         const d = idata.data;
         const n = w * h;
 
-        // Chroma-key similarity metric: higher = closer to key background
         const keyScore = (idx) => {
           const r = d[idx];
           const g = d[idx + 1];
           const b = d[idx + 2];
           if (key === 'magenta') {
-            // Pure magenta: high R, high B, low G
             const rb = Math.min(r, b);
             const diff = rb - g;
             const balance = Math.abs(r - b);
             return diff - balance * 0.55;
           } else {
-            // Pure neon green: high G, low R & B
-            const rbMax = Math.max(r, b);
-            return g - rbMax;
+            return g - Math.max(r, b);
           }
         };
 
-        // Step 1: BFS flood-fill from image borders to identify true background
-        const bg = new Uint8Array(n); // 1 = background
+        // BFS flood-fill from outer borders + enclosed pure-key holes (e.g. handles / ladder rungs)
+        const bg = new Uint8Array(n);
         const q = new Int32Array(n);
         let head = 0;
         let tail = 0;
@@ -107,15 +127,14 @@ async function main() {
           trySeed(0, y);
           trySeed(w - 1, y);
         }
-        // Also seed enclosed interior holes (e.g. inside basket handles) with ultra-pure neon chroma key
         for (let p = 0; p < n; p++) {
           if (bg[p]) continue;
           const idx = p * 4;
           const r = d[idx], g = d[idx + 1], b = d[idx + 2];
           const isPureKey =
             key === 'green'
-              ? g > 215 && g - Math.max(r, b) > 130
-              : Math.min(r, b) > 215 && Math.min(r, b) - g > 135;
+              ? g > 210 && g - Math.max(r, b) > 125
+              : Math.min(r, b) > 210 && Math.min(r, b) - g > 130;
           if (isPureKey) {
             bg[p] = 1;
             q[tail++] = p;
@@ -134,15 +153,14 @@ async function main() {
           ];
           for (const np of neighbors) {
             if (np < 0 || bg[np]) continue;
-            // Slightly tighter threshold during flood to stop right at object edge
-            if (keyScore(np * 4) > 38) {
+            if (keyScore(np * 4) > 36) {
               bg[np] = 1;
               q[tail++] = np;
             }
           }
         }
 
-        // Step 2: Distance-1..2 edge band around background for smooth anti-aliased fringe & despill
+        // Edge distance band (1..5px) for smooth anti-aliased fringe & despill
         const dist = new Uint8Array(n);
         dist.fill(255);
         let eHead = 0;
@@ -156,7 +174,7 @@ async function main() {
         while (eHead < eTail) {
           const p = q[eHead++];
           const nd = dist[p] + 1;
-          if (nd > 4) continue;
+          if (nd > 5) continue;
           const x = p % w;
           const y = (p - x) / w;
           const neighbors = [
@@ -172,7 +190,6 @@ async function main() {
           }
         }
 
-        // Apply alpha + boundary despill
         for (let p = 0; p < n; p++) {
           const idx = p * 4;
           if (bg[p]) {
@@ -180,38 +197,30 @@ async function main() {
             continue;
           }
           const dd = dist[p];
-          if (dd <= 4) {
+          if (dd <= 5) {
             const sc = keyScore(idx);
-            // Soft feathering on very close boundary pixels with residual key color
             if (dd === 1) {
-              if (sc > 15) {
-                const a = Math.max(0, Math.min(255, Math.round(((42 - sc) / 27) * 255)));
-                d[idx + 3] = a;
+              if (sc > 12) {
+                d[idx + 3] = Math.max(0, Math.min(255, Math.round(((40 - sc) / 28) * 255)));
               } else {
                 d[idx + 3] = 220;
               }
-            } else if (dd === 2 && sc > 24) {
-              d[idx + 3] = Math.max(80, Math.min(255, Math.round(((48 - sc) / 24) * 255)));
+            } else if (dd === 2 && sc > 20) {
+              d[idx + 3] = Math.max(70, Math.min(255, Math.round(((44 - sc) / 24) * 255)));
             }
-            // Despill fringe pixels
             if (key === 'magenta') {
-              const r = d[idx];
-              const g = d[idx + 1];
-              const b = d[idx + 2];
+              const r = d[idx], g = d[idx + 1], b = d[idx + 2];
               const excess = Math.min(r, b) - g;
-              if (excess > 8) {
-                const damp = dd === 1 ? 0.85 : dd === 2 ? 0.6 : 0.35;
+              if (excess > 6) {
+                const damp = dd === 1 ? 0.92 : dd === 2 ? 0.72 : dd === 3 ? 0.48 : 0.25;
                 d[idx] = Math.max(0, Math.round(r - excess * damp));
                 d[idx + 2] = Math.max(0, Math.round(b - excess * damp));
               }
             } else {
-              const r = d[idx];
-              const g = d[idx + 1];
-              const b = d[idx + 2];
-              const rbMax = Math.max(r, b);
-              const excess = g - rbMax;
-              if (excess > 8) {
-                const damp = dd === 1 ? 0.85 : dd === 2 ? 0.6 : 0.35;
+              const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+              const excess = g - Math.max(r, b);
+              if (excess > 6) {
+                const damp = dd === 1 ? 0.92 : dd === 2 ? 0.72 : dd === 3 ? 0.48 : 0.25;
                 d[idx + 1] = Math.max(0, Math.round(g - excess * damp));
               }
             }
@@ -220,11 +229,7 @@ async function main() {
 
         ctx.putImageData(idata, 0, 0);
 
-        // Compute tight bounding box of non-transparent pixels
-        let minX = w;
-        let minY = h;
-        let maxX = 0;
-        let maxY = 0;
+        let minX = w, minY = h, maxX = 0, maxY = 0;
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             if (d[(y * w + x) * 4 + 3] > 20) {
@@ -235,8 +240,6 @@ async function main() {
             }
           }
         }
-
-        // For gulu_* poses, keep consistent bottom-center alignment with uniform crop box
         const pad = 12;
         const cw = Math.max(1, maxX - minX + 1 + pad * 2);
         const ch = Math.max(1, maxY - minY + 1 + pad * 2);
@@ -259,11 +262,42 @@ async function main() {
     );
     const outPath = path.join(CLAY_OUT, `${sp.id}.png`);
     fs.writeFileSync(outPath, Buffer.from(outB64, 'base64'));
-    const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
-    console.log(`Processed ${sp.id}.png (${kb} KB)`);
+    console.log(`Processed ${sp.id}.png (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
   }
 
-  // Extract the 3 round wooden-rim HUD buttons from the reference clay mockup
+  // 2. Encode studio 16:9 clay backgrounds cleanly to 1920x1080 WebP (quality 0.90)
+  for (const bg of BACKGROUNDS) {
+    const srcPath = path.join(ARTIFACT_DIR, bg.file);
+    if (!fs.existsSync(srcPath)) {
+      throw new Error(`Missing studio background: ${srcPath}`);
+    }
+    const dataUrl = toDataUrl(srcPath);
+    const b64 = await page.evaluate(
+      async ({ dataUrl, width, height }) => {
+        const img = new Image();
+        img.src = dataUrl;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        // Cover-fit to exact 1920x1080 without distortion
+        const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh);
+        return c.toDataURL('image/webp', 0.9).split(',')[1];
+      },
+      { dataUrl, width: bg.width, height: bg.height }
+    );
+    const outPath = path.join(CLAY_OUT, `${bg.id}.webp`);
+    fs.writeFileSync(outPath, Buffer.from(b64, 'base64'));
+    console.log(`Encoded ${bg.id}.webp (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  }
+
+  // 3. Extract the 3 round wooden-rim HUD buttons cleanly from the reference clay mockup
   const mockupPath = path.join(ARTIFACT_DIR, MOCKUP_FILE);
   if (fs.existsSync(mockupPath)) {
     const mockupUrl = toDataUrl(mockupPath);
@@ -278,10 +312,8 @@ async function main() {
       c.height = h;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0);
-      const idata = ctx.getImageData(0, 0, w, h);
-      const d = idata.data;
+      const d = ctx.getImageData(0, 0, w, h).data;
 
-      // Helper: find bounding box of non-sky pixels in a search ROI
       const extractCircle = (rx0, ry0, rx1, ry1, outSize) => {
         const x0 = Math.floor(rx0 * w);
         const y0 = Math.floor(ry0 * h);
@@ -292,9 +324,7 @@ async function main() {
           for (let x = x0; x < x1; x++) {
             const idx = (y * w + x) * 4;
             const r = d[idx], g = d[idx + 1], b = d[idx + 2];
-            // Strictly match warm wooden rim / cream button pixels (excludes blue sky AND white clouds!)
-            const isWarmWood = r > 140 && r - b > 36 && g - b > 14;
-            if (isWarmWood) {
+            if (r > 140 && r - b > 36 && g - b > 14) {
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -317,17 +347,7 @@ async function main() {
         const padR = radius / 0.96;
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = 'high';
-        octx.drawImage(
-          c,
-          cx - padR,
-          cy - padR,
-          padR * 2,
-          padR * 2,
-          0,
-          0,
-          outSize,
-          outSize
-        );
+        octx.drawImage(c, cx - padR, cy - padR, padR * 2, padR * 2, 0, 0, outSize, outSize);
         octx.restore();
         return out.toDataURL('image/png').split(',')[1];
       };
@@ -346,81 +366,23 @@ async function main() {
     }
   }
 
-  // Synthesize matching clay pedestal icon for lv_slide using Fluent 3D playground_slide
-  const slideFluent = path.join(FLUENT_DIR, 'prop_slide.png');
-  if (fs.existsSync(slideFluent)) {
-    const slideUrl = toDataUrl(slideFluent);
-    const outB64 = await page.evaluate(async (url) => {
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      const s = 320;
-      const c = document.createElement('canvas');
-      c.width = s;
-      c.height = s;
-      const ctx = c.getContext('2d');
-
-      // Draw warm clay wooden pedestal matching lv_feed..lv_shape
-      ctx.save();
-      // Base shadow & rim
-      const drawEllipse = (cx, cy, rx, ry, fill) => {
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = fill;
-        ctx.fill();
-      };
-      const woodGrad = ctx.createLinearGradient(0, 175, 0, 290);
-      woodGrad.addColorStop(0, '#D89A60');
-      woodGrad.addColorStop(1, '#A96B38');
-      drawEllipse(160, 232, 134, 66, woodGrad);
-
-      const woodTop = ctx.createLinearGradient(0, 165, 0, 265);
-      woodTop.addColorStop(0, '#E6AC72');
-      woodTop.addColorStop(1, '#C5854D');
-      drawEllipse(160, 218, 134, 62, woodTop);
-
-      const creamGrad = ctx.createRadialGradient(140, 195, 10, 160, 212, 118);
-      creamGrad.addColorStop(0, '#FFF8E8');
-      creamGrad.addColorStop(1, '#E9D9B8');
-      drawEllipse(160, 212, 114, 50, creamGrad);
-      ctx.restore();
-
-      // Draw soft contact shadow + 3D slide
-      ctx.save();
-      ctx.fillStyle = 'rgba(130, 88, 50, 0.22)';
-      ctx.beginPath();
-      ctx.ellipse(160, 218, 68, 22, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(img, 58, 36, 204, 204);
-      ctx.restore();
-      return c.toDataURL('image/png').split(',')[1];
-    }, slideUrl);
-    const outPath = path.join(CLAY_OUT, 'lv_slide.png');
-    fs.writeFileSync(outPath, Buffer.from(outB64, 'base64'));
-    console.log(`Synthesized lv_slide.png (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
-  }
-
   await browser.close();
 
-  // Build manifest.json mapping asset alias -> path relative to public/
+  // 4. Rebuild manifest.json
   const assets = {};
   for (const f of fs.readdirSync(CLAY_OUT).sort()) {
     if (!f.endsWith('.png') && !f.endsWith('.webp')) continue;
-    const key = path.basename(f, path.extname(f));
-    assets[key] = `assets/v5/clay/${f}`;
+    assets[path.basename(f, path.extname(f))] = `assets/v5/clay/${f}`;
   }
   for (const f of fs.readdirSync(FLUENT_DIR).sort()) {
     if (!f.endsWith('.png') && !f.endsWith('.webp')) continue;
-    const key = path.basename(f, path.extname(f));
-    assets[key] = `assets/v5/fluent/${f}`;
+    assets[path.basename(f, path.extname(f))] = `assets/v5/fluent/${f}`;
   }
-
-  const manifest = {
-    version: 1,
-    generatedAt: new Date().toISOString(),
-    assets,
-  };
-  fs.writeFileSync(MANIFEST_OUT, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(
+    MANIFEST_OUT,
+    JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), assets }, null, 2) + '\n',
+    'utf8'
+  );
   console.log(`Wrote manifest with ${Object.keys(assets).length} assets -> ${MANIFEST_OUT}`);
 }
 

@@ -1,12 +1,14 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-15T16:15:40.956Z",
+  "generatedAt": "2026-12-16T02:32:06.818Z",
   "assets": {
     "bg_map": "assets/v5/clay/bg_map.webp",
     "bg_picnic": "assets/v5/clay/bg_picnic.webp",
     "btn_book": "assets/v5/clay/btn_book.png",
     "btn_gear": "assets/v5/clay/btn_gear.png",
     "btn_home": "assets/v5/clay/btn_home.png",
+    "btn_replay": "assets/v5/clay/btn_replay.png",
+    "doudou_cheer": "assets/v5/clay/doudou_cheer.png",
     "doudou_clay": "assets/v5/clay/doudou_clay.png",
     "gulu_chew": "assets/v5/clay/gulu_chew.png",
     "gulu_happy": "assets/v5/clay/gulu_happy.png",

@@ -14,14 +14,14 @@ export interface MapNodeDef {
   unlocked: boolean;
 }
 
-/** Exact coordinates aligned with the 6 circular sand clearings rendered on bg_map.webp */
+/** Coordinates aligned precisely along the winding cream-sand S-curve of studio bg_map.webp */
 export const MAP_NODES: readonly MapNodeDef[] = [
-  { id: 'feed_gulu', artKey: 'lv_feed', x: 520, y: 690, unlocked: true },
-  { id: 'train', artKey: 'lv_train', x: 690, y: 475, unlocked: false },
-  { id: 'slide', artKey: 'lv_slide', x: 960, y: 445, unlocked: false },
-  { id: 'hanzi', artKey: 'lv_hanzi', x: 1095, y: 655, unlocked: false },
-  { id: 'count', artKey: 'lv_count', x: 1355, y: 675, unlocked: false },
-  { id: 'shape', artKey: 'lv_shape', x: 1470, y: 465, unlocked: false },
+  { id: 'feed_gulu', artKey: 'lv_feed', x: 535, y: 682, unlocked: true },
+  { id: 'train', artKey: 'lv_train', x: 678, y: 468, unlocked: false },
+  { id: 'slide', artKey: 'lv_slide', x: 968, y: 486, unlocked: false },
+  { id: 'hanzi', artKey: 'lv_hanzi', x: 1132, y: 652, unlocked: false },
+  { id: 'count', artKey: 'lv_count', x: 1418, y: 642, unlocked: false },
+  { id: 'shape', artKey: 'lv_shape', x: 1388, y: 408, unlocked: false },
 ];
 
 interface DriftingCloud {
@@ -32,11 +32,11 @@ interface DriftingCloud {
 }
 
 /**
- * Zero-text Clay Island Home Map:
- * - Living clay island with drifting clouds & interactive tree/flower easter eggs
- * - Active level glows warmly with bouncing pedestal, earned stars & pointing hand
- * - Upcoming stops softly nestled inside fluffy clay clouds (zero harsh grey locks)
- * - Doudou waves and giggles when tapped
+ * Zero-text Studio 3D Clay Island Home Map:
+ * - Studio clay diorama island with drifting matching clay clouds & interactive flora easter eggs
+ * - Active level glows warmly with bouncing pedestal, curved star arc & smart pointing hand
+ * - Upcoming stops softly nestled inside varied puffy clay clouds (zero harsh grey locks)
+ * - Doudou waves calmly and switches to cheering jump pose when tapped!
  */
 export class MapScene implements V5Scene {
   readonly name = 'map';
@@ -44,7 +44,7 @@ export class MapScene implements V5Scene {
 
   private readonly clouds: DriftingCloud[] = [];
   private readonly fogClouds: { container: Container; baseX: number; baseY: number; phase: number }[] = [];
-  private doudou!: Container;
+  private doudouSprite!: Sprite;
   private activeNode!: Container;
   private activeHalo!: Graphics;
   private handHint!: HandHint;
@@ -53,20 +53,19 @@ export class MapScene implements V5Scene {
   constructor(private readonly ctx: AppContext) {}
 
   enter(): void {
-    this.ctx.setBleed(0x6bc0f2, 0xdaf3ff);
+    this.ctx.setBackdropEdge('bg_map', 0x70c4f4, 0xd4f2ff);
     this.ctx.hud.setMode('map');
 
-    // 1. Pre-rendered high-craft 3D clay island backdrop
+    // 1. Studio 3D clay floating island diorama backdrop
     const bg = new Sprite(getTex('bg_map'));
     bg.width = DESIGN_W;
     bg.height = DESIGN_H;
     this.root.addChild(bg);
 
-    // 2. Ambient slowly drifting 3D clay clouds in sky
+    // 2. Subtle high-sky drifting clay clouds (keeps background clean & alive)
     const cloudConfigs = [
-      { x: 380, y: 145, scale: 0.42, speed: 11, alpha: 0.85 },
-      { x: 1310, y: 115, scale: 0.34, speed: 8, alpha: 0.78 },
-      { x: 960, y: 170, scale: 0.28, speed: 13, alpha: 0.68 },
+      { x: 260, y: 125, scale: 0.34, speed: 9, alpha: 0.78 },
+      { x: 1140, y: 112, scale: 0.28, speed: 7, alpha: 0.7 },
     ];
     for (let i = 0; i < cloudConfigs.length; i++) {
       const cfg = cloudConfigs[i]!;
@@ -79,13 +78,14 @@ export class MapScene implements V5Scene {
       this.clouds.push({ sprite: sp, baseY: cfg.y, speed: cfg.speed, phase: i * 2.1 });
     }
 
-    // 3. Easter-egg interactive zones on background clay trees & flowers
+    // 3. Easter-egg interactive zones aligned with studio clay trees & flowers
     const eggSpots = [
-      { x: 355, y: 380, r: 72 },
-      { x: 515, y: 300, r: 85 },
-      { x: 1625, y: 630, r: 80 },
-      { x: 790, y: 765, r: 64 },
-      { x: 1175, y: 475, r: 44 },
+      { x: 355, y: 345, r: 68 },
+      { x: 515, y: 270, r: 85 },
+      { x: 1670, y: 525, r: 82 },
+      { x: 755, y: 760, r: 64 },
+      { x: 1175, y: 495, r: 46 },
+      { x: 850, y: 675, r: 46 },
     ];
     for (const spot of eggSpots) {
       const hit = new Container();
@@ -96,14 +96,14 @@ export class MapScene implements V5Scene {
       hit.on('pointerdown', () => {
         this.ctx.sfx.unlock();
         this.ctx.sfx.play('pop');
-        this.ctx.fx.burst(spot.x, spot.y, 10, 'star');
+        this.ctx.fx.burst(spot.x, spot.y, 12, 'star');
       });
       this.root.addChild(hit);
     }
 
-    // 4. Six clay level pedestals along the sandy S-curve
-    for (let i = 0; i < MAP_NODES.length; i++) {
-      const def = MAP_NODES[i]!;
+    // 4. Six studio clay level pedestals sorted back-to-front (by y) so foreground stops never get overlapped!
+    const depthSorted = MAP_NODES.map((def, i) => ({ def, i })).sort((a, b) => a.def.y - b.def.y);
+    for (const { def, i } of depthSorted) {
       if (def.unlocked) {
         this.mountUnlockedNode(def);
       } else {
@@ -111,12 +111,15 @@ export class MapScene implements V5Scene {
       }
     }
 
-    // 5. Doudou mascot waving beside Stop 1
+    // 5. Studio 3D clay Doudou mascot waving beside Stop 1
     this.mountDoudou();
 
-    // 6. Gentle pointing hand encouraging tap on Stop 1
+    // 6. Smart pointing hand: guides first-time players, hides cleanly once stars are earned!
     this.handHint = new HandHint();
-    this.handHint.pointAt(MAP_NODES[0]!.x + 48, MAP_NODES[0]!.y + 16);
+    const earnedStars = this.ctx.save.levelStars.feed_gulu ?? 0;
+    if (earnedStars === 0) {
+      this.handHint.pointAt(MAP_NODES[0]!.x + 62, MAP_NODES[0]!.y + 28);
+    }
     this.root.addChild(this.handHint);
 
     // 7. Warm spoken welcome once on first entry
@@ -132,48 +135,51 @@ export class MapScene implements V5Scene {
 
     // Warm golden glow ring pulsing under the active pedestal
     const halo = new Graphics();
-    halo.ellipse(0, 22, 128, 76).fill({ color: 0xffe46b, alpha: 0.45 });
-    halo.ellipse(0, 22, 108, 62).stroke({ color: 0xffffff, alpha: 0.85, width: 6 });
+    halo.ellipse(0, 26, 134, 78).fill({ color: 0xffe46b, alpha: 0.42 });
+    halo.ellipse(0, 26, 114, 64).stroke({ color: 0xffffff, alpha: 0.85, width: 6 });
     holder.addChild(halo);
     this.activeHalo = halo;
 
-    // Soft contact shadow
+    // Soft contact shadow on sand road
     const shadow = new Graphics();
-    shadow.ellipse(0, 56, 98, 42).fill({ color: 0x8a5b2b, alpha: 0.28 });
+    shadow.ellipse(0, 58, 102, 42).fill({ color: 0x8a5b2b, alpha: 0.28 });
     holder.addChild(shadow);
 
-    // 3D Clay pedestal sprite
+    // Studio 3D Clay pedestal sprite
     const icon = new Sprite(getTex(def.artKey));
     icon.anchor.set(0.5, 0.56);
-    const scale = 236 / Math.max(1, icon.texture.width, icon.texture.height);
+    const scale = 232 / Math.max(1, icon.texture.width, icon.texture.height);
     icon.scale.set(scale);
     holder.addChild(icon);
 
-    // Visual earned star pips (0..3) nestled cleanly below the pedestal rim
+    // Earned star smile-arc tucked cleanly under pedestal rim
     const stars = this.ctx.save.levelStars[def.id] ?? 0;
     if (stars > 0) {
       const starRow = new Container();
-      starRow.position.set(0, 88);
+      starRow.position.set(0, 92);
       for (let s = 0; s < 3; s++) {
-        const g = new Graphics();
         const filled = s < stars;
+        const g = new Graphics();
         const pts: number[] = [];
         for (let k = 0; k < 10; k++) {
-          const r = k % 2 === 0 ? 18 : 8.5;
+          const r = k % 2 === 0 ? 20 : 9.5;
           const a = (k * Math.PI) / 5 - Math.PI / 2;
           pts.push(Math.cos(a) * r, Math.sin(a) * r);
         }
+        // Subtle drop shadow + golden clay star
+        const shPts = pts.map((v, idx) => (idx % 2 === 1 ? v + 4 : v));
+        g.poly(shPts).fill({ color: 0x6b441e, alpha: 0.25 });
         g.poly(pts)
           .fill({ color: filled ? 0xffd23f : 0xe5d6b8 })
-          .stroke({ color: 0xffffff, width: 3 });
-        g.position.set((s - 1) * 42, s === 1 ? 6 : 0);
+          .stroke({ color: 0xffffff, width: 3.5 });
+        g.position.set((s - 1) * 46, s === 1 ? 8 : 0);
         starRow.addChild(g);
       }
       holder.addChild(starRow);
     }
 
-    // Generous toddler hit area (>= 220px diameter)
-    holder.hitArea = new Circle(0, 0, 124);
+    // Generous toddler hit area (>= 240px diameter)
+    holder.hitArea = new Circle(0, 0, 126);
     holder.eventMode = 'static';
     holder.cursor = 'pointer';
 
@@ -181,7 +187,7 @@ export class MapScene implements V5Scene {
       this.ctx.sfx.unlock();
       this.ctx.sfx.play('sparkle');
       this.handHint.hide();
-      this.ctx.fx.burst(def.x, def.y - 10, 18, 'star');
+      this.ctx.fx.burst(def.x, def.y - 10, 20, 'star');
       this.ctx.tweenMgr.cancelTarget(holder.scale);
       void this.ctx.tweenMgr
         .to(holder.scale, { x: 0.9, y: 0.9 }, { duration: 90, ease: Ease.outQuad })
@@ -199,23 +205,26 @@ export class MapScene implements V5Scene {
     const holder = new Container();
     holder.position.set(def.x, def.y);
 
-    // Subtle peeking clay pedestal nestled inside fluffy cloud mist
+    // Subtle peeking studio clay toy nestled inside a fluffy cloud bed
     const icon = new Sprite(getTex(def.artKey));
     icon.anchor.set(0.5, 0.56);
-    const scale = 204 / Math.max(1, icon.texture.width, icon.texture.height);
+    const scale = 192 / Math.max(1, icon.texture.width, icon.texture.height);
     icon.scale.set(scale);
-    icon.alpha = 0.86;
+    icon.alpha = 0.88;
     icon.tint = 0xf4faff;
     holder.addChild(icon);
 
-    // Soft fluffy 3D clay cloud puff veiling the base of the upcoming stop (friendly, no harsh lock!)
+    // Fluffy studio 3D clay cloud cradling the pedestal base neatly (compact so neighbors breathe freely!)
     const cloudWrap = new Container();
+    const flip = idx % 2 === 0 ? 1 : -1;
+    const baseCloudScale = 0.51 + (idx % 3) * 0.025;
     const cloud = new Sprite(getTex('prop_fog_cloud'));
     cloud.anchor.set(0.5);
-    cloud.scale.set(0.76, 0.68);
-    cloud.position.set(0, 32);
+    cloud.scale.set(baseCloudScale * flip, baseCloudScale * 0.88);
+    cloud.position.set(0, 38);
     cloud.alpha = 0.94;
     cloudWrap.addChild(cloud);
+
     holder.addChild(cloudWrap);
     this.fogClouds.push({ container: cloudWrap, baseX: 0, baseY: 0, phase: idx * 1.4 });
 
@@ -225,13 +234,12 @@ export class MapScene implements V5Scene {
     holder.on('pointerdown', () => {
       this.ctx.sfx.unlock();
       this.ctx.sfx.play('pop');
-      this.ctx.fx.burst(def.x, def.y, 8, 'bubble');
+      this.ctx.fx.burst(def.x, def.y, 10, 'bubble');
       this.ctx.tweenMgr.cancelTarget(cloudWrap.scale);
       void this.ctx.tweenMgr
         .to(cloudWrap.scale, { x: 1.15, y: 0.88 }, { duration: 110, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(cloudWrap.scale, { x: 1, y: 1 }, { duration: 240, ease: Ease.outBack }));
 
-      // Gently nudge attention back to Stop 1 with voice + bounce
       void this.ctx.voice.play(
         'tts-v5/v5_locked.mp3',
         '前面的云朵以后会打开哦，先玩发光的这一关吧！'
@@ -251,18 +259,19 @@ export class MapScene implements V5Scene {
 
   private mountDoudou(): void {
     const holder = new Container();
-    holder.position.set(322, 665);
+    holder.position.set(324, 650);
 
     const shadow = new Graphics();
-    shadow.ellipse(0, 8, 66, 22).fill({ color: 0x458534, alpha: 0.28 });
+    shadow.ellipse(0, 6, 70, 22).fill({ color: 0x458534, alpha: 0.3 });
     holder.addChild(shadow);
 
     const sp = new Sprite(getTex('doudou_clay'));
     sp.anchor.set(0.5, 0.94);
-    sp.scale.set(0.62);
+    const idleScale = 275 / Math.max(1, sp.texture.height);
+    sp.scale.set(idleScale);
     holder.addChild(sp);
 
-    holder.hitArea = new Circle(0, -100, 115);
+    holder.hitArea = new Circle(0, -110, 120);
     holder.eventMode = 'static';
     holder.cursor = 'pointer';
 
@@ -272,17 +281,21 @@ export class MapScene implements V5Scene {
       if (jumping) return;
       jumping = true;
       this.ctx.sfx.play('giggle');
-      this.ctx.fx.burst(holder.x, holder.y - 165, 14, 'star');
+      this.ctx.fx.burst(holder.x, holder.y - 185, 16, 'star');
+      // Switch to studio 3D clay cheering jump pose while hopping!
+      sp.texture = getTex('doudou_cheer');
       void this.ctx.voice.play('tts-v5/v5_doudou_giggle.mp3', '嘻嘻，我在这里呀！');
       void this.ctx.tweenMgr
-        .to(sp, { y: -42 }, { duration: 180, ease: Ease.outQuad })
-        .then(() => this.ctx.tweenMgr.to(sp, { y: 0 }, { duration: 260, ease: Ease.outBack }))
+        .to(sp, { y: -48 }, { duration: 190, ease: Ease.outQuad })
+        .then(() => this.ctx.tweenMgr.to(sp, { y: 0 }, { duration: 280, ease: Ease.outBack }))
+        .then(() => this.ctx.tweenMgr.wait(320))
         .finally(() => {
+          if (!sp.destroyed) sp.texture = getTex('doudou_clay');
           jumping = false;
         });
     });
 
-    this.doudou = sp;
+    this.doudouSprite = sp;
     this.root.addChild(holder);
   }
 
@@ -290,29 +303,28 @@ export class MapScene implements V5Scene {
     this.elapsed += dtMs;
     const t = this.elapsed / 1000;
 
-    // Gentle cloud drift
     for (const c of this.clouds) {
       c.sprite.x += (c.speed * dtMs) / 1000;
       if (c.sprite.x > DESIGN_W + 180) c.sprite.x = -180;
       c.sprite.y = c.baseY + Math.sin(t * 0.9 + c.phase) * 8;
     }
 
-    // Gentle floating mist on upcoming stops
     for (const f of this.fogClouds) {
-      f.container.x = f.baseX + Math.sin(t * 1.1 + f.phase) * 7;
-      f.container.y = f.baseY + Math.cos(t * 0.85 + f.phase) * 4;
+      f.container.x = f.baseX + Math.sin(t * 1.1 + f.phase) * 6;
+      f.container.y = f.baseY + Math.cos(t * 0.85 + f.phase) * 3.5;
     }
 
-    // Doudou calm breathing (2.4s cycle, ±2.5%)
-    if (this.doudou) {
+    // Doudou calm breathing (2.4s cycle)
+    if (this.doudouSprite) {
+      const base = 275 / Math.max(1, this.doudouSprite.texture.height);
       const b = Math.sin(t * ((Math.PI * 2) / 2.4));
-      this.doudou.scale.set(0.62 * (1 - b * 0.018), 0.62 * (1 + b * 0.024));
+      this.doudouSprite.scale.set(base * (1 - b * 0.018), base * (1 + b * 0.024));
     }
 
     // Active stop inviting pulse
     if (this.activeNode && this.activeHalo) {
       const pulse = Math.sin(t * 3.1);
-      this.activeNode.y = MAP_NODES[0]!.y + pulse * 5;
+      this.activeNode.y = MAP_NODES[0]!.y + pulse * 4.5;
       this.activeHalo.scale.set(1 + pulse * 0.06);
       this.activeHalo.alpha = 0.72 + pulse * 0.24;
     }
