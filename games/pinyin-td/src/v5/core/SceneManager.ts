@@ -1,4 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
+import type { VoiceCandidate } from '../input/GestureMath';
 import { DESIGN_H, DESIGN_W } from './Layout';
 import { Ease, TweenManager } from './Tween';
 
@@ -8,6 +9,9 @@ export interface V5Scene {
   enter(): void | Promise<void>;
   exit(): void;
   update?(dtMs: number): void;
+  getVoiceCandidates?(): VoiceCandidate[];
+  onVoiceCommand?(token: string, transcript: string): void;
+  onFingerCount?(count: 1 | 2 | 3 | 4 | 5): void;
 }
 
 /**

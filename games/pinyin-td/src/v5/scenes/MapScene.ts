@@ -20,8 +20,8 @@ export const MAP_NODES: readonly MapNodeDef[] = [
   { id: 'train', artKey: 'lv_train', x: 678, y: 468, unlocked: true },
   { id: 'slide', artKey: 'lv_slide', x: 968, y: 486, unlocked: true },
   { id: 'hanzi', artKey: 'lv_hanzi', x: 1132, y: 652, unlocked: true },
-  { id: 'count', artKey: 'lv_count', x: 1418, y: 642, unlocked: false },
-  { id: 'shape', artKey: 'lv_shape', x: 1388, y: 408, unlocked: false },
+  { id: 'count', artKey: 'lv_count', x: 1418, y: 642, unlocked: true },
+  { id: 'shape', artKey: 'lv_shape', x: 1388, y: 408, unlocked: true },
 ];
 
 interface DriftingCloud {
@@ -116,8 +116,10 @@ export class MapScene implements V5Scene {
       }
     }
 
-    // 5. Studio 3D clay Doudou mascot waving beside Stop 1
-    this.mountDoudou();
+    // 5. Studio 3D clay Doudou mascot waving beside Stop 1 (+ golden celebration crown when all 18 stars earned!)
+    const totalStars = MAP_NODES.reduce((sum, n) => sum + (this.ctx.save.levelStars[n.id] ?? 0), 0);
+    const allCleared = totalStars >= MAP_NODES.length * 3;
+    this.mountDoudou(allCleared);
 
     // 6. Smart pointing hand guides to the next unplayed stop (hides once all unlocked stops have stars!)
     this.handHint = new HandHint();
@@ -126,8 +128,15 @@ export class MapScene implements V5Scene {
     }
     this.root.addChild(this.handHint);
 
-    // 7. Warm spoken welcome once on first entry
-    if (!this.ctx.hasWelcomed) {
+    // 7. Warm spoken welcome once on first entry, or grand all-clear fanfare when all 18 stars are earned!
+    if (allCleared && !this.ctx.hasWelcomed) {
+      this.ctx.hasWelcomed = true;
+      this.ctx.fx.burst(DESIGN_W / 2, 340, 34, 'confetti');
+      void this.ctx.voice.play(
+        'tts-v5/v5_all_clear.mp3',
+        '哇，六个小岛全部点亮啦！你是黏土岛的超级大明星！'
+      );
+    } else if (!this.ctx.hasWelcomed) {
       this.ctx.hasWelcomed = true;
       void this.ctx.voice.play('tts-v5/v5_welcome.mp3', '嗨，我是豆豆！点发光的小岛，一起去玩吧！');
     }
@@ -195,6 +204,8 @@ export class MapScene implements V5Scene {
       else if (def.id === 'train') this.ctx.goTrain();
       else if (def.id === 'slide') this.ctx.goSlide();
       else if (def.id === 'hanzi') this.ctx.goHanzi();
+      else if (def.id === 'count') this.ctx.goCount();
+      else if (def.id === 'shape') this.ctx.goShape();
     };
 
     holder.on('pointerdown', () => {
@@ -269,7 +280,7 @@ export class MapScene implements V5Scene {
     this.root.addChild(holder);
   }
 
-  private mountDoudou(): void {
+  private mountDoudou(allCleared = false): void {
     const holder = new Container();
     holder.position.set(324, 650);
 
@@ -277,11 +288,25 @@ export class MapScene implements V5Scene {
     shadow.ellipse(0, 6, 70, 22).fill({ color: 0x458534, alpha: 0.3 });
     holder.addChild(shadow);
 
-    const sp = new Sprite(getTex('doudou_clay'));
+    const sp = new Sprite(getTex(allCleared ? 'doudou_cheer' : 'doudou_clay'));
     sp.anchor.set(0.5, 0.94);
     const idleScale = 275 / Math.max(1, sp.texture.height);
     sp.scale.set(idleScale);
     holder.addChild(sp);
+
+    // Gleaming golden island-master crown above Doudou once all 6 stops have 3 stars!
+    if (allCleared) {
+      const crown = new Graphics();
+      crown
+        .poly([-34, 0, -40, -34, -14, -14, 0, -42, 14, -14, 40, -34, 34, 0])
+        .fill({ color: 0xffd23f })
+        .stroke({ color: 0xffffff, width: 4 });
+      crown.circle(0, -44, 7).fill({ color: 0xff6b8b });
+      crown.circle(-40, -36, 6).fill({ color: 0x6ec3ff });
+      crown.circle(40, -36, 6).fill({ color: 0x6ce5b1 });
+      crown.position.set(0, -278);
+      holder.addChild(crown);
+    }
 
     holder.hitArea = new Circle(0, -110, 120);
     holder.eventMode = 'static';

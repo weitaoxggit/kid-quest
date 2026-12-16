@@ -86,14 +86,16 @@ export class ParentScene implements V5Scene {
       );
     });
 
-    // Section 2: Audio toggles
-    this.addSectionLabel(px + 64, py + 330, '声音与音乐');
+    // Section 2: Audio & Multimodal toggles (4 clean balanced pills)
+    this.addSectionLabel(px + 64, py + 330, '声音、体感手势与语音互动');
+    const toggleW = 274;
+    const toggleGap = 25;
     this.addPill(
       px + 64,
       py + 388,
-      368,
-      78,
-      this.ctx.save.soundOn ? '语音与音效：开' : '语音与音效：关',
+      toggleW,
+      76,
+      this.ctx.save.soundOn ? '语音音效：开' : '语音音效：关',
       this.ctx.save.soundOn ? 0x4db5ff : 0xe4d6bc,
       this.ctx.save.soundOn ? 0xffffff : 0x6d5743,
       () => {
@@ -107,10 +109,10 @@ export class ParentScene implements V5Scene {
     );
 
     this.addPill(
-      px + 456,
+      px + 64 + (toggleW + toggleGap),
       py + 388,
-      368,
-      78,
+      toggleW,
+      76,
       this.ctx.save.musicOn ? '轻音乐：开' : '轻音乐：关',
       this.ctx.save.musicOn ? 0x4db5ff : 0xe4d6bc,
       this.ctx.save.musicOn ? 0xffffff : 0x6d5743,
@@ -120,6 +122,36 @@ export class ParentScene implements V5Scene {
         this.ctx.persistSave();
         this.ctx.sfx.play('tap');
         this.renderPanel();
+      }
+    );
+
+    const handActive = this.ctx.getGestureStatus() === 'active';
+    this.addPill(
+      px + 64 + (toggleW + toggleGap) * 2,
+      py + 388,
+      toggleW,
+      76,
+      handActive ? '体感手势：开' : '体感手势：关',
+      handActive ? 0x62cc54 : 0xe4d6bc,
+      handActive ? 0xffffff : 0x6d5743,
+      () => {
+        this.ctx.sfx.play('tap');
+        void this.ctx.toggleGesture().then(() => this.renderPanel());
+      }
+    );
+
+    const voiceActive = this.ctx.getVoiceStatus() === 'active';
+    this.addPill(
+      px + 64 + (toggleW + toggleGap) * 3,
+      py + 388,
+      toggleW,
+      76,
+      voiceActive ? '语音互动：开' : '语音互动：关',
+      voiceActive ? 0x62cc54 : 0xe4d6bc,
+      voiceActive ? 0xffffff : 0x6d5743,
+      () => {
+        this.ctx.sfx.play('tap');
+        void this.ctx.toggleVoice().then(() => this.renderPanel());
       }
     );
 
@@ -196,11 +228,17 @@ export class ParentScene implements V5Scene {
     const trainMastered = TRAIN_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
     const toneMastered = TONE_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
     const hanziMastered = HANZI_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
+    const countMastered = Object.keys(this.ctx.save.mastery).filter(
+      (k) => k.startsWith('count_') && (this.ctx.save.mastery[k]?.box ?? 0) >= 1
+    ).length;
+    const shapeMastered = Object.keys(this.ctx.save.mastery).filter(
+      (k) => k.startsWith('shape_') && (this.ctx.save.mastery[k]?.box ?? 0) >= 1
+    ).length;
     const stickerStat = new Text({
-      text: `拼读 ${trainMastered}/${TRAIN_ITEMS.length}  ·  声调 ${toneMastered}/${TONE_ITEMS.length}  ·  象形字 ${hanziMastered}/${HANZI_ITEMS.length}  ·  贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42 }),
+      text: `拼读 ${trainMastered}/${TRAIN_ITEMS.length} · 声调 ${toneMastered}/${TONE_ITEMS.length} · 汉字 ${hanziMastered}/${HANZI_ITEMS.length} · 数数 ${countMastered}/10 · 形状 ${shapeMastered}/5 · 贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 22, fill: 0x7b5c42 }),
     });
-    stickerStat.position.set(px + 432, py + 746);
+    stickerStat.position.set(px + 422, py + 748);
     this.root.addChild(stickerStat);
 
     // Section 4: Safe two-step Reset button

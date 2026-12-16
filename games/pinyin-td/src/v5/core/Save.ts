@@ -46,6 +46,8 @@ export interface V5Save {
   ageBand: AgeBand;
   soundOn: boolean;
   musicOn: boolean;
+  gestureOn: boolean;
+  voiceOn: boolean;
   playMinutesLimit: number;
   /** Optional parent-selected practice tier (undefined = automatic Leitner progression) */
   tierOverride?: 1 | 2 | 3;
@@ -76,6 +78,8 @@ export function createDefaultSave(): V5Save {
     ageBand: '4-5',
     soundOn: true,
     musicOn: true,
+    gestureOn: false,
+    voiceOn: false,
     playMinutesLimit: 15,
     mastery: {},
     stickers: [],
@@ -127,6 +131,8 @@ export function loadSave(storage: StorageLike | null = defaultStorage()): V5Save
       ageBand: isAgeBand(parsed.ageBand) ? parsed.ageBand : fallback.ageBand,
       soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : true,
       musicOn: typeof parsed.musicOn === 'boolean' ? parsed.musicOn : true,
+      gestureOn: typeof parsed.gestureOn === 'boolean' ? parsed.gestureOn : false,
+      voiceOn: typeof parsed.voiceOn === 'boolean' ? parsed.voiceOn : false,
       playMinutesLimit:
         typeof parsed.playMinutesLimit === 'number' && parsed.playMinutesLimit >= 5
           ? Math.min(60, Math.round(parsed.playMinutesLimit))

@@ -8,16 +8,21 @@ import { computeLayout, DESIGN_H, DESIGN_W, type LayoutMetrics } from './core/La
 import { loadSave, resetSave, writeSave, type V5Save } from './core/Save';
 import { SceneManager } from './core/SceneManager';
 import { TweenManager } from './core/Tween';
+import { HandBridge, type BridgeStatus, type SyntheticHandFrame } from './input/HandBridge';
+import { VoiceBridge } from './input/VoiceBridge';
 import type { AppContext } from './scenes/AppContext';
+import { CountOrchardScene, type CountDebugState } from './scenes/CountOrchardScene';
 import { FeedGuluScene, type FeedDebugState } from './scenes/FeedGuluScene';
 import { HanziMagicScene, type HanziDebugState } from './scenes/HanziMagicScene';
 import { MapScene } from './scenes/MapScene';
 import { ParentScene } from './scenes/ParentScene';
+import { ShapeCastleScene, type ShapeDebugState } from './scenes/ShapeCastleScene';
 import { StickerBookScene } from './scenes/StickerBookScene';
 import { ToneSlideScene, type SlideDebugState } from './scenes/ToneSlideScene';
 import { TrainBlendScene, type TrainDebugState } from './scenes/TrainBlendScene';
 import { FxLayer } from './ui/Fx';
 import { Hud } from './ui/Hud';
+import { MultimodalOverlay } from './ui/MultimodalOverlay';
 
 interface V5TestHook {
   readonly sceneName: () => string;
@@ -27,15 +32,25 @@ interface V5TestHook {
   readonly getTrainState: () => TrainDebugState | null;
   readonly getSlideState: () => SlideDebugState | null;
   readonly getHanziState: () => HanziDebugState | null;
+  readonly getCountState: () => CountDebugState | null;
+  readonly getShapeState: () => ShapeDebugState | null;
   readonly goMap: () => void;
   readonly goFeedGulu: () => void;
   readonly goTrain: () => void;
   readonly goSlide: () => void;
   readonly goHanzi: () => void;
+  readonly goCount: () => void;
+  readonly goShape: () => void;
   readonly goStickerBook: () => void;
   readonly goParent: () => void;
   readonly setAgeBand: (band: V5Save['ageBand']) => void;
   readonly unlockTier: (tier: 1 | 2 | 3) => void;
+  readonly injectHand: (frame: SyntheticHandFrame) => void;
+  readonly injectVoice: (level: number, transcript?: string) => boolean;
+  readonly toggleGesture: () => Promise<boolean>;
+  readonly toggleVoice: () => Promise<boolean>;
+  readonly getMultimodalStatus: () => { gesture: BridgeStatus; voice: BridgeStatus };
+  readonly setAllStars: () => void;
 }
 
 export async function startKidQuestV5(): Promise<void> {
@@ -80,7 +95,7 @@ export async function startKidQuestV5(): Promise<void> {
   });
   root.appendChild(app.canvas);
 
-  // Preload all 54 offline 3D clay & Fluent 3D assets
+  // Preload all offline 3D clay & Fluent 3D assets
   await loadAllV5Assets(baseUrl);
 
   // Edge-clamped seamless bleed layer behind designRoot so ANY aspect ratio (16:10, 4:3, 21:9) has ZERO seams!
@@ -101,6 +116,14 @@ export async function startKidQuestV5(): Promise<void> {
   let bleedTopColor = 0x6ec2f2;
   let bleedBotColor = 0xd6f3ff;
   let currentLayout = computeLayout(app.renderer.width, app.renderer.height);
+
+  const designToScreen = (x: number, y: number): { x: number; y: number } => {
+    const rect = app.canvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H);
+    const ox = (rect.width - DESIGN_W * scale) / 2;
+    const oy = (rect.height - DESIGN_H * scale) / 2;
+    return { x: rect.left + ox + x * scale, y: rect.top + oy + y * scale };
+  };
 
   const destroyEdgeTex = (sp: Sprite) => {
     if (sp.texture && sp.texture !== Texture.EMPTY) {
@@ -189,17 +212,58 @@ export async function startKidQuestV5(): Promise<void> {
   };
   window.addEventListener('pointerdown', unlockOnce, { passive: true });
 
-  // Layered stage hierarchy: Scenes -> Persistent 3-Button HUD -> Celebration FX
+  // Layered stage hierarchy: Scenes -> Persistent HUD -> Celebration FX -> Multimodal Magic Hand & Soundwave
   const scenes = new SceneManager(designRoot, tweenMgr);
   const hud = new Hud(tweenMgr, sfx, {
     onHome: () => ctx.goMap(),
     onBook: () => ctx.goStickerBook(),
     onParent: () => ctx.goParent(),
+    onToggleGesture: () => {
+      void ctx.toggleGesture();
+    },
+    onToggleVoice: () => {
+      void ctx.toggleVoice();
+    },
   });
   designRoot.addChild(hud);
 
   const fx = new FxLayer();
   designRoot.addChild(fx);
+
+  // Multimodal Hand Gesture + Voice Bridges (opt-in on tap, 100% silent fallback if hardware absent)
+  const handBridge = new HandBridge({
+    canvas: app.canvas,
+    baseUrl,
+    designToScreen,
+    onStatusChange: (status) => {
+      hud.setGestureStatus(status);
+    },
+    onFingersConfirmed: (count) => {
+      scenes.active?.onFingerCount?.(count);
+    },
+  });
+
+  const voiceBridge = new VoiceBridge({
+    onStatusChange: (status) => {
+      hud.setVoiceStatus(status);
+    },
+    getCandidates: () => scenes.active?.getVoiceCandidates?.() ?? [],
+    onVoiceMatch: (token, transcript) => {
+      scenes.active?.onVoiceCommand?.(token, transcript);
+    },
+    onVoiceCheer: () => {
+      sfx.play('sparkle');
+      fx.burst(DESIGN_W / 2, 960, 12, 'star');
+    },
+  });
+
+  const multimodalOverlay = new MultimodalOverlay(handBridge, voiceBridge);
+  designRoot.addChild(multimodalOverlay);
+
+  const goScene = (scene: Parameters<SceneManager['go']>[0], opts?: { instant?: boolean }) => {
+    handBridge.setHoverDwellEnabled(scene.name === 'map');
+    return scenes.go(scene, opts);
+  };
 
   const ctx: AppContext = {
     get save() {
@@ -212,6 +276,8 @@ export async function startKidQuestV5(): Promise<void> {
       writeSave(save);
     },
     resetAllSave() {
+      handBridge.stop();
+      voiceBridge.stop();
       save = resetSave();
       sfx.setSoundOn(save.soundOn);
       sfx.setMusicOn(save.musicOn);
@@ -224,25 +290,73 @@ export async function startKidQuestV5(): Promise<void> {
     hud,
     hasWelcomed: false,
     goMap() {
-      void scenes.go(new MapScene(ctx));
+      void goScene(new MapScene(ctx));
     },
     goFeedGulu() {
-      void scenes.go(new FeedGuluScene(ctx));
+      void goScene(new FeedGuluScene(ctx));
     },
     goTrain() {
-      void scenes.go(new TrainBlendScene(ctx));
+      void goScene(new TrainBlendScene(ctx));
     },
     goSlide() {
-      void scenes.go(new ToneSlideScene(ctx));
+      void goScene(new ToneSlideScene(ctx));
     },
     goHanzi() {
-      void scenes.go(new HanziMagicScene(ctx, baseUrl));
+      void goScene(new HanziMagicScene(ctx, baseUrl));
+    },
+    goCount() {
+      void goScene(new CountOrchardScene(ctx));
+    },
+    goShape() {
+      void goScene(new ShapeCastleScene(ctx));
     },
     goStickerBook() {
-      void scenes.go(new StickerBookScene(ctx));
+      void goScene(new StickerBookScene(ctx));
     },
     goParent() {
-      void scenes.go(new ParentScene(ctx));
+      void goScene(new ParentScene(ctx));
+    },
+    async toggleGesture() {
+      if (handBridge.getStatus() === 'active' || handBridge.getStatus() === 'loading') {
+        handBridge.stop();
+        save.gestureOn = false;
+        writeSave(save);
+        return false;
+      }
+      const ok = await handBridge.start();
+      save.gestureOn = ok;
+      writeSave(save);
+      if (ok) {
+        sfx.play('sparkle');
+        void voice.play('tts-v5/v5_hand_on.mp3', '魔法小手打开啦，对着镜头伸出小手试一试吧！');
+      } else {
+        sfx.play('boing');
+      }
+      return ok;
+    },
+    async toggleVoice() {
+      if (voiceBridge.getStatus() === 'active' || voiceBridge.getStatus() === 'loading') {
+        voiceBridge.stop();
+        save.voiceOn = false;
+        writeSave(save);
+        return false;
+      }
+      const ok = await voiceBridge.start();
+      save.voiceOn = ok;
+      writeSave(save);
+      if (ok) {
+        sfx.play('sparkle');
+        void voice.play('tts-v5/v5_mic_on.mp3', '小话筒打开啦，大声说出来一起玩吧！');
+      } else {
+        sfx.play('boing');
+      }
+      return ok;
+    },
+    getGestureStatus() {
+      return handBridge.getStatus();
+    },
+    getVoiceStatus() {
+      return voiceBridge.getStatus();
     },
     setBackdropEdge(texAlias: string | null, fallbackTop: number, fallbackBottom = fallbackTop) {
       bleedAlias = texAlias;
@@ -252,13 +366,14 @@ export async function startKidQuestV5(): Promise<void> {
     },
   };
 
-  // Drive Tweens, Active Scene, HUD hold-ring & Particles from Pixi Ticker
+  // Drive Tweens, Active Scene, HUD, Particles & Multimodal Overlay from Pixi Ticker
   app.ticker.add((ticker) => {
     const dtMs = ticker.deltaMS;
     tweenMgr.step(dtMs);
     scenes.update(dtMs);
     hud.update(dtMs);
     fx.update(dtMs);
+    multimodalOverlay.update(dtMs);
   });
 
   // Expose structured debug/E2E hook only in DEV or when `?e2e` query param is present
@@ -267,13 +382,7 @@ export async function startKidQuestV5(): Promise<void> {
     const hook: V5TestHook = {
       sceneName: () => scenes.active?.name ?? '',
       layout: () => currentLayout,
-      designToScreen: (x: number, y: number) => {
-        const rect = app.canvas.getBoundingClientRect();
-        const scale = Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H);
-        const ox = (rect.width - DESIGN_W * scale) / 2;
-        const oy = (rect.height - DESIGN_H * scale) / 2;
-        return { x: rect.left + ox + x * scale, y: rect.top + oy + y * scale };
-      },
+      designToScreen,
       getFeedState: () =>
         scenes.active instanceof FeedGuluScene ? scenes.active.getDebugState() : null,
       getTrainState: () =>
@@ -282,11 +391,17 @@ export async function startKidQuestV5(): Promise<void> {
         scenes.active instanceof ToneSlideScene ? scenes.active.getDebugState() : null,
       getHanziState: () =>
         scenes.active instanceof HanziMagicScene ? scenes.active.getDebugState() : null,
+      getCountState: () =>
+        scenes.active instanceof CountOrchardScene ? scenes.active.getDebugState() : null,
+      getShapeState: () =>
+        scenes.active instanceof ShapeCastleScene ? scenes.active.getDebugState() : null,
       goMap: () => ctx.goMap(),
       goFeedGulu: () => ctx.goFeedGulu(),
       goTrain: () => ctx.goTrain(),
       goSlide: () => ctx.goSlide(),
       goHanzi: () => ctx.goHanzi(),
+      goCount: () => ctx.goCount(),
+      goShape: () => ctx.goShape(),
       goStickerBook: () => ctx.goStickerBook(),
       goParent: () => ctx.goParent(),
       setAgeBand: (band) => {
@@ -301,12 +416,31 @@ export async function startKidQuestV5(): Promise<void> {
         }
         writeSave(save);
       },
+      injectHand: (frame) => handBridge.injectFrame(frame),
+      injectVoice: (level, transcript) => voiceBridge.injectSyntheticVoice(level, transcript),
+      toggleGesture: () => ctx.toggleGesture(),
+      toggleVoice: () => ctx.toggleVoice(),
+      getMultimodalStatus: () => ({
+        gesture: handBridge.getStatus(),
+        voice: voiceBridge.getStatus(),
+      }),
+      setAllStars: () => {
+        save.levelStars = {
+          feed_gulu: 3,
+          train: 3,
+          slide: 3,
+          hanzi: 3,
+          count: 3,
+          shape: 3,
+        };
+        writeSave(save);
+      },
     };
     (window as unknown as { __v5?: V5TestHook }).__v5 = hook;
   }
 
   // Launch straight onto the Clay Island Map!
-  await scenes.go(new MapScene(ctx), { instant: true });
+  await goScene(new MapScene(ctx), { instant: true });
   bootEl.classList.add('is-done');
   window.setTimeout(() => bootEl.remove(), 400);
 }

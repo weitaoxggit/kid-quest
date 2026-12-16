@@ -6,6 +6,7 @@ import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
+import type { VoiceCandidate } from '../input/GestureMath';
 import {
   currentTier,
   pickDistractors,
@@ -515,6 +516,20 @@ export class FeedGuluScene implements V5Scene {
     } else {
       this.speakCurrentPrompt();
     }
+  }
+
+  getVoiceCandidates(): VoiceCandidate[] {
+    return this.slots.map((s) => ({
+      token: s.item.id,
+      aliases: [s.item.display, s.item.spokenText, s.item.badgeText ?? ''].filter(Boolean),
+    }));
+  }
+
+  onVoiceCommand(token: string): void {
+    if (this.locked || this.finished || this.destroyed) return;
+    const matched = this.slots.find((s) => s.item.id === token);
+    if (!matched) return;
+    void this.handleFeedAttempt(matched);
   }
 
   private speakCurrentPrompt(): void {
