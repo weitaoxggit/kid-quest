@@ -1,6 +1,9 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { FEED_ITEMS } from '../content/feedItems';
+import { HANZI_ITEMS } from '../content/hanziItems';
 import { STICKER_CATALOG } from '../content/stickers';
+import { TONE_ITEMS } from '../content/toneItems';
+import { TRAIN_ITEMS } from '../content/trainItems';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES, type AgeBand } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
@@ -190,11 +193,14 @@ export class ParentScene implements V5Scene {
       this.root.addChild(cardWrap);
     });
 
+    const trainMastered = TRAIN_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
+    const toneMastered = TONE_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
+    const hanziMastered = HANZI_ITEMS.filter((i) => (this.ctx.save.mastery[i.id]?.box ?? 0) >= 1).length;
     const stickerStat = new Text({
-      text: `已收集贴纸：${this.ctx.save.stickers.length} / ${STICKER_CATALOG.length}`,
-      style: new TextStyle({ fontFamily: FONT, fontSize: 28, fill: 0x7b5c42 }),
+      text: `拼读 ${trainMastered}/${TRAIN_ITEMS.length}  ·  声调 ${toneMastered}/${TONE_ITEMS.length}  ·  象形字 ${hanziMastered}/${HANZI_ITEMS.length}  ·  贴纸 ${this.ctx.save.stickers.length}/${STICKER_CATALOG.length}`,
+      style: new TextStyle({ fontFamily: FONT, fontSize: 26, fill: 0x7b5c42 }),
     });
-    stickerStat.position.set(px + 440, py + 746);
+    stickerStat.position.set(px + 432, py + 746);
     this.root.addChild(stickerStat);
 
     // Section 4: Safe two-step Reset button

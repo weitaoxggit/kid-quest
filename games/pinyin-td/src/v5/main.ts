@@ -10,9 +10,12 @@ import { SceneManager } from './core/SceneManager';
 import { TweenManager } from './core/Tween';
 import type { AppContext } from './scenes/AppContext';
 import { FeedGuluScene, type FeedDebugState } from './scenes/FeedGuluScene';
+import { HanziMagicScene, type HanziDebugState } from './scenes/HanziMagicScene';
 import { MapScene } from './scenes/MapScene';
 import { ParentScene } from './scenes/ParentScene';
 import { StickerBookScene } from './scenes/StickerBookScene';
+import { ToneSlideScene, type SlideDebugState } from './scenes/ToneSlideScene';
+import { TrainBlendScene, type TrainDebugState } from './scenes/TrainBlendScene';
 import { FxLayer } from './ui/Fx';
 import { Hud } from './ui/Hud';
 
@@ -21,8 +24,14 @@ interface V5TestHook {
   readonly layout: () => LayoutMetrics;
   readonly designToScreen: (x: number, y: number) => { x: number; y: number };
   readonly getFeedState: () => FeedDebugState | null;
+  readonly getTrainState: () => TrainDebugState | null;
+  readonly getSlideState: () => SlideDebugState | null;
+  readonly getHanziState: () => HanziDebugState | null;
   readonly goMap: () => void;
   readonly goFeedGulu: () => void;
+  readonly goTrain: () => void;
+  readonly goSlide: () => void;
+  readonly goHanzi: () => void;
   readonly goStickerBook: () => void;
   readonly goParent: () => void;
   readonly setAgeBand: (band: V5Save['ageBand']) => void;
@@ -220,6 +229,15 @@ export async function startKidQuestV5(): Promise<void> {
     goFeedGulu() {
       void scenes.go(new FeedGuluScene(ctx));
     },
+    goTrain() {
+      void scenes.go(new TrainBlendScene(ctx));
+    },
+    goSlide() {
+      void scenes.go(new ToneSlideScene(ctx));
+    },
+    goHanzi() {
+      void scenes.go(new HanziMagicScene(ctx, baseUrl));
+    },
     goStickerBook() {
       void scenes.go(new StickerBookScene(ctx));
     },
@@ -258,8 +276,17 @@ export async function startKidQuestV5(): Promise<void> {
       },
       getFeedState: () =>
         scenes.active instanceof FeedGuluScene ? scenes.active.getDebugState() : null,
+      getTrainState: () =>
+        scenes.active instanceof TrainBlendScene ? scenes.active.getDebugState() : null,
+      getSlideState: () =>
+        scenes.active instanceof ToneSlideScene ? scenes.active.getDebugState() : null,
+      getHanziState: () =>
+        scenes.active instanceof HanziMagicScene ? scenes.active.getDebugState() : null,
       goMap: () => ctx.goMap(),
       goFeedGulu: () => ctx.goFeedGulu(),
+      goTrain: () => ctx.goTrain(),
+      goSlide: () => ctx.goSlide(),
+      goHanzi: () => ctx.goHanzi(),
       goStickerBook: () => ctx.goStickerBook(),
       goParent: () => ctx.goParent(),
       setAgeBand: (band) => {

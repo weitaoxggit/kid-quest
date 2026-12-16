@@ -17,6 +17,9 @@ export interface AppContext {
   hasWelcomed: boolean;
   goMap(): void;
   goFeedGulu(): void;
+  goTrain(): void;
+  goSlide(): void;
+  goHanzi(): void;
   goStickerBook(): void;
   goParent(): void;
   /** Seamlessly extends edges outside 1920x1080 stage using exact backdrop edge strips or solid color. */

@@ -17,9 +17,9 @@ export interface MapNodeDef {
 /** Coordinates aligned precisely along the winding cream-sand S-curve of studio bg_map.webp */
 export const MAP_NODES: readonly MapNodeDef[] = [
   { id: 'feed_gulu', artKey: 'lv_feed', x: 535, y: 682, unlocked: true },
-  { id: 'train', artKey: 'lv_train', x: 678, y: 468, unlocked: false },
-  { id: 'slide', artKey: 'lv_slide', x: 968, y: 486, unlocked: false },
-  { id: 'hanzi', artKey: 'lv_hanzi', x: 1132, y: 652, unlocked: false },
+  { id: 'train', artKey: 'lv_train', x: 678, y: 468, unlocked: true },
+  { id: 'slide', artKey: 'lv_slide', x: 968, y: 486, unlocked: true },
+  { id: 'hanzi', artKey: 'lv_hanzi', x: 1132, y: 652, unlocked: true },
   { id: 'count', artKey: 'lv_count', x: 1418, y: 642, unlocked: false },
   { id: 'shape', artKey: 'lv_shape', x: 1388, y: 408, unlocked: false },
 ];
@@ -45,8 +45,9 @@ export class MapScene implements V5Scene {
   private readonly clouds: DriftingCloud[] = [];
   private readonly fogClouds: { container: Container; baseX: number; baseY: number; phase: number }[] = [];
   private doudouSprite!: Sprite;
-  private activeNode!: Container;
-  private activeHalo!: Graphics;
+  private activeNode: Container | null = null;
+  private activeNodeDef: MapNodeDef | null = null;
+  private activeHalo: Graphics | null = null;
   private handHint!: HandHint;
   private elapsed = 0;
 
@@ -101,11 +102,15 @@ export class MapScene implements V5Scene {
       this.root.addChild(hit);
     }
 
+    // Pick recommended spotlight stop: first unlocked stop not yet 3-starred (or null once all 4 earned!)
+    const spotlight =
+      MAP_NODES.find((n) => n.unlocked && (this.ctx.save.levelStars[n.id] ?? 0) === 0) ?? null;
+
     // 4. Six studio clay level pedestals sorted back-to-front (by y) so foreground stops never get overlapped!
     const depthSorted = MAP_NODES.map((def, i) => ({ def, i })).sort((a, b) => a.def.y - b.def.y);
     for (const { def, i } of depthSorted) {
       if (def.unlocked) {
-        this.mountUnlockedNode(def);
+        this.mountUnlockedNode(def, spotlight?.id === def.id);
       } else {
         this.mountCloudVeiledNode(def, i);
       }
@@ -114,11 +119,10 @@ export class MapScene implements V5Scene {
     // 5. Studio 3D clay Doudou mascot waving beside Stop 1
     this.mountDoudou();
 
-    // 6. Smart pointing hand: guides first-time players, hides cleanly once stars are earned!
+    // 6. Smart pointing hand guides to the next unplayed stop (hides once all unlocked stops have stars!)
     this.handHint = new HandHint();
-    const earnedStars = this.ctx.save.levelStars.feed_gulu ?? 0;
-    if (earnedStars === 0) {
-      this.handHint.pointAt(MAP_NODES[0]!.x + 62, MAP_NODES[0]!.y + 28);
+    if (spotlight) {
+      this.handHint.pointAt(spotlight.x + 62, spotlight.y + 28);
     }
     this.root.addChild(this.handHint);
 
@@ -129,26 +133,30 @@ export class MapScene implements V5Scene {
     }
   }
 
-  private mountUnlockedNode(def: MapNodeDef): void {
+  private mountUnlockedNode(def: MapNodeDef, isSpotlight: boolean): void {
     const holder = new Container();
     holder.position.set(def.x, def.y);
 
-    // Warm golden glow ring pulsing under the active pedestal
-    const halo = new Graphics();
-    halo.ellipse(0, 26, 134, 78).fill({ color: 0xffe46b, alpha: 0.42 });
-    halo.ellipse(0, 26, 114, 64).stroke({ color: 0xffffff, alpha: 0.85, width: 6 });
-    holder.addChild(halo);
-    this.activeHalo = halo;
+    // Warm golden glow ring pulsing under the recommended next stop
+    if (isSpotlight) {
+      const halo = new Graphics();
+      halo.ellipse(0, 26, 134, 78).fill({ color: 0xffe46b, alpha: 0.42 });
+      halo.ellipse(0, 26, 114, 64).stroke({ color: 0xffffff, alpha: 0.85, width: 6 });
+      holder.addChild(halo);
+      this.activeHalo = halo;
+      this.activeNode = holder;
+      this.activeNodeDef = def;
+    }
 
     // Soft contact shadow on sand road
     const shadow = new Graphics();
-    shadow.ellipse(0, 58, 102, 42).fill({ color: 0x8a5b2b, alpha: 0.28 });
+    shadow.ellipse(0, 56, 98, 40).fill({ color: 0x8a5b2b, alpha: 0.26 });
     holder.addChild(shadow);
 
     // Studio 3D Clay pedestal sprite
     const icon = new Sprite(getTex(def.artKey));
     icon.anchor.set(0.5, 0.56);
-    const scale = 232 / Math.max(1, icon.texture.width, icon.texture.height);
+    const scale = 216 / Math.max(1, icon.texture.width, icon.texture.height);
     icon.scale.set(scale);
     holder.addChild(icon);
 
@@ -156,32 +164,38 @@ export class MapScene implements V5Scene {
     const stars = this.ctx.save.levelStars[def.id] ?? 0;
     if (stars > 0) {
       const starRow = new Container();
-      starRow.position.set(0, 92);
+      starRow.position.set(0, 86);
       for (let s = 0; s < 3; s++) {
         const filled = s < stars;
         const g = new Graphics();
         const pts: number[] = [];
         for (let k = 0; k < 10; k++) {
-          const r = k % 2 === 0 ? 20 : 9.5;
+          const r = k % 2 === 0 ? 19 : 9;
           const a = (k * Math.PI) / 5 - Math.PI / 2;
           pts.push(Math.cos(a) * r, Math.sin(a) * r);
         }
-        // Subtle drop shadow + golden clay star
         const shPts = pts.map((v, idx) => (idx % 2 === 1 ? v + 4 : v));
         g.poly(shPts).fill({ color: 0x6b441e, alpha: 0.25 });
         g.poly(pts)
           .fill({ color: filled ? 0xffd23f : 0xe5d6b8 })
           .stroke({ color: 0xffffff, width: 3.5 });
-        g.position.set((s - 1) * 46, s === 1 ? 8 : 0);
+        g.position.set((s - 1) * 44, s === 1 ? 7 : 0);
         starRow.addChild(g);
       }
       holder.addChild(starRow);
     }
 
-    // Generous toddler hit area (>= 240px diameter)
-    holder.hitArea = new Circle(0, 0, 126);
+    // Generous toddler hit area (>= 230px diameter)
+    holder.hitArea = new Circle(0, 0, 118);
     holder.eventMode = 'static';
     holder.cursor = 'pointer';
+
+    const launchScene = () => {
+      if (def.id === 'feed_gulu') this.ctx.goFeedGulu();
+      else if (def.id === 'train') this.ctx.goTrain();
+      else if (def.id === 'slide') this.ctx.goSlide();
+      else if (def.id === 'hanzi') this.ctx.goHanzi();
+    };
 
     holder.on('pointerdown', () => {
       this.ctx.sfx.unlock();
@@ -192,12 +206,9 @@ export class MapScene implements V5Scene {
       void this.ctx.tweenMgr
         .to(holder.scale, { x: 0.9, y: 0.9 }, { duration: 90, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(holder.scale, { x: 1.08, y: 1.08 }, { duration: 150, ease: Ease.outBack }))
-        .then(() => {
-          this.ctx.goFeedGulu();
-        });
+        .then(launchScene);
     });
 
-    this.activeNode = holder;
     this.root.addChild(holder);
   }
 
@@ -244,12 +255,13 @@ export class MapScene implements V5Scene {
         'tts-v5/v5_locked.mp3',
         '前面的云朵以后会打开哦，先玩发光的这一关吧！'
       );
-      if (this.activeNode) {
-        this.ctx.tweenMgr.cancelTarget(this.activeNode.scale);
+      const spotlightNode = this.activeNode;
+      if (spotlightNode) {
+        this.ctx.tweenMgr.cancelTarget(spotlightNode.scale);
         void this.ctx.tweenMgr
-          .to(this.activeNode.scale, { x: 1.14, y: 1.14 }, { duration: 160, ease: Ease.outQuad })
+          .to(spotlightNode.scale, { x: 1.14, y: 1.14 }, { duration: 160, ease: Ease.outQuad })
           .then(() =>
-            this.ctx.tweenMgr.to(this.activeNode.scale, { x: 1, y: 1 }, { duration: 240, ease: Ease.outBack })
+            this.ctx.tweenMgr.to(spotlightNode.scale, { x: 1, y: 1 }, { duration: 240, ease: Ease.outBack })
           );
       }
     });
@@ -321,10 +333,10 @@ export class MapScene implements V5Scene {
       this.doudouSprite.scale.set(base * (1 - b * 0.018), base * (1 + b * 0.024));
     }
 
-    // Active stop inviting pulse
-    if (this.activeNode && this.activeHalo) {
+    // Active spotlight stop inviting pulse
+    if (this.activeNode && this.activeNodeDef && this.activeHalo) {
       const pulse = Math.sin(t * 3.1);
-      this.activeNode.y = MAP_NODES[0]!.y + pulse * 4.5;
+      this.activeNode.y = this.activeNodeDef.y + pulse * 4.5;
       this.activeHalo.scale.set(1 + pulse * 0.06);
       this.activeHalo.alpha = 0.72 + pulse * 0.24;
     }

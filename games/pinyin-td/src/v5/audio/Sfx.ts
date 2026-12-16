@@ -7,7 +7,10 @@ export type SfxKind =
   | 'boing'
   | 'sparkle'
   | 'win'
-  | 'giggle';
+  | 'giggle'
+  | 'clank'
+  | 'whistle'
+  | 'brush';
 
 /**
  * Zero-dependency WebAudio procedural sound effects + soft marimba background lullaby.
@@ -127,7 +130,29 @@ export class SfxEngine {
           this.tone(f, f * 1.06, 0.09, 'sine', 0.11, i * 0.07);
         });
         break;
+      case 'clank':
+        this.tone(180, 110, 0.08, 'triangle', 0.2, 0);
+        this.tone(540, 720, 0.11, 'sine', 0.15, 0.05);
+        break;
+      case 'whistle':
+        // Cheerful wooden steam train toot-toot!
+        this.tone(587.33, 596, 0.18, 'triangle', 0.13, 0);
+        this.tone(739.99, 748, 0.18, 'sine', 0.09, 0);
+        this.tone(587.33, 602, 0.28, 'triangle', 0.14, 0.22);
+        this.tone(739.99, 754, 0.28, 'sine', 0.1, 0.22);
+        break;
+      case 'brush':
+        this.tone(760 + Math.random() * 240, 1080, 0.06, 'sine', 0.08);
+        break;
     }
+  }
+
+  /** Play a gentle pitched musical note mapped to normalized slide height (0=low .. 1=high). */
+  playTonePitch(normHeight: number): void {
+    if (!this.soundOn) return;
+    const h = Math.max(0, Math.min(1, normHeight));
+    const freq = 310 + h * 410;
+    this.tone(freq, freq * 1.02, 0.09, 'sine', 0.11);
   }
 
   private startBgm(): void {
