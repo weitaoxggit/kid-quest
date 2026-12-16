@@ -79,6 +79,7 @@ export const FLUENT_V5_MAP = {
   tr_bell: 'Bell/3D/bell_3d.png',
   tr_music: 'Musical%20note/3D/musical_note_3d.png',
   prop_brush: 'Paintbrush/3D/paintbrush_3d.png',
+  prop_mic: 'Studio%20microphone/3D/studio_microphone_3d.png',
 };
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
