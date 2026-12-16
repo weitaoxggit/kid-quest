@@ -5,6 +5,7 @@ import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
+import type { VoiceCandidate } from '../input/GestureMath';
 import { recordAnswer } from '../learn/Mastery';
 import { IdleTimer } from '../learn/Scaffold';
 import {
@@ -339,8 +340,8 @@ export class ToneSlideScene implements V5Scene {
     const item = this.session[this.roundIdx];
     if (!item) return;
     const pos = this.root.toLocal(e.global);
-    // Ignore HUD corner touches
-    if (pos.y < 210 && (pos.x < 260 || pos.x > 1480)) return;
+    // Ignore HUD corner touches (including top-left Home + Hand + Mic buttons & top-right Book + Gear)
+    if (pos.y < 215 && (pos.x < 520 || pos.x > 1480)) return;
 
     const cur = pointAtT(item.tone, this.progress);
     const distDoudou = Math.hypot(pos.x - cur.x, pos.y - cur.y);
@@ -485,6 +486,38 @@ export class ToneSlideScene implements V5Scene {
       onMap: () => this.ctx.goMap(),
     });
     this.root.addChild(this.rewardOverlay);
+  }
+
+  getVoiceCandidates(): VoiceCandidate[] {
+    const item = this.session[this.roundIdx];
+    if (!item) return [];
+    const toneWords: Record<ToneNumber, string[]> = {
+      1: ['一声', '第一声', '平平', '一'],
+      2: ['二声', '第二声', '上坡', '二'],
+      3: ['三声', '第三声', '拐弯', '三'],
+      4: ['四声', '第四声', '下坡', '四'],
+    };
+    return [
+      {
+        token: 'slide_go',
+        aliases: [item.marked, item.vowel, ...toneWords[item.tone], '滑', '滑下去'],
+      },
+    ];
+  }
+
+  onVoiceCommand(token: string): void {
+    if (token !== 'slide_go' || this.locked || this.finished || this.destroyed) return;
+    this.idleTimer.poke();
+    this.handHint.hide();
+    // Joyfully glide Doudou along the tone slide step-by-step when child chants the tone!
+    const step = { t: this.progress };
+    void this.ctx.tweenMgr.to(step, { t: 0.96 }, {
+      duration: 650,
+      ease: Ease.inOutSine,
+      onUpdate: () => {
+        if (!this.locked && !this.destroyed) this.advanceTo(step.t);
+      },
+    });
   }
 
   getDebugState(): SlideDebugState {

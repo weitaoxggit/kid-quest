@@ -6,7 +6,7 @@ import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
-import type { VoiceCandidate } from '../input/GestureMath';
+import { expandVoiceAliases, type VoiceCandidate } from '../input/GestureMath';
 import {
   currentTier,
   pickDistractors,
@@ -521,7 +521,11 @@ export class FeedGuluScene implements V5Scene {
   getVoiceCandidates(): VoiceCandidate[] {
     return this.slots.map((s) => ({
       token: s.item.id,
-      aliases: [s.item.display, s.item.spokenText, s.item.badgeText ?? ''].filter(Boolean),
+      aliases: expandVoiceAliases(s.item.id, [
+        s.item.display,
+        s.item.spokenText,
+        s.item.badgeText ?? '',
+      ]),
     }));
   }
 

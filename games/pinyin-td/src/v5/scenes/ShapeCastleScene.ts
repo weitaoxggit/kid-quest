@@ -150,6 +150,7 @@ export class ShapeCastleScene implements V5Scene {
   private locked = false;
   private alive = true;
   private idleMs = 0;
+  private wrongDropCount = 0;
   private activeReward: RewardOverlay | null = null;
   private readonly timers: number[] = [];
 
@@ -204,10 +205,11 @@ export class ShapeCastleScene implements V5Scene {
     });
     this.root.addChild(this.doudouWrap);
 
-    // 5. Blueprint assembly layers (pivoted cleanly around mat center for come-alive animation!)
+    // 5. Blueprint assembly layers: slotLayer ABOVE placedLayer so placing big base (wall/hull/body)
+    // NEVER hides inner detail slot outlines (door/window/star)! Completed outlines hide automatically.
     this.blueprintGroup.position.set(DESIGN_W / 2, 448);
     this.blueprintGroup.pivot.set(DESIGN_W / 2, 448);
-    this.blueprintGroup.addChild(this.slotLayer, this.placedLayer);
+    this.blueprintGroup.addChild(this.placedLayer, this.slotLayer);
     this.root.addChild(this.blueprintGroup);
 
     // 6. Draggable block tray layer on top
@@ -335,6 +337,7 @@ export class ShapeCastleScene implements V5Scene {
     this.clearRound();
     this.handHint.hide();
     this.idleMs = 0;
+    this.wrongDropCount = 0;
     this.locked = false;
     this.doudouSprite.texture = getTex('doudou_clay');
     this.syncDoudouScale();
@@ -430,10 +433,30 @@ export class ShapeCastleScene implements V5Scene {
               return;
             }
           }
-          // Gentle bounce back to wooden tray (no failure buzz!)
+          // Check if child dropped onto a non-matching open slot -> warm errorless scaffold + glow true slot!
+          const nearWrongSlot = this.slots.some(
+            (s) => !s.placed && Math.hypot(node.x - s.def.x, node.y - s.def.y) <= MAGNET_R + 24
+          );
           this.ctx.sfx.play('boing');
           void this.ctx.tweenMgr.to(block.scale, { x: trayScale, y: trayScale }, { duration: 220 });
           void piece.drag.returnHome(240);
+          if (nearWrongSlot) {
+            this.wrongDropCount += 1;
+            const trueSlot = this.findMatchingOpenSlot(piece.kind, piece.slotId);
+            if (trueSlot) {
+              this.highlightMagnetSlot(trueSlot.def.id);
+              this.delay(1400, () => {
+                if (this.alive) this.highlightMagnetSlot(null);
+              });
+              if (this.wrongDropCount >= 2) {
+                this.handHint.dragPath(piece.trayX, piece.trayY, trueSlot.def.x, trueSlot.def.y);
+              }
+            }
+            void this.ctx.voice.play(
+              'tts-v5/v5_shape_retry.mp3',
+              '形状不太一样哦，看看发光的框框再试试！'
+            );
+          }
         },
       });
 
@@ -444,10 +467,10 @@ export class ShapeCastleScene implements V5Scene {
   private drawSlotOutline(g: Graphics, def: ShapeSlotDef, glowing: boolean): void {
     g.clear();
     traceShape(g, def.kind, def.w, def.h, 0, 0);
-    g.fill({ color: glowing ? def.color : 0xdbeaf2, alpha: glowing ? 0.34 : 0.62 }).stroke({
+    g.fill({ color: glowing ? def.color : 0xffffff, alpha: glowing ? 0.36 : 0.3 }).stroke({
       color: glowing ? 0xffb703 : def.darkColor,
-      width: glowing ? 8 : 5,
-      alpha: glowing ? 0.95 : 0.55,
+      width: glowing ? 9 : 6,
+      alpha: glowing ? 0.98 : 0.85,
     });
   }
 

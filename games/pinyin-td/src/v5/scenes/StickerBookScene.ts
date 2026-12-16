@@ -133,7 +133,7 @@ export class StickerBookScene implements V5Scene {
           void this.ctx.tweenMgr
             .to(slot.scale, { x: 1.22, y: 1.22 }, { duration: 150, ease: Ease.outQuad })
             .then(() => this.ctx.tweenMgr.to(slot.scale, { x: 1, y: 1 }, { duration: 280, ease: Ease.outBack }));
-          void this.ctx.voice.play('tts-v5/v5_yum_3.mp3', st.spokenName);
+          this.ctx.sfx.play('giggle');
         });
       } else {
         // Soft silhouette placeholder (inviting, never a grey padlock)

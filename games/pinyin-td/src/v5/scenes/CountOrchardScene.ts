@@ -456,9 +456,11 @@ export class CountOrchardScene implements V5Scene {
           this.handHint.hide();
           wrap.rotation = 0;
           this.ctx.sfx.play('pickup');
+          // Subtle inviting lift bounce on basket so child immediately spots the drop target!
+          this.pulseNode(this.basketGroup, 1.06);
         },
         onMove: (_x, _y, magnet) => {
-          const targetSc = magnet ? 1.07 : 1.0;
+          const targetSc = magnet ? 1.1 : 1.0;
           this.basketGroup.scale.set(
             this.basketGroup.scale.x + (targetSc - this.basketGroup.scale.x) * 0.25
           );
@@ -467,6 +469,8 @@ export class CountOrchardScene implements V5Scene {
           entry.dragging = false;
           this.idleMs = 0;
           this.ctx.sfx.play('pop');
+          // Teach drag verb visually when a toddler taps a fruit instead of dragging!
+          this.handHint.dragPath(entry.homeX, entry.homeY, BASKET_DROP_POS.x, BASKET_DROP_POS.y);
           this.speakTarget();
         },
         onDrop: (magnet) => {

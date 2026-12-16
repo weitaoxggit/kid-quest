@@ -5,6 +5,7 @@ import {
   applyComfortMap,
   countRaisedFingers,
   detectGrabState,
+  expandVoiceAliases,
   FingerHoldTracker,
   matchSpokenText,
   OneEuroFilter,
@@ -133,6 +134,16 @@ describe('v5 GestureMath & Voice Matching', () => {
     expect(matchSpokenText('这是一个长方形！', shapeCandidates)).toBe('rect');
     expect(matchSpokenText('三角形', shapeCandidates)).toBe('triangle');
     expect(matchSpokenText('完全无关的话', shapeCandidates)).toBeNull();
+
+    // Real toddler Chinese short forms & zh-CN ASR homophones
+    const foodCands = [
+      { token: 'food_pear', aliases: expandVoiceAliases('food_pear', ['梨子']) },
+      { token: 'food_orange', aliases: expandVoiceAliases('food_orange', ['橘子']) },
+      { token: 'init_b', aliases: expandVoiceAliases('init_b', ['b']) },
+    ];
+    expect(matchSpokenText('梨', foodCands)).toBe('food_pear');
+    expect(matchSpokenText('橙子', foodCands)).toBe('food_orange');
+    expect(matchSpokenText('波', foodCands)).toBe('init_b');
   });
 
   it('isShapeMatch matches identical shapes and rejects mismatches across all 5 creations', () => {

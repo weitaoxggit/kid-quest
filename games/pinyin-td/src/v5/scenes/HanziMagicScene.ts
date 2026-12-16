@@ -5,6 +5,7 @@ import { getTex } from '../core/Assets';
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
+import type { VoiceCandidate } from '../input/GestureMath';
 import { recordAnswer } from '../learn/Mastery';
 import { IdleTimer } from '../learn/Scaffold';
 import {
@@ -545,6 +546,42 @@ export class HanziMagicScene implements V5Scene {
       onMap: () => this.ctx.goMap(),
     });
     this.root.addChild(this.rewardOverlay);
+  }
+
+  getVoiceCandidates(): VoiceCandidate[] {
+    const item = this.session[this.roundIdx];
+    if (!item) return [];
+    return [
+      {
+        token: item.char,
+        aliases: [item.char, item.pinyin, item.magicText].filter(Boolean),
+      },
+    ];
+  }
+
+  onVoiceCommand(token: string): void {
+    if (this.locked || this.finished || this.destroyed) return;
+    const item = this.session[this.roundIdx];
+    if (!item || token !== item.char) return;
+    const active = this.strokes[this.strokeIdx];
+    if (!active) return;
+    this.idleTimer.poke();
+    this.handHint.hide();
+    // Reading the Hanzi aloud magically paints the current glowing stroke!
+    const prog = { t: this.strokeProg };
+    void this.ctx.tweenMgr
+      .to(prog, { t: 0.9 }, {
+        duration: 360,
+        ease: Ease.outQuad,
+        onUpdate: () => {
+          if (this.locked || this.destroyed) return;
+          this.strokeProg = prog.t;
+          this.redrawCanvas();
+        },
+      })
+      .then(() => {
+        if (!this.locked && !this.destroyed) this.completeCurrentStroke();
+      });
   }
 
   getDebugState(): HanziDebugState {

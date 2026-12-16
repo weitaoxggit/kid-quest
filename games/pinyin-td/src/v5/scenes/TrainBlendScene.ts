@@ -6,6 +6,7 @@ import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import { AGE_PROFILES } from '../core/Save';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
+import { expandVoiceAliases, type VoiceCandidate } from '../input/GestureMath';
 import { recordAnswer } from '../learn/Mastery';
 import { IdleTimer, Scaffold } from '../learn/Scaffold';
 import {
@@ -456,6 +457,28 @@ export class TrainBlendScene implements V5Scene {
     } else {
       this.speakCurrentPrompt();
     }
+  }
+
+  getVoiceCandidates(): VoiceCandidate[] {
+    const item = this.session[this.roundIdx];
+    if (!item) return [];
+    const out: VoiceCandidate[] = this.slots.map((s) => ({
+      token: s.finalLetter,
+      aliases: expandVoiceAliases(s.finalLetter, [s.finalLetter]),
+    }));
+    // Also match spoken target word/syllable directly to reward reading aloud!
+    out.push({
+      token: item.final,
+      aliases: [item.syllable, item.spokenHint].filter(Boolean),
+    });
+    return out;
+  }
+
+  onVoiceCommand(token: string): void {
+    if (this.locked || this.finished || this.destroyed) return;
+    const matched = this.slots.find((s) => s.finalLetter === token);
+    if (!matched) return;
+    void this.handleCoupleAttempt(matched);
   }
 
   private speakCurrentPrompt(): void {

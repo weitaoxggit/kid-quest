@@ -236,6 +236,50 @@ export function normalizeSpokenText(raw: string): string {
   return out;
 }
 
+const NATURAL_VOICE_ALIASES: Record<string, string[]> = {
+  food_pear: ['梨子', '梨', '大梨', '香梨'],
+  food_peach: ['桃子', '桃', '蜜桃', '水蜜桃'],
+  food_orange: ['橘子', '桔子', '橙子', '橘', '橙'],
+  food_carrot: ['胡萝卜', '萝卜'],
+  food_egg: ['鸡蛋', '蛋'],
+  food_milk: ['牛奶', '奶'],
+  food_watermelon: ['西瓜', '瓜'],
+  food_apple: ['苹果', '红苹果'],
+  food_banana: ['香蕉', '蕉'],
+  food_strawberry: ['草莓'],
+  food_grape: ['葡萄'],
+  food_bread: ['面包'],
+  a: ['a', '啊', '阿'],
+  o: ['o', '哦', '喔', '噢'],
+  e: ['e', '鹅', '额', '呃'],
+  i: ['i', '衣', '一', '伊'],
+  u: ['u', '乌', '屋', '五'],
+  v: ['ü', 'v', '鱼', '雨', '迂'],
+  b: ['b', '波', '播', '啵'],
+  p: ['p', '坡', '泼'],
+  m: ['m', '摸', '魔'],
+  f: ['f', '佛'],
+  d: ['d', '得', '德'],
+  t: ['t', '特'],
+  n: ['n', '呢', '讷'],
+  l: ['l', '乐', '勒'],
+  g: ['g', '哥', '歌'],
+  k: ['k', '科', '棵'],
+  h: ['h', '喝', '禾'],
+  j: ['j', '鸡', '机'],
+  q: ['q', '七', '期'],
+  x: ['x', '西', '希'],
+};
+
+/** Expand an item id/letter with natural toddler Chinese speech & zh-CN ASR homophone aliases. */
+export function expandVoiceAliases(key: string, extra: string[] = []): string[] {
+  const short = key.replace(/^(init|fin)_/, '');
+  const list = new Set<string>(extra.filter(Boolean));
+  for (const a of NATURAL_VOICE_ALIASES[key] ?? []) list.add(a);
+  for (const a of NATURAL_VOICE_ALIASES[short] ?? []) list.add(a);
+  return [...list];
+}
+
 /**
  * Matches a Chinese/pinyin speech transcript against a prioritized list of candidate tokens.
  * Longer alias matches win first so "长方形" never mistakenly matches "方形".
