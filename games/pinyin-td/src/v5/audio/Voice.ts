@@ -1,3 +1,4 @@
+import { pinyinSource, preferredVoice } from './PinyinVoice';
 import lines from './lines.json';
 import type { SfxEngine } from './Sfx';
 
@@ -69,6 +70,11 @@ export class VoicePlayer {
 
   private resolveUrl(rel: string): string {
     const b = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
+    const key = /^phonics\/py_([a-z]+[1-4])\.mp3$/.exec(rel)?.[1];
+    if (key) {
+      const selected = pinyinSource(preferredVoice(), key);
+      if (selected) return b + selected;
+    }
     return `${b}audio/${rel.replace(/^\/+/, '')}`;
   }
 

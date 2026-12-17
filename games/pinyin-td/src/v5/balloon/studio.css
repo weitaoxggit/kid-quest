@@ -1,0 +1,372 @@
+/* 家长入口与选音面板 */
+#openStudio {
+  width: auto;
+  position: absolute;
+  top: 2.6%;
+  right: 27%;
+  z-index: 4;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  justify-content: center;
+  height: 4.9cqw;
+  padding: 0 1.15cqw;
+  border-radius: 5cqw;
+  font-size: 1.85cqw;
+  white-space: nowrap;
+}
+#openStudio svg {
+  width: 2.3cqw;
+  color: #168a79;
+}
+#home svg {
+  width: 67%;
+}
+#studio {
+  width: min(598px, 94vw);
+  max-height: 92svh;
+  padding: clamp(18px, 3vw, 32px);
+  border: 3px solid #fffced;
+  overscroll-behavior: contain;
+  color: #144761;
+}
+#studio h2 {
+  font:
+    clamp(26px, 4.2vw, 34px)/1.1 clay,
+    'Microsoft Yahei',
+    sans-serif;
+  margin: 0;
+}
+#studio .close {
+  top: 15px;
+  right: 16px;
+  color: #86542f;
+}
+#studio .sub {
+  color: #547281;
+  font:
+    14px/1.5 'Microsoft Yahei',
+    sans-serif;
+  margin: 8px 0 18px;
+}
+#studio input[type='text'] {
+  min-width: 0;
+  width: 100%;
+  font:
+    600 29px/1.15 'Century Gothic',
+    Arial,
+    sans-serif;
+  padding: 9px 16px;
+  border-radius: 17px;
+  color: #124861;
+  border: 2px solid #ecc280;
+  background: #fffefa;
+  box-shadow: inset 0 2px 4px #dfa94b38;
+}
+#studio input:focus {
+  border-color: #168a79;
+  outline: none;
+}
+#studio button:focus-visible {
+  outline: 3px solid #168a79;
+  outline-offset: 2px;
+}
+#studio button:disabled {
+  opacity: 0.58;
+  box-shadow: none;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.entry label,
+.group-title {
+  font:
+    600 16px/1.45 'Microsoft Yahei',
+    sans-serif;
+  white-space: nowrap;
+}
+#tones,
+#versions,
+.actions {
+  display: grid;
+  gap: 10px;
+}
+#tones {
+  margin: 13px 0 10px;
+  grid-template-columns: repeat(4, 1fr);
+}
+#tones button,
+#versions button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 2px;
+  border-radius: 14px;
+  border: 2px solid #f2d7a2;
+  background: #fffef7;
+  box-shadow: 0 3px #ecc586;
+}
+#tones button {
+  font:
+    600 clamp(17px, 4.5vw, 25px)/1.3 'Century Gothic',
+    Arial,
+    sans-serif;
+  min-height: 52px;
+}
+#studio small,
+#importNote,
+#advice,
+#tryThese {
+  font:
+    13px/1.5 'Microsoft Yahei',
+    sans-serif;
+  color: #506978;
+}
+#studio button[aria-pressed='true'] {
+  background: #d9f8ee;
+  border-color: #1b9d83;
+  color: #096259;
+  box-shadow: 0 3px #1b8e77;
+}
+#tryThese {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#tryThese button {
+  font:
+    600 17px/1.5 'Century Gothic',
+    Arial,
+    sans-serif;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: #106460;
+  background: #e1f2e6;
+}
+.group-title {
+  margin: 17px 0 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#activeTarget {
+  font:
+    bold 21px/1.2 'Century Gothic',
+    Arial,
+    sans-serif;
+  color: #ad4e11;
+}
+#versions {
+  grid-template-columns: 1fr 1fr;
+}
+#versions button {
+  padding: 9px 3px;
+  font:
+    600 17px/1.42 'Microsoft Yahei',
+    sans-serif;
+}
+#versions button:disabled {
+  color: #485967;
+  background: #f3ecdc;
+  border-color: #ddcfb2;
+  opacity: 0.8;
+}
+#upload {
+  font:
+    600 14px/1.45 'Microsoft Yahei',
+    sans-serif;
+  color: #006d67;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#importNote {
+  margin-top: 8px;
+}
+#advice {
+  min-height: 2.9em;
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.actions {
+  grid-template-columns: 1fr 1.55fr;
+}
+.actions button,
+#unmute {
+  border-radius: 40px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  color: white;
+  background: #108573;
+  box-shadow: 0 4px #0b6157;
+  font-size: clamp(18px, 3vw, 22px);
+}
+#startPractice {
+  background: #ef691d;
+  box-shadow: 0 4px #b74a0e;
+}
+#startPractice:disabled {
+  color: #5a462e;
+  background: #ebd6ae;
+  opacity: 1;
+}
+#preview svg {
+  width: 24px;
+}
+#unmute {
+  font:
+    16px 'Microsoft Yahei',
+    sans-serif;
+  padding: 0 16px;
+  margin: 0 auto 12px;
+}
+@media (min-aspect-ratio: 1/1) {
+  .single #openStudio {
+    right: 11.5%;
+  }
+  .lift:not(.quiet) #reading {
+    top: 3.5%;
+    height: 26%;
+  }
+  .lift:not(.quiet) #guide {
+    top: 30.3%;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #openStudio {
+    top: 11%;
+    left: 3%;
+    right: auto;
+    font-size: 4.2cqw;
+    height: 9cqw;
+    border-radius: 8cqw;
+    padding: 0 2.4cqw;
+  }
+  #openStudio svg {
+    width: 5cqw;
+  }
+  .embedded .title {
+    font-size: 5.2cqw;
+    gap: 1cqw;
+  }
+  .embedded .round {
+    width: 10.3cqw;
+    height: 10.3cqw;
+  }
+  #reading {
+    top: 16%;
+    height: 19%;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 2/3) {
+  #openStudio {
+    top: 15%;
+    font-size: 3cqw;
+    height: 6.6cqw;
+  }
+  #openStudio svg {
+    width: 3.4cqw;
+  }
+}
+@media (max-width: 440px), (max-height: 750px) {
+  #studio {
+    padding: 18px 14px 22px;
+  }
+  #studio .sub {
+    margin: 8px 0 12px;
+    font-size: 13px;
+  }
+  #studio .close {
+    width: 35px;
+    height: 35px;
+    top: 10px;
+    right: 12px;
+  }
+  #studio input[type='text'] {
+    font-size: 22px;
+  }
+  #studio small,
+  #importNote,
+  #tryThese {
+    font-size: 12px;
+  }
+  #studio #versions button {
+    font-size: 15px;
+    padding: 6px 0;
+  }
+  #tones,
+  #versions,
+  #tryThese,
+  .actions {
+    gap: 7px;
+  }
+  #tryThese button {
+    padding: 0 8px;
+  }
+  .group-title {
+    margin-top: 12px;
+  }
+  #advice {
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  #tones button {
+    font-size: 15px;
+  }
+  #studio #versions button {
+    font-size: 13px;
+  }
+}
+
+/* 触屏书写区只接管天空中的笔画，保留其他按钮的点击与弹窗滚动。 */
+#write {
+  color: #087968;
+}
+#write[aria-pressed='true'] {
+  background: linear-gradient(#33c7a9, #0c9681);
+  color: #fffbea;
+  box-shadow: inset 0 .35cqw .28cqw #8bedd3, inset 0 -.48cqw .29cqw #087465,
+    0 .31cqw .14cqw #14594f, 0 .64cqw .81cqw #60432561;
+}
+#penStart, #ink { display: none; }
+.writing #route {
+  touch-action: none;
+  cursor: crosshair;
+  overflow: visible;
+}
+.writing #goal { pointer-events: none; }
+.writing #flight { transform: translate(-50%, -101%); }
+.writing #flight img { animation: none; }
+.writing #penStart, .writing #ink { display: inline; }
+.writing #penStart { filter: drop-shadow(0 3px 3px #23536a55); }
+.writing #path { stroke: #fff7d5; stroke-dasharray: 12 14; }
+.writing #guide { top: 32%; font-size: 3.2cqw; }
+.writing #reading { top: 4%; height: 27%; }
+.writing #guide.small { font-size: 2.55cqw; }
+#lesson .controls { gap: 1.6cqw; }
+#lesson .ctl { padding: 0 1.6cqw; min-width: 19.8cqw; font-size: 3.2cqw; }
+@media (max-aspect-ratio: 1/1) {
+  #lesson .controls { gap: 1.35cqw; bottom: max(4%, env(safe-area-inset-bottom)); }
+  #lesson .ctl {
+    flex-direction: column;
+    border-radius: 6cqw;
+    min-width: 0;
+    width: 22.4cqw;
+    height: min(21cqw, 18cqh);
+    font-size: min(5.1cqw, 4.5cqh);
+    gap: 1.1cqw;
+    padding-bottom: 1cqw;
+  }
+  #lesson .ctl svg { width: min(9cqw, 8cqh); height: min(9cqw, 8cqh); }
+  .writing #reading { top: 15%; height: 18%; }
+  .writing #guide { top: 34%; font-size: min(6cqw,5.7cqh); }
+  .writing #guide.small { font-size: min(5.1cqw,4.8cqh); }
+}

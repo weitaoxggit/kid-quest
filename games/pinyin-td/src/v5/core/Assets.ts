@@ -8,6 +8,8 @@ interface ManifestFile {
 const textureCache = new Map<string, Texture>();
 
 function joinUrl(baseUrl: string, rel: string): string {
+  // Web 部署可内嵌压缩纹理，避免进入地图前逐个等待网络请求。
+  if (rel.startsWith('data:image/webp;base64,')) return rel;
   const b = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return `${b}${rel.replace(/^\/+/, '')}`;
 }

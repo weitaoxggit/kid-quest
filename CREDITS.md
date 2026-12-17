@@ -6,6 +6,12 @@ All bundled assets run 100% locally offline inside Kid-Quest.
 - Eight original instrumental themes are arranged in `tools/compose-v52.py`. The game synthesizes short interaction sounds with Web Audio.
 - Character dialogue and whole-word examples in `public/audio/v52/` were synthesized from `src/v5/audio/lines.json` using [Doubao speech synthesis](https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-text-to-speech-http?lang=zh). The build-time script `tools/tts/doubao-v52.mjs` reads service and voice settings from the local environment. The number clips are shortened versions of the existing Mandarin recordings under `public/audio/tts-v5/`.
 
+## Tone balloon practice
+- [CEDICT TTS](https://github.com/cjhoward/cedict-tts/blob/0155512096a645dd0cfbd88f8d135648c7beb286/README.md) by Christopher J. Howard. The MP3 files are listed as CC0 1.0 Universal by the author. This game includes a selection of the Baidu Speech synthesized files in `public/balloon/female` and `public/balloon/male`.
+- The experimental samples under `public/balloon/ai` were synthesized locally with [VITS AISHELL-3](https://huggingface.co/csukuangfj/vits-zh-aishell3), sherpa-onnx and Praat pitch resynthesis. No speech models are included.
+- The user-provided M01 recordings in `public/balloon/m01` are a selection from [SCSC, the Syllable Corpus of Standard Chinese](https://multi.ucass.edu.cn/resources/info/3), Institute of Linguistics, Chinese Academy of Social Sciences. Recordings remain unmodified. Pitch data are derived with Praat. The project's code license does not grant additional rights to these recordings.
+- The balloon scene, artwork and celebration animation were created for Kid-Quest.
+
 ## Mandarin Pinyin Syllables & Spoken Audio
 1. **`hugolpz/audio-cmn`** (`64k/syllabs/cmn-*.mp3`)
    - License: **CC-BY-SA** (Creative Commons Attribution-ShareAlike)

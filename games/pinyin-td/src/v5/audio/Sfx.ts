@@ -203,7 +203,7 @@ export class SfxEngine {
 
   private async startBgm(): Promise<void> {
     const ctx = this.ctx;
-    if (!ctx || this.loading || !this.musicOn || this.track || !this.scene || this.scene === 'parent') return;
+    if (!ctx || this.loading || !this.musicOn || this.track || !this.scene || this.scene === 'parent' || this.scene === 'balloon') return;
     this.loading = true;
     const request = ++this.musicRequest;
     try {
