@@ -2,6 +2,10 @@
 
 All bundled assets run 100% locally offline inside Kid-Quest.
 
+## V5.2 music and character voices
+- Eight original instrumental themes are arranged in `tools/compose-v52.py`. The game synthesizes short interaction sounds with Web Audio.
+- Character dialogue and whole-word examples in `public/audio/v52/` were synthesized from `src/v5/audio/lines.json` using [Doubao speech synthesis](https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-text-to-speech-http?lang=zh). The build-time script `tools/tts/doubao-v52.mjs` reads service and voice settings from the local environment. The number clips are shortened versions of the existing Mandarin recordings under `public/audio/tts-v5/`.
+
 ## Mandarin Pinyin Syllables & Spoken Audio
 1. **`hugolpz/audio-cmn`** (`64k/syllabs/cmn-*.mp3`)
    - License: **CC-BY-SA** (Creative Commons Attribution-ShareAlike)

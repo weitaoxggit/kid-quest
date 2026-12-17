@@ -436,7 +436,7 @@ export class HanziMagicScene implements V5Scene {
     art.position.set(cx, cy + 145);
     this.morphLayer.addChild(art);
 
-    void this.ctx.voice.play(combine.magicAudio, combine.magicText);
+    const feedback = this.ctx.voice.play(combine.magicAudio, combine.magicText);
     await Promise.all([
       this.ctx.tweenMgr.to(resultCard.scale, { x: 1, y: 1 }, { duration: 420, ease: Ease.outElastic }),
       this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 460, ease: Ease.outBack }),
@@ -444,7 +444,7 @@ export class HanziMagicScene implements V5Scene {
     if (this.destroyed) return;
 
     this.advanceProgressBean();
-    await this.ctx.tweenMgr.wait(1200);
+    await Promise.all([feedback, this.ctx.tweenMgr.wait(1200)]);
     if (this.destroyed) return;
     void this.startRound(false);
   }
@@ -553,12 +553,12 @@ export class HanziMagicScene implements V5Scene {
     art.position.set(cx, BOARD.y + 495);
     this.morphLayer.addChild(art);
 
-    void this.ctx.voice.play(puzzle.wordAudio, puzzle.wordText);
+    const feedback = this.ctx.voice.play(puzzle.wordAudio, puzzle.wordText);
     await this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 420, ease: Ease.outElastic });
     if (this.destroyed) return;
 
     this.advanceProgressBean();
-    await this.ctx.tweenMgr.wait(1100);
+    await Promise.all([feedback, this.ctx.tweenMgr.wait(1100)]);
     if (this.destroyed) return;
     void this.startRound(false);
   }
@@ -816,7 +816,7 @@ export class HanziMagicScene implements V5Scene {
     this.ctx.fx.burst(cx, cy, 34, 'star');
     this.ctx.fx.burst(cx, cy, 18, 'confetti');
 
-    void this.ctx.voice.play(item.magicAudio, item.magicText);
+    const feedback = this.ctx.voice.play(item.magicAudio, item.magicText);
 
     await this.ctx.tweenMgr.wait(280);
     if (this.destroyed) return;
@@ -851,7 +851,7 @@ export class HanziMagicScene implements V5Scene {
 
     await this.ctx.tweenMgr.to(art.scale, { x: s, y: s }, { duration: 480, ease: Ease.outElastic });
     if (this.destroyed) return;
-    await this.ctx.tweenMgr.wait(1100);
+    await Promise.all([feedback, this.ctx.tweenMgr.wait(1100)]);
     if (this.destroyed) return;
     void this.startRound(false);
   }
@@ -914,6 +914,7 @@ export class HanziMagicScene implements V5Scene {
       if (!active) return;
       this.idleTimer.poke();
       this.handHint.hide();
+      if (this.strokeIdx === 0 && this.strokes.length > 1) void this.ctx.voice.say('matched');
       const prog = { t: this.strokeProg };
       void this.ctx.tweenMgr
         .to(prog, { t: 0.9 }, {
@@ -960,7 +961,7 @@ export class HanziMagicScene implements V5Scene {
       const b = Math.sin(t * 2.6);
       this.doudouSp.scale.set(base * (1 - b * 0.018), base * (1 + b * 0.022));
     }
-    this.idleTimer.step(dtMs);
+    if (!this.ctx.voice.isPlaying) this.idleTimer.step(dtMs);
     this.handHint.update(dtMs);
     this.rewardOverlay?.update(dtMs);
   }

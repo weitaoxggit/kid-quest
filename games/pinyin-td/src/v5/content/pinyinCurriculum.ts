@@ -468,7 +468,7 @@ export const TWO_LETTER_BLENDS: BlendItem[] = [
   two('f', 'ei', 1, 'fēi', '蝴蝶飞', 'sticker_butterfly', ['ai', 'ui']),
   two('d', 'a', 4, 'dà', '大象', 'hz_elephant', ['e', 'i']),
   two('d', 'an', 4, 'dàn', '鸡蛋', 'food_egg', ['en', 'ang']),
-  two('t', 'ao', 2, 'táo', '桃子', 'food_peach', ['ou', 'ao']),
+  two('t', 'ao', 2, 'táo', '桃子', 'food_peach', ['ou', 'ai']),
   two('t', 'u', 4, 'tù', '兔子', 'sticker_rabbit', ['a', 'o'], { wordAudio: 'tts-v5/v5_py_word_tu4.mp3' }),
   two('n', 'i', 3, 'nǐ', '你好', 'hz_person', ['a', 'u']),
   two('n', 'ü', 3, 'nǚ', '女孩', 'hz_person', ['u', 'i'], { syllableFile: 'py_nv3.mp3' }),
@@ -503,7 +503,7 @@ export const THREE_LETTER_BLENDS: BlendItem[] = [
   three('q', 'i', 'a', 1, 'qiā', '掐一朵', 'tr_flower', ['o', 'u']),
   three('q', 'i', 'ao', 2, 'qiáo', '小木桥', 'hz_mountain', ['ou', 'iu']),
   three('x', 'i', 'a', 1, 'xiā', '水里玩', 'hz_water', ['o', 'e']),
-  three('x', 'i', 'ao', 3, 'xiǎo', '小鸡', 'hz_chick', ['ou', 'ao'], 'tts-v5/v5_py_word_xiao3.mp3'),
+  three('x', 'i', 'ao', 3, 'xiǎo', '小鸡', 'hz_chick', ['ou', 'ai'], 'tts-v5/v5_py_word_xiao3.mp3'),
 ];
 
 /** Multi-syllable word train pairs for TrainBlend Phase 3 climax. */
@@ -512,7 +512,7 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_muma',
     word: '木马',
     artKey: 'hz_horse',
-    wordAudio: 'tts-v5/v5_hz_ma.mp3',
+    wordAudio: 'v52/wp_muma_0.mp3',
     parts: [
       two('m', 'u', 4, 'mù', '木', 'hz_tree', ['a', 'o']),
       two('m', 'a', 3, 'mǎ', '马', 'hz_horse', ['o', 'i']),
@@ -522,7 +522,7 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_dashan',
     word: '大山',
     artKey: 'hz_mountain',
-    wordAudio: 'tts-v5/v5_hz_shan.mp3',
+    wordAudio: 'v52/wp_dashan_0.mp3',
     parts: [
       two('d', 'a', 4, 'dà', '大', 'hz_elephant', ['e', 'i']),
       two('sh', 'an', 1, 'shān', '山', 'hz_mountain', ['ang', 'en']),
@@ -532,7 +532,7 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_xigua',
     word: '西瓜',
     artKey: 'food_watermelon',
-    wordAudio: 'tts-v5/v5_food_watermelon.mp3',
+    wordAudio: 'v52/wp_xigua_0.mp3',
     parts: [
       two('x', 'i', 1, 'xī', '西', 'food_watermelon', ['a', 'u']),
       three('g', 'u', 'a', 1, 'guā', '瓜', 'food_watermelon', ['o', 'e']),
@@ -542,9 +542,9 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_xiaoma',
     word: '小马',
     artKey: 'hz_horse',
-    wordAudio: 'tts-v5/v5_py_word_ma3.mp3',
+    wordAudio: 'v52/wp_xiaoma_0.mp3',
     parts: [
-      three('x', 'i', 'ao', 3, 'xiǎo', '小', 'hz_chick', ['ou', 'ao']),
+      three('x', 'i', 'ao', 3, 'xiǎo', '小', 'hz_chick', ['ou', 'ai']),
       two('m', 'a', 3, 'mǎ', '马', 'hz_horse', ['o', 'i']),
     ],
   },
@@ -552,7 +552,7 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_luobo',
     word: '萝卜',
     artKey: 'food_carrot',
-    wordAudio: 'tts-v5/v5_food_carrot.mp3',
+    wordAudio: 'v52/wp_luobo_0.mp3',
     parts: [
       three('l', 'u', 'o', 2, 'luó', '萝', 'food_carrot', ['a', 'e']),
       two('b', 'o', 1, 'bo', '卜', 'food_carrot', ['a', 'i']),
@@ -562,7 +562,7 @@ export const WORD_TRAIN_PAIRS: WordTrainPair[] = [
     id: 'wp_huaduo',
     word: '花朵',
     artKey: 'tr_flower',
-    wordAudio: 'tts-v5/v5_py_word_hua1.mp3',
+    wordAudio: 'v52/wp_huaduo_0.mp3',
     parts: [
       three('h', 'u', 'a', 1, 'huā', '花', 'tr_flower', ['o', 'e']),
       three('d', 'u', 'o', 3, 'duǒ', '朵', 'tr_flower', ['a', 'u']),

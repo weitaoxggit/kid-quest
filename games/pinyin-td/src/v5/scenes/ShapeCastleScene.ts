@@ -228,7 +228,7 @@ export class ShapeCastleScene implements V5Scene {
     this.roundIdx = 0;
     this.loadRound();
     this.delay(350, () => {
-      if (!this.alive) return;
+      if (!this.alive || this.ctx.voice.isPlaying || this.roundIdx !== 0) return;
       void this.ctx.voice.play('tts-v5/v5_shape_intro.mp3', '把彩色积木拖到亮亮的框框里，拼出好玩的图形吧！');
     });
   }
@@ -566,9 +566,9 @@ export class ShapeCastleScene implements V5Scene {
       ease: Ease.outBack,
     });
 
-    this.ctx.sfx.play('clank');
+    this.ctx.sfx.play('snap');
     this.ctx.fx.burst(slot.def.x, slot.def.y, 14, 'star');
-    this.speakShape(slot.def.kind);
+    void this.ctx.voice.append([{ path: SHAPE_VOICE_CLIPS[slot.def.kind], fallback: SHAPE_LABELS[slot.def.kind] }]);
 
     const shapeKey = `shape_${slot.def.kind}`;
     recordAnswer(this.ctx.save.mastery, shapeKey, { correct: true, hinted: false, now: Date.now() });
@@ -622,7 +622,7 @@ export class ShapeCastleScene implements V5Scene {
     }
   }
 
-  private playCreationAliveFinale(): void {
+  private async playCreationAliveFinale(): Promise<void> {
     this.doudouSprite.texture = getTex('doudou_cheer');
     this.syncDoudouScale();
     this.pulseNode(this.doudouWrap, 1.12);
@@ -636,30 +636,15 @@ export class ShapeCastleScene implements V5Scene {
     if (isToybox) {
       this.toyInteractive = true;
       this.blueprintGroup.cursor = 'pointer';
-      this.delay(380, () => {
-        if (!this.alive) return;
-        void this.ctx.voice.playSequence([
-          { path: creation.voiceClip, fallback: `哇！${creation.label}拼好啦！`, pauseMs: 120 },
-          { path: 'tts-v5/v5_shape_toybox.mp3', fallback: '点一点拼好的玩具，看看它怎么动起来！' },
-        ]);
-      });
-    } else {
-      this.delay(380, () => {
-        if (!this.alive) return;
-        void this.ctx.voice.play(creation.voiceClip, `哇！${creation.label}拼好啦！`);
-      });
     }
-
-    this.delay(isToybox ? 2800 : 1900, () => {
-      if (!this.alive) return;
-      this.toyInteractive = false;
-      this.roundIdx += 1;
-      if (this.roundIdx >= this.session.length) {
-        this.finishSession();
-      } else {
-        this.loadRound();
-      }
-    });
+    const clips = [{ path: creation.voiceClip, fallback: `哇！${creation.label}拼好啦！`, pauseMs: 120 }];
+    if (isToybox) clips.push({ path: 'tts-v5/v5_shape_toybox.mp3', fallback: '点一点拼好的玩具，看看它怎么动起来！', pauseMs: 0 });
+    await Promise.all([this.ctx.voice.append(clips), this.ctx.tweenMgr.wait(isToybox ? 2800 : 1900)]);
+    if (!this.alive) return;
+    this.toyInteractive = false;
+    this.roundIdx += 1;
+    if (this.roundIdx >= this.session.length) this.finishSession();
+    else this.loadRound();
   }
 
   private finishSession(): void {

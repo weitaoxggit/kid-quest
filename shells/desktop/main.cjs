@@ -6,13 +6,15 @@
  */
 const { app, BrowserWindow, ipcMain } = require('electron');
 const http = require('node:http');
-const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 /** 语音答题 sidecar（sherpa-onnx 本地识别） */
 let asrChild = null;
+let asrReady = false;
+let loadingAsr;
+let recognitionId = 0;
 
 function startAsr() {
   const candidates = [
@@ -25,13 +27,29 @@ function startAsr() {
     return;
   }
   try {
-    asrChild = spawn(process.execPath, [script], {
+    asrChild = spawn(process.execPath, [script, '--ipc'], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      serialization: 'advanced',
       windowsHide: true,
+    });
+    // 首次解压后加载中文模型可能需要数秒。只等待初始化，不延长单次识别的超时。
+    loadingAsr = new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, 12000);
+      asrChild.once('error', finish);
+      asrChild.once('exit', finish);
+      asrChild.once('message', (msg) => {
+        asrReady = msg.type === 'ready';
+        finish();
+      });
     });
     asrChild.on('error', (e) => console.log('ASR_SIDECAR_ERROR', e.message));
     asrChild.on('exit', () => {
+      asrReady = false;
       asrChild = null;
     });
     console.log('ASR_SIDECAR_STARTED');
@@ -148,6 +166,30 @@ app.whenReady().then(async () => {
   });
   win.setMenuBarVisibility(false);
 
+  ipcMain.removeHandler('kidquest:asr-ready');
+  ipcMain.handle('kidquest:asr-ready', () => asrReady);
+  // 只通过本应用的子进程管道传递内存中的单次跟读，不开放端口。
+  ipcMain.handle('kidquest:recognize', async (event, pcm) => {
+    if (!asrReady && asrChild) await loadingAsr;
+    const child = asrChild;
+    if (!asrReady || !child?.connected || event.sender !== win.webContents ||
+        !(pcm instanceof Int16Array) || pcm.length > 48000) return '';
+    const id = ++recognitionId;
+    return new Promise((resolve) => {
+      const done = (text) => {
+        clearTimeout(timer);
+        child.off('message', receive);
+        resolve(text);
+      };
+      const receive = (msg) => {
+        if (msg.id === id) done(msg.text);
+      };
+      const timer = setTimeout(() => done(''), 3000);
+      child.on('message', receive);
+      child.send({ id, pcm }, (err) => { if (err) done(''); });
+    });
+  });
+
   await win.loadURL(`http://127.0.0.1:${port}/`);
 
   if (smokeFile) {
@@ -169,29 +211,6 @@ app.whenReady().then(async () => {
   win.on('closed', () => {
     server.close();
     app.quit();
-  });
-
-  ipcMain.removeHandler('kidquest:asr-ready');
-  ipcMain.handle('kidquest:asr-ready', () => {
-    if (!asrChild) return Promise.resolve(false);
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = (ok) => {
-        if (settled) return;
-        settled = true;
-        try {
-          sock.destroy();
-        } catch {
-          /* ignore */
-        }
-        resolve(ok);
-      };
-      const sock = net.createConnection({ host: '127.0.0.1', port: 17801 });
-      sock.setTimeout(180);
-      sock.once('connect', () => done(true));
-      sock.once('timeout', () => done(false));
-      sock.once('error', () => done(false));
-    });
   });
 
   ipcMain.removeHandler('kidquest:quit');

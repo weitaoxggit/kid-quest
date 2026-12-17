@@ -1,4 +1,4 @@
-# 宝贝闯关 · 豆豆黏土岛（Kid-Quest v5.1）
+# 宝贝闯关 · 豆豆黏土岛（Kid-Quest v5.2）
 
 > 专为 **3–6 岁学龄前儿童**设计的 **100% 全离线、软萌 3D 黏土绘本风**识字拼读与数感启蒙闯关游戏（支持触控/鼠标、摄像头隔空魔法手势、麦克风跟读互动与桌面/TV 双端）。
 
@@ -17,11 +17,11 @@
 - **有声贴纸互动舞台 & 地图彩蛋**：
   - 18 张有声贴纸支持「图鉴点读（`album`）」与「草地野餐互动舞台（`stage`）」双模式，拖放摆景可持久保存，拖食物贴纸还能喂食舞台咕噜。
   - 地图新增可互动咕噜，多次点击地图彩蛋可触发拼音语音泡泡。
-- **离线真人普通话 + 双模态交互（手势 & 语音）**：
-  - 全课程声母呼读音、全四声单韵母（`a/o/e/i/u/ü`）、拼读音节、象形汉字与 191 条引导/顺口溜配音均本地离线化并做响度归一化。
+- **离线配乐、普通话教学与手势互动**
+  - 地图、六个关卡和贴纸册各有一首主题曲。角色使用 4 种音色、43 条新配音，保留原有拼音教学音库。说话时自动降低音乐音量，多句对白随机轮换。
   - **隔空魔法手势**：基于本地离线 MediaPipe WASM + 1€ 自适应低通滤波与 2/3 帧抓放防抖，无摄像头或未授权时静默降级、零控制台报错。
-  - **麦克风互动**：纯本地 WebAudio `AnalyserNode` 驱动彩虹声波条与响亮跟读星光夸奖，并支持可选中文口令直通作答。
-- **家长控制与分龄自适**：右上齿轮需**长按 3 秒**（带圆形蓄力进度环）方可进入，支持切换 `3–4 岁 / 4–5 岁 / 5–6 岁`、手动切换练习档位与 9 大拼音单元、护眼时长（10/15/20/30 分）、开关手势/语音及查看 9 类细分进度与薄弱音素提示。
+  - **麦克风互动**。点麦克风开启。声调滑滑梯根据相对音高给方向提示，音量只用于展示声波。带模型的 Windows 版可在本地识别部分中文目标词和口令。网页和电视端没有该识别进程。没有 AudioWorklet 时保留声波显示。儿童发音、环境噪声和麦克风会影响结果，游戏不提供发音准确率评分。
+- **家长控制与分龄自适**：右上齿轮需**长按 3 秒**（带圆形蓄力进度环）方可进入，支持切换 `3–4 岁 / 4–5 岁 / 5–6 岁`、手动切换练习档位与 9 大拼音单元、护眼时长（10/15/20/30 分，到点后等当前语音和拖拽结束再弹窗，继续时重新计时）、开关手势/语音及查看 9 类细分进度与薄弱音素提示。
 
 ---
 
@@ -36,6 +36,7 @@ npm run lint                     # ESLint 规范检查
 npm test                         # 单元测试（含全音频存在性与声调一致性门禁）
 npm run dev                      # 启动开发服务器（http://127.0.0.1:5173）
 npm run build:desktop            # 相对路径离线生产构建（--base=./）
+node e2e/v52-verify.mjs          # 需安装 Edge，自启本机预览，检查拖拽、播音结束、合成音高和快进护眼提醒
 ```
 
 ### 端到端实机自动化验收
@@ -50,7 +51,17 @@ node e2e/v5-m3-verify.mjs "http://127.0.0.1:4173/?e2e"
 node e2e/v5-usability-audit.mjs "http://127.0.0.1:4173/?e2e"
 ```
 
+### V5.2 音频维护
+
+配乐和配音已放在 `games/pinyin-td/public/audio/`，正常构建和游玩均无需密钥。以下操作在仓库根目录按需执行。
+
+- 重新编曲用 `python tools/compose-v52.py`，需要 NumPy 和 ffmpeg，会重写八首场景音乐。
+- 修改台词时编辑 `games/pinyin-td/src/v5/audio/lines.json`。先备份并移走对应的旧 MP3，在本机进程环境设置 `DOUBAO_SPEECH_KEY`、`DOUBAO_SPEECH_RESOURCE_ID` 和对应角色的音色变量（`DOUBAO_VOICE_DOUDOU`、`DOUBAO_VOICE_GULU`、`DOUBAO_VOICE_TRAIN`、`DOUBAO_VOICE_GUIDE`），运行 `node tools/tts/doubao-v52.mjs yum_0`。省略台词编号会补齐所有缺失的台词。合成会将文本发给豆包并可能产生费用，脚本跳过已有文件。密钥、模型 ID 和音色 ID 仅供本地生成脚本读取，请勿写入仓库或前端环境。
+- 桌面识别使用 16 kHz 单声道，最多保留约 3 秒跟读片段，在内存中通过子进程管道识别。关闭麦克风后停止采集。游戏不向豆包上传录音。
+
 ### Windows 一键构建安装包 / 免安装桌面版
+
+要在新环境打包本地中文识别，先在仓库根目录运行 `pnpm install` 准备工作区依赖，下载 [sherpa-onnx 中文模型](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2) 并解压到 `spikes/asr-bench/models/`，保留原目录名。确认该目录含 `tokens.txt` 和 encoder、decoder、joiner 的三个 FP32 模型。桌面打包时检查产物的 `resources/asr/`。
 
 - 图形化构建器：双击根目录 `一键构建.bat`
 - 命令行构建：`powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -Targets "game,desktop,test" -SkipInstall`
@@ -72,7 +83,7 @@ kid-quest/
 │   │   ├── ui/                  # ClayButton / DragController / Hud / Fx / HandHint / MultimodalOverlay
 │   │   └── scenes/              # 地图、6 大主关卡、贴纸册、结算遮罩与家长设置页
 │   ├── public/assets/v5/        # 3D 黏土背景、角色 props 与 Fluent Emoji 3D 离线贴图
-│   ├── public/audio/            # 100% 离线真人普通话拼读（phonics/）与中文引导语音（tts-v5/）
+│   ├── public/audio/            # 拼音、引导、场景配乐（music/）与角色配音（v52/）
 │   ├── public/mediapipe/        # 离线 hand_landmarker.task 模型与 WASM 运行时
 │   ├── public/data/hanzi/       # 离线 MakeMeAHanzi 笔顺 JSON
 │   ├── scripts/                 # 音频归一化（prepare-phonics-audio.mjs）与素材合成脚本

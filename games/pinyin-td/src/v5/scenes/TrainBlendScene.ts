@@ -110,7 +110,13 @@ export class TrainBlendScene implements V5Scene {
   private roundIdx = 0;
   private wordPartIdx = 0; // 0 or 1 inside word_train
   private stepInRound = 0; // 0 = medial (if 3-letter) or final; 1 = final after medial
-  private activeHitchTarget: DropTarget = { id: 'train_hitch_1', x: HITCH_1_X, y: HITCH_Y };
+  private get activeHitchTarget(): DropTarget {
+    return {
+      id: this.stepInRound === 0 ? 'train_hitch_1' : 'train_hitch_2',
+      x: this.trainGroup.x + this.engineWrap.x + this.hitchGlow.x,
+      y: this.trainGroup.y + this.engineWrap.y + this.hitchGlow.y,
+    };
+  }
   private coupledCars: Container[] = [];
 
   private locked = false;
@@ -140,6 +146,7 @@ export class TrainBlendScene implements V5Scene {
     this.root.addChild(this.progressLayer);
 
     this.unitPill = new UnitSelectorPill(this.ctx.tweenMgr, this.ctx.sfx, (unitId) => {
+      if (this.locked) return;
       const auto = unlockedPinyinUnit(this.ctx.save.mastery);
       this.ctx.save.pinyinUnitOverride = unitId === auto ? undefined : unitId;
       this.ctx.persistSave();
@@ -273,7 +280,7 @@ export class TrainBlendScene implements V5Scene {
       this.idleTimer.poke();
       this.ctx.sfx.play('whistle');
       this.spawnSteamPuff(this.trainGroup.x + ENGINE_X - 96, TRACK_Y - 285);
-      this.speakCurrentPrompt();
+      this.speakCurrentPrompt(true);
     });
 
     this.trainGroup.addChild(this.engineWrap);
@@ -379,11 +386,6 @@ export class TrainBlendScene implements V5Scene {
 
     // Update active hitch position behind engine or behind attached medial car
     const hitchLocalX = isMedialStep || !item.medial ? HITCH_1_X : HITCH_2_X;
-    this.activeHitchTarget = {
-      id: isMedialStep || !item.medial ? 'train_hitch_1' : 'train_hitch_2',
-      x: this.trainGroup.x + hitchLocalX,
-      y: HITCH_Y,
-    };
     this.hitchGlow.position.set(hitchLocalX - ENGINE_X, HITCH_Y - TRACK_Y);
     this.hitchGlow.visible = true;
     this.hitchGlow.alpha = 0.7;
@@ -548,7 +550,7 @@ export class TrainBlendScene implements V5Scene {
 
     if (isFirstRoundEntry) {
       void this.ctx.voice.playSequence([
-        { path: 'tts-v5/v5_train_intro.mp3', fallback: '呜呜！把正确的韵母车厢挂到火车头上吧！', pauseMs: 120 },
+        { ...this.ctx.voice.line('train'), pauseMs: 120 },
         { path: item.syllableAudio, fallback: item.wordHint, rate: profile.speechRate },
       ]);
     } else if (isMedialStep) {
@@ -590,12 +592,13 @@ export class TrainBlendScene implements V5Scene {
     void this.handleCoupleAttempt(matched);
   }
 
-  private speakCurrentPrompt(): void {
+  private speakCurrentPrompt(withWhistle = false): void {
     const item = this.currentBlendItem();
     if (!item) return;
     const rate = AGE_PROFILES[this.ctx.save.ageBand].speechRate;
     this.speakingPulseUntil = this.elapsed + 1800;
     const seq = [
+      ...(withWhistle ? [this.ctx.voice.line('ride')] : []),
       { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 80 },
       ...(item.medialAudio ? [{ path: item.medialAudio, fallback: item.medial ?? '', rate, pauseMs: 80 }] : []),
       { path: item.finalAudio, fallback: item.markedFinal, rate, pauseMs: 120 },
@@ -649,11 +652,12 @@ export class TrainBlendScene implements V5Scene {
       // If 3-letter medial step finished -> advance to final carriage step!
       if (isMedialStep) {
         this.stepInRound = 1;
-        this.locked = false;
-        void this.ctx.voice.playSequence([
+        await this.ctx.voice.playSequence([
           { path: item.initialAudio, fallback: item.initial, rate, pauseMs: 60 },
           { path: item.medialAudio!, fallback: item.medial!, rate },
         ]);
+        if (this.destroyed) return;
+        this.locked = false;
         this.setupSubStep(item, false);
         return;
       }
@@ -694,11 +698,16 @@ export class TrainBlendScene implements V5Scene {
             : []),
         ...(item.wordAudio ? [{ path: item.wordAudio, fallback: item.wordHint, pauseMs: 80 }] : []),
       ];
-      void this.ctx.voice.playSequence(celebrationClips);
+      if (plan.pair && this.wordPartIdx === 1) {
+        celebrationClips.push({ path: plan.pair.wordAudio, fallback: plan.pair.word, pauseMs: 80 });
+      }
+      const reading = this.ctx.voice.playSequence(celebrationClips);
 
       // Word-train part 1 -> transition cleanly to part 2!
       if (plan.phase === 'word_train' && plan.pair && this.wordPartIdx === 0) {
-        await this.ctx.tweenMgr.wait(item.medial ? 1200 : 850);
+        await reading;
+        if (this.destroyed) return;
+        await this.ctx.voice.say('pair');
         if (this.destroyed) return;
         this.wordPartIdx = 1;
         this.stepInRound = 0;
@@ -708,7 +717,6 @@ export class TrainBlendScene implements V5Scene {
         this.engineLabel.text = nextItem.initial;
         this.renderThoughtBubble(nextItem, plan.pair.artKey);
         this.locked = false;
-        void this.ctx.voice.play('tts-v5/v5_py_pair_train.mp3', '好耶！再拼下一节，组成词语长列车！');
         this.setupSubStep(nextItem, false);
         return;
       }
@@ -725,11 +733,12 @@ export class TrainBlendScene implements V5Scene {
         void this.ctx.tweenMgr.to(poppedBean.scale, { x: 1, y: 1 }, { duration: 380, ease: Ease.outElastic });
       }
 
+      await Promise.all([reading, this.ctx.tweenMgr.wait(item.isJqxU ? 900 : 420)]);
+      if (this.destroyed) return;
       this.ctx.sfx.play('whistle');
       this.spawnSteamPuff(this.trainGroup.x + ENGINE_X - 96, TRACK_Y - 285);
-      await this.ctx.tweenMgr.wait(item.isJqxU ? 900 : 420);
-      if (this.destroyed) return;
 
+      this.ctx.sfx.play('puff');
       await this.ctx.tweenMgr.to(this.trainGroup, { x: -1350 }, { duration: 760, ease: Ease.inQuad });
       if (this.destroyed) return;
 
@@ -748,7 +757,7 @@ export class TrainBlendScene implements V5Scene {
       void this.ctx.tweenMgr.to(slot.shelfShadow, { alpha: 1 }, { duration: 240 });
       void this.ctx.tweenMgr.to(slot.shelfShadow.scale, { x: 1, y: 1 }, { duration: 240 });
       await slot.handle.returnHome(280);
-      if (this.destroyed) return;
+      if (this.destroyed || this.locked || !this.slots.includes(slot)) return;
 
       const targetSlot = this.slots.find((s) => s.isTarget);
       if (stage === 'retry') {
@@ -952,7 +961,7 @@ export class TrainBlendScene implements V5Scene {
       if (s.halo.visible) s.halo.scale.set(1 + Math.sin(t * 5.2) * 0.06);
     }
 
-    this.idleTimer.step(dtMs);
+    if (!this.ctx.voice.isPlaying) this.idleTimer.step(dtMs);
     this.handHint.update(dtMs);
     this.rewardOverlay?.update(dtMs);
   }

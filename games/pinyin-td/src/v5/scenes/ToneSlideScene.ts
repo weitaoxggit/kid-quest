@@ -759,6 +759,7 @@ export class ToneSlideScene implements V5Scene {
     this.ctx.fx.burst(endPt.x, endPt.y - 40, 28, 'star');
     this.ctx.fx.burst(endPt.x, endPt.y - 10, 14, 'confetti');
 
+    let feedback: Promise<void>;
     if (plan.phase === 'meaning' && plan.contrastVariant) {
       const prize = new Sprite(getTex(plan.contrastVariant.artKey));
       prize.anchor.set(0.5);
@@ -768,14 +769,14 @@ export class ToneSlideScene implements V5Scene {
       this.meaningPopLayer.addChild(prize);
       void this.ctx.tweenMgr.to(prize.scale, { x: s, y: s }, { duration: 360, ease: Ease.outBack });
 
-      void this.ctx.voice.playSequence([
+      feedback = this.ctx.voice.playSequence([
         { path: plan.contrastVariant.wordAudio, fallback: plan.contrastVariant.wordText, pauseMs: 110 },
         { path: 'tts-v5/v5_slide_meaning.mp3', fallback: '瞧，声调变一变，礼物也跟着变魔法啦！' },
       ]);
     } else {
-      void this.ctx.voice.playSequence([
+      feedback = this.ctx.voice.playSequence([
         { path: item.audioPath, fallback: item.marked, pauseMs: 110 },
-        { path: 'tts-v5/v5_slide_yay.mp3', fallback: '咻！滑得真棒！' },
+        this.ctx.voice.line('slide'),
       ]);
     }
 
@@ -791,7 +792,7 @@ export class ToneSlideScene implements V5Scene {
     if (this.destroyed) return;
     await this.ctx.tweenMgr.to(this.doudouWrap, { y: endPt.y - 6 }, { duration: 260, ease: Ease.outBack });
     if (this.destroyed) return;
-    await this.ctx.tweenMgr.wait(plan.phase === 'meaning' ? 1100 : 450);
+    await Promise.all([feedback, this.ctx.tweenMgr.wait(plan.phase === 'meaning' ? 1100 : 450)]);
     if (this.destroyed) return;
     this.startRound(false);
   }
@@ -823,6 +824,30 @@ export class ToneSlideScene implements V5Scene {
       },
     });
     this.root.addChild(this.rewardOverlay);
+  }
+
+  getToneTarget(): ToneNumber | undefined {
+    if (this.locked || this.finished || this.dragging) return;
+    return this.session[this.roundIdx]?.item.tone;
+  }
+
+  // 声调练习只给方向提示，不代替答题，也不把哼唱当作正确读音。
+  respondToTone(spoken: ToneNumber): void {
+    const target = this.getToneTarget();
+    const plan = this.session[this.roundIdx];
+    if (!target || !plan) return;
+    this.idleTimer.poke();
+    if (spoken === target) {
+      this.ctx.fx.burst(this.doudouWrap.x, this.doudouWrap.y, 10, 'star');
+      void this.ctx.voice.say('toneGood');
+    } else {
+      const hints = { 1: 'toneFlat', 2: 'toneUp', 3: 'toneDip', 4: 'toneDown' } as const;
+      this.showSlideGuide();
+      void this.ctx.voice.playSequence([
+        this.ctx.voice.line(hints[target]),
+        { path: plan.item.audioPath, fallback: plan.item.marked },
+      ]);
+    }
   }
 
   getVoiceCandidates(): VoiceCandidate[] {
@@ -900,7 +925,7 @@ export class ToneSlideScene implements V5Scene {
       const b = Math.sin(t * 3.2);
       this.doudouWrap.scale.set(1 - b * 0.02, 1 + b * 0.025);
     }
-    this.idleTimer.step(dtMs);
+    if (!this.ctx.voice.isPlaying) this.idleTimer.step(dtMs);
     this.handHint.update(dtMs);
     this.rewardOverlay?.update(dtMs);
   }

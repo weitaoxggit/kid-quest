@@ -9,11 +9,14 @@ export type SfxKind =
   | 'win'
   | 'giggle'
   | 'clank'
+  | 'snap'
+  | 'puff'
+  | 'page'
   | 'whistle'
   | 'brush';
 
 /**
- * Zero-dependency WebAudio procedural sound effects + soft marimba background lullaby.
+ * WebAudio 动作音效与本地分场景原声。
  * Warm, rounded, child-friendly envelopes (no harsh buzzers, zero network requests).
  */
 export class SfxEngine {
@@ -21,8 +24,26 @@ export class SfxEngine {
   private soundOn = true;
   private musicOn = true;
   private ducked = false;
-  private bgmTimer: number | null = null;
-  private bgmStep = 0;
+  private scene = '';
+  private track?: AudioBufferSourceNode;
+  private musicGain?: GainNode;
+  private musicRequest = 0;
+  private loading = false;
+  private paused = false;
+
+  constructor(private readonly baseUrl = './') {}
+
+  setScene(scene: string): void {
+    if (scene === this.scene) return;
+    this.stopBgm();
+    this.scene = scene;
+    this.startBgm();
+  }
+
+  pauseMusic(paused: boolean): void {
+    this.paused = paused;
+    this.updateVolume();
+  }
 
   setSoundOn(on: boolean): void {
     this.soundOn = on;
@@ -36,6 +57,7 @@ export class SfxEngine {
 
   setDucked(ducked: boolean): void {
     this.ducked = ducked;
+    this.updateVolume();
   }
 
   unlock(): void {
@@ -134,6 +156,17 @@ export class SfxEngine {
         this.tone(180, 110, 0.08, 'triangle', 0.2, 0);
         this.tone(540, 720, 0.11, 'sine', 0.15, 0.05);
         break;
+      case 'snap':
+        this.tone(410, 210, 0.065, 'triangle', 0.15);
+        this.tone(820, 620, 0.09, 'sine', 0.1, 0.05);
+        break;
+      case 'puff':
+        for (let i = 0; i < 3; i++) this.tone(150 + 20 * i, 65, 0.12, 'triangle', 0.12, i * 0.19);
+        break;
+      case 'page':
+        this.tone(370, 590, 0.11, 'triangle', 0.09);
+        this.tone(590, 880, 0.13, 'sine', 0.08, 0.08);
+        break;
       case 'whistle':
         // Cheerful wooden steam train toot-toot!
         this.tone(587.33, 596, 0.18, 'triangle', 0.13, 0);
@@ -155,25 +188,55 @@ export class SfxEngine {
     this.tone(freq, freq * 1.02, 0.09, 'sine', 0.11);
   }
 
-  private startBgm(): void {
-    if (this.bgmTimer !== null || typeof window === 'undefined') return;
-    // Soft C-major pentatonic music-box pattern
-    const melody = [523.25, 0, 659.25, 587.33, 523.25, 0, 783.99, 659.25, 587.33, 0, 440, 523.25, 659.25, 0, 587.33, 0];
-    this.bgmTimer = window.setInterval(() => {
-      if (!this.musicOn || !this.ctx || this.ctx.state !== 'running') return;
-      const f = melody[this.bgmStep % melody.length]!;
-      this.bgmStep += 1;
-      if (f > 0) {
-        const vol = this.ducked ? 0.012 : 0.032;
-        this.tone(f, f, 0.34, 'sine', vol);
-      }
-    }, 480);
+  fruit(index: number): void {
+    if (!this.soundOn) return;
+    const f = [392, 440, 494, 523, 587, 659, 784, 880, 988, 1047][index - 1] ?? 523;
+    this.tone(f * 0.65, f, 0.095, 'sine', 0.14);
+    this.tone(f, f, 0.21, 'triangle', 0.085, 0.072);
+  }
+
+  private updateVolume(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const vol = this.paused ? 0 : this.ducked ? 0.045 : 0.23;
+    this.musicGain.gain.setTargetAtTime(vol, this.ctx.currentTime, this.ducked ? 0.035 : 0.15);
+  }
+
+  private async startBgm(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || this.loading || !this.musicOn || this.track || !this.scene || this.scene === 'parent') return;
+    this.loading = true;
+    const request = ++this.musicRequest;
+    try {
+      const res = await fetch(`${this.baseUrl}audio/music/${this.scene}.mp3`);
+      if (!res.ok || request !== this.musicRequest) return;
+      const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+      if (request !== this.musicRequest) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(ctx.destination);
+      this.musicGain = gain;
+      this.track = source;
+      this.updateVolume();
+      source.start();
+    } catch {
+      // 音乐加载失败仍可继续听题、拖拽。
+    } finally {
+      if (request === this.musicRequest) this.loading = false;
+    }
   }
 
   stopBgm(): void {
-    if (this.bgmTimer !== null) {
-      window.clearInterval(this.bgmTimer);
-      this.bgmTimer = null;
+    this.musicRequest++;
+    this.loading = false;
+    if (this.track && this.ctx && this.musicGain) {
+      const now = this.ctx.currentTime;
+      this.musicGain.gain.setTargetAtTime(0, now, 0.035);
+      this.track.stop(now + 0.18);
+      this.track = undefined;
+      this.musicGain = undefined;
     }
   }
 
