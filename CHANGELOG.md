@@ -4,6 +4,45 @@
 
 ---
 
+## v5.1.0（2026-12-17）—— 全模块三段式深化、拼音重构与贴纸沙盒版
+
+围绕 **“部编版标准拼音进阶 + 洪恩式三段微冒险闭环 + Sago Mini/Pok Pok 贴纸互动沙盒”**，完成三大阶段、覆盖全部 6 大玩法关卡与外围系统的内容深化，并保持 **100% 纯离线、零识字门槛、零惩罚** 幼教体验。
+
+### 1. 拼音课程体系与离线音频全面重构（Phase 1）
+- **完整 63 音素 × 9 单元课程**（[`pinyinCurriculum.ts`](games/pinyin-td/src/v5/content/pinyinCurriculum.ts)、[`PinyinSession.ts`](games/pinyin-td/src/v5/learn/PinyinSession.ts)）：涵盖 23 个声母、24 个韵母（单韵母/复韵母/鼻韵母）及 16 个整体认读音节，纳入 `b/p/d/q`、`n/l`、`平翘舌 zh/ch/sh/r vs z/c/s` 与前后鼻音等易混音对比；支持基于年龄段解锁与家长手动切换单元。
+- **零识字图像记忆辅助**（[`PinyinArtBadge.ts`](games/pinyin-td/src/v5/ui/PinyinArtBadge.ts)、[`UnitSelectorPill.ts`](games/pinyin-td/src/v5/ui/UnitSelectorPill.ts)）：使用程序化 Canvas2D 形象记忆徽章辅助形音联结，并新增零文字拼音单元选择胶囊。
+- **标准普通话音库与 191 条离线教学配音**：升级 `scripts/prepare-phonics-audio.mjs` 统一生成 23 声母柔和包络发音与全音节标准普通话录音（共 326 个离线 `phonics/` MP3），并合入 [`manifest-v5-pinyin.csv`](tools/tts/manifest-v5-pinyin.csv)（120 条）、[`manifest-v5-phase2.csv`](tools/tts/manifest-v5-phase2.csv)（52 条）、[`manifest-v5-phase3.csv`](tools/tts/manifest-v5-phase3.csv)（19 条）顺口溜、拼读规则、生活词语与场景引导配音。
+
+### 2. 全岛 6 大关卡升级「三段式游戏化闭环」（Phase 1 & Phase 2）
+- **第 1 关 · 喂咕噜（`FeedGuluScene`）**：`intro -> contrast -> word`（音素/顺口溜导入 → 形近/易混音辨析 → 拼音关联词语喂食），新增易错音定向巩固与生活实物联结。
+- **第 2 关 · 拼音小火车（`TrainBlendScene`）**：扩充为 **36 个两拼音节 + 12 个三拼音节 + 6 组双音节词列车（`木马/大山/西瓜/小马/萝卜/花朵`）**，推进 `two -> rule_or_three -> word_train` 玩法：支持按声调动态匹配韵母音高、`j/q/x + ü` 去点魔法演示与双字词语串联驾驶。
+- **第 3 关 · 声调滑滑梯（`ToneSlideScene`）**：扩充为 **24 组声调**（完整纳入 `ü` 四声 `ǖ/ǘ/ǚ/ǜ`），升级 `warmup -> pick -> meaning`：单轨轮廓学调 → 多轨听音辨调（遮罩提示仅保留声调符号与声音）→ 同音变调变礼物魔法（如 `mā/mǎ`、`bā/bá`）；并修复多轨模式下斜向拖入上方滑道被邻轨吸附与中途松手未回弹树桩的交互缺陷。
+- **第 4 关 · 汉字魔法画（`HanziMagicScene`）**：扩展至 **30 个汉字**（18 象形 + 4 方位时间 + 8 会意合体），升级 `trace -> combine -> word`：叠加象形底图辅助（[`HanziPictographArt.ts`](games/pinyin-td/src/v5/ui/HanziPictographArt.ts)）描红 → **8 组双字根合体成字**（`林/明/休/森/鲜/好/尖/看`）→ **6 组两字词语拼配**（`火山/小马/下雨/森林/明天/大鱼`）。
+- **第 5 关 · 数果果（`CountOrchardScene`）**：升级 `pick -> fill -> equal share`（5 轮三阶段）：十格阵一眼识数摘果 → 已有果篮基础上接续数齐 → 豆豆与咕噜双碗公平平分果实。
+- **第 6 关 · 形状拼拼乐（`ShapeCastleScene`）**：扩充至 **9 套立体黏土积木造物**（新增小火车、小蝴蝶、许愿树、魔法皇冠），升级 `build -> discriminate -> toybox`：多块建构 + 托盘干扰积木无错辨别 + 成品互动玩具箱结局。
+
+### 3. 有声贴纸互动舞台、地图彩蛋与家长报告升级（Phase 3）
+- **贴纸册与野餐互动舞台**（[`stickers.ts`](games/pinyin-td/src/v5/content/stickers.ts)、[`StickerBookScene.ts`](games/pinyin-td/src/v5/scenes/StickerBookScene.ts)、[`Save.ts`](games/pinyin-td/src/v5/core/Save.ts)）：扩充至 **18 张有声贴纸**，支持「图鉴点读（`album` 6×3 网格）」与「草地野餐互动舞台（`stage`）」双模式切换；拖拽贴纸至草地可跨会话持久化保存，点击可触发语音和动画，拖动食物贴纸还可直接投喂舞台咕噜；修复拖拽落位重绘视图时的已销毁节点空引用报错。
+- **地图互动彩蛋**（[`MapScene.ts`](games/pinyin-td/src/v5/scenes/MapScene.ts)）：新增地图可点击咕噜互动动画，每偶数次彩蛋点击随机掉落拼音惊喜语音泡泡。
+- **家长设置与 9 维报告**（[`ParentScene.ts`](games/pinyin-td/src/v5/scenes/ParentScene.ts)）：新增 **声母/韵母/整读/拼读/声调/汉字/数数/形状/贴纸** 9 项分栏掌握统计、近期需巩固音素提示，以及 `护眼 10 / 15 / 20 / 30 分` 时长循环切换（优化双行统计排版避免与按钮重叠）。
+
+### 4. 修改记录与提交索引
+
+| 阶段 / 提交 | 主要变更内容 | 涉及核心文件 |
+| :--- | :--- | :--- |
+| `5a5fba1` / `ab10132`（Phase 1） | 63 音素 / 9 单元拼音课程、120 条拼音 TTS、音素徽章/单元胶囊，及 `FeedGulu` / `TrainBlend` / `ToneSlide` 三段式重构 | `pinyinCurriculum.ts`、`PinyinSession.ts`、`PinyinArtBadge.ts`、`UnitSelectorPill.ts`、`FeedGuluScene.ts`、`TrainBlendScene.ts`、`ToneSlideScene.ts`、`toneItems.ts`、`trainItems.ts`、`prepare-phonics-audio.mjs`、`tools/tts/manifest-v5-pinyin.csv`、`docs/superpowers/specs/2026-12-16-v5-pinyin-deepening-design.md` |
+| `c1b1c00`（Phase 2） | `HanziMagic`（30 字 + 合体 + 组词 + 象形底图）、`CountOrchard`（十格阵 + 接续计数 + 平分）、`ShapeCastle`（9 造物 + 干扰积木 + 玩具箱）与 52 条 TTS | `HanziPictographArt.ts`、`hanziItems.ts`、`countItems.ts`、`shapeItems.ts`、`HanziMagicScene.ts`、`CountOrchardScene.ts`、`ShapeCastleScene.ts`、`phase2-curriculum.test.ts`、`tools/tts/manifest-v5-phase2.csv`、`docs/superpowers/specs/2026-12-16-v5-hanzi-count-shape-deepening-design.md` |
+| `40768d7`（Phase 3 & 修复） | 18 张有声贴纸、双模式舞台与 `stickerStage` 存档、地图咕噜彩蛋、家长 9 维报告与护眼开关、19 条 TTS、`ToneSlide` 斜拖轨道与 `StickerBook` 空引用修复、E2E 补充校验 | `stickers.ts`、`Save.ts`、`core.test.ts`、`StickerBookScene.ts`、`MapScene.ts`、`ParentScene.ts`、`ToneSlideScene.ts`、`main.ts`、`v5-usability-audit.mjs`、`tools/tts/manifest-v5-phase3.csv`、`docs/superpowers/specs/2026-12-16-v5-sticker-sandbox-and-meta-design.md` |
+| 本次提交 | 更新版本说明与完整修改记录 | `package.json`、`CHANGELOG.md`、`README.md` |
+
+### 5. 质量验证基线（已实测全通过）
+- `npm run type-check --prefix games/pinyin-td` & `npm run lint --prefix games/pinyin-td`：0 错误、0 告警。
+- `npm test --prefix games/pinyin-td`：**8 个测试文件 / 50 项 Vitest 单元测试** 全通过。
+- `npm run build:desktop --prefix games/pinyin-td`：`--base=./` 离线生产构建通过（808 modules）。
+- Playwright 全流程离线审计（`games/pinyin-td/e2e/v5-usability-audit.mjs`）：**31 项检查全通过**，`Errors: 0, HTTP>=400: 0, External blocked: 0`（覆盖真实离线 MediaPipe/WebAudio 硬件管线、1–6 号站点全三段流程、贴纸舞台拖拽持久化与家长设置 9 维报告）。
+
+---
+
 ## v5.0.0（2026-12-16）——「豆豆黏土岛」全架构重塑版
 
 以 **3–6 岁幼教体验、100% 纯离线运行、工作室级 3D 黏土绘本美学** 为目标，将前代多套重叠框架收口归档至 `_archive/pinyin-td-src/`，基于 **PixiJS v8 + TypeScript** 完整重建主工程（桌面生产包主 JS 仅 ~150 KB / gzip ~44 KB）。
