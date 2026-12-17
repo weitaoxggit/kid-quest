@@ -1,15 +1,45 @@
-import { Container, Graphics } from 'pixi.js';
+import { Circle, Container, Graphics, Texture } from 'pixi.js';
 import type { SfxEngine } from '../audio/Sfx';
 import { getTex } from '../core/Assets';
 import type { TweenManager } from '../core/Tween';
 import type { BridgeStatus } from '../input/HandBridge';
 import { ClayButton } from './ClayButton';
+import { createExitButtonTexture } from './ExitConfirmOverlay';
+
+function createHelpBadgeTexture(): Texture {
+  if (typeof document === 'undefined') return Texture.EMPTY;
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) return Texture.EMPTY;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  ctx.fillStyle = '#5c3718';
+  ctx.font = "bold 72px 'ZCOOL KuaiLe', 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', cx, cy + 4);
+  return Texture.from(c);
+}
 
 export interface HudCallbacks {
   onHome: () => void;
   onBook: () => void;
   onParent: () => void;
+  onExit: () => void;
   onToggleGesture: () => void;
+  onGestureGuide?: () => void;
   onToggleVoice: () => void;
 }
 
@@ -21,9 +51,11 @@ export interface HudCallbacks {
  */
 export class Hud extends Container {
   readonly homeBtn: ClayButton;
+  readonly exitBtn: ClayButton;
   readonly bookBtn: ClayButton;
   readonly gearBtn: ClayButton;
   readonly handBtn: ClayButton;
+  readonly handHelpBtn: ClayButton;
   readonly micBtn: ClayButton;
 
   private readonly newBadge: Graphics;
@@ -31,6 +63,7 @@ export class Hud extends Container {
   private readonly micRing = new Graphics();
   private handStatus: BridgeStatus = 'off';
   private micStatus: BridgeStatus = 'off';
+  private hudMode: 'map' | 'game' | 'book' | 'parent' = 'map';
   private pulseT = 0;
 
   constructor(tweenMgr: TweenManager, sfx: SfxEngine, cb: HudCallbacks) {
@@ -58,6 +91,18 @@ export class Hud extends Container {
     this.handBtn.position.set(126, 126);
     this.addChild(this.handBtn);
 
+    this.handHelpBtn = new ClayButton({
+      texture: createHelpBadgeTexture(),
+      size: 46,
+      tweenMgr,
+      sfx,
+      onPress: () => cb.onGestureGuide?.(),
+    });
+    this.handHelpBtn.hitArea = new Circle(0, 0, 38);
+    this.handHelpBtn.position.set(126, 210);
+    this.handHelpBtn.visible = false;
+    this.addChild(this.handHelpBtn);
+
     this.micBtn = new ClayButton({
       texture: getTex('btn_mic'),
       size: 114,
@@ -68,6 +113,16 @@ export class Hud extends Container {
     this.micBtn.addChildAt(this.micRing, 0);
     this.micBtn.position.set(254, 126);
     this.addChild(this.micBtn);
+
+    this.exitBtn = new ClayButton({
+      texture: createExitButtonTexture(),
+      size: 114,
+      tweenMgr,
+      sfx,
+      onPress: cb.onExit,
+    });
+    this.exitBtn.position.set(1432, 122);
+    this.addChild(this.exitBtn);
 
     this.bookBtn = new ClayButton({
       texture: getTex('btn_book'),
@@ -101,7 +156,9 @@ export class Hud extends Container {
   }
 
   setMode(mode: 'map' | 'game' | 'book' | 'parent'): void {
+    this.hudMode = mode;
     this.homeBtn.visible = mode !== 'map';
+    this.exitBtn.visible = mode === 'map';
     this.bookBtn.visible = mode !== 'book' && mode !== 'parent';
     this.gearBtn.visible = mode !== 'parent';
 
@@ -115,12 +172,20 @@ export class Hud extends Container {
       this.handBtn.position.set(296, 126);
       this.micBtn.position.set(440, 126);
     }
+    this.syncHandHelpVisibility();
+  }
+
+  private syncHandHelpVisibility(): void {
+    const showMultimodal = this.hudMode === 'map' || this.hudMode === 'game';
+    this.handHelpBtn.visible = showMultimodal && this.handStatus === 'active';
+    this.handHelpBtn.position.set(this.handBtn.x, this.handBtn.y + 84);
   }
 
   setGestureStatus(status: BridgeStatus): void {
     this.handStatus = status;
     this.drawStatusRing(this.handRing, status);
     this.handBtn.alpha = status === 'unavailable' ? 0.65 : 1;
+    this.syncHandHelpVisibility();
   }
 
   setVoiceStatus(status: BridgeStatus): void {

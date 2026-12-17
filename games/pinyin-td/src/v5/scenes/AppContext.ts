@@ -1,5 +1,6 @@
 import type { SfxEngine } from '../audio/Sfx';
 import type { VoicePlayer } from '../audio/Voice';
+import type { ExitResult } from '../core/AppExit';
 import type { V5Save } from '../core/Save';
 import type { TweenManager } from '../core/Tween';
 import type { BridgeStatus } from '../input/HandBridge';
@@ -25,7 +26,10 @@ export interface AppContext {
   goShape(): void;
   goStickerBook(): void;
   goParent(): void;
+  requestExit(): void;
+  quitNow(): Promise<ExitResult>;
   toggleGesture(): Promise<boolean>;
+  openGestureGuide(): void;
   toggleVoice(): Promise<boolean>;
   getGestureStatus(): BridgeStatus;
   getVoiceStatus(): BridgeStatus;

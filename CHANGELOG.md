@@ -25,6 +25,9 @@
 - **贴纸册与野餐互动舞台**（[`stickers.ts`](games/pinyin-td/src/v5/content/stickers.ts)、[`StickerBookScene.ts`](games/pinyin-td/src/v5/scenes/StickerBookScene.ts)、[`Save.ts`](games/pinyin-td/src/v5/core/Save.ts)）：扩充至 **18 张有声贴纸**，支持「图鉴点读（`album` 6×3 网格）」与「草地野餐互动舞台（`stage`）」双模式切换；拖拽贴纸至草地可跨会话持久化保存，点击可触发语音和动画，拖动食物贴纸还可直接投喂舞台咕噜；修复拖拽落位重绘视图时的已销毁节点空引用报错。
 - **地图互动彩蛋**（[`MapScene.ts`](games/pinyin-td/src/v5/scenes/MapScene.ts)）：新增地图可点击咕噜互动动画，每偶数次彩蛋点击随机掉落拼音惊喜语音泡泡。
 - **家长设置与 9 维报告**（[`ParentScene.ts`](games/pinyin-td/src/v5/scenes/ParentScene.ts)）：新增 **声母/韵母/整读/拼读/声调/汉字/数数/形状/贴纸** 9 项分栏掌握统计、近期需巩固音素提示，以及 `护眼 10 / 15 / 20 / 30 分` 时长循环切换（优化双行统计排版避免与按钮重叠）。
+- **桌面/TV 安全退出与两步手势交互升级**：
+  - 统一桌面壳（`kidDesktop.quitApp`）、TV 返回键、顶部退出门按钮与 Esc 确认弹层退出流程（[`AppExit.ts`](games/pinyin-td/src/v5/core/AppExit.ts)、[`ExitConfirmOverlay.ts`](games/pinyin-td/src/v5/ui/ExitConfirmOverlay.ts)、[`Hud.ts`](games/pinyin-td/src/v5/ui/Hud.ts)、[`AppContext.ts`](games/pinyin-td/src/v5/scenes/AppContext.ts)）。
+  - 新增首次开启摄像头的两步互动手势引导（挥手/轻拍 → 抓星星入篮）、多态 3D 黏土小手光环，以及带物理惯性与悬停/抓握态感知的丝滑拖拽（[`GestureGuideOverlay.ts`](games/pinyin-td/src/v5/ui/GestureGuideOverlay.ts)、[`ClayHandArt.ts`](games/pinyin-td/src/v5/ui/ClayHandArt.ts)、[`DragController.ts`](games/pinyin-td/src/v5/ui/DragController.ts)、[`HandBridge.ts`](games/pinyin-td/src/v5/input/HandBridge.ts)、[`HandHint.ts`](games/pinyin-td/src/v5/ui/HandHint.ts)、[`MultimodalOverlay.ts`](games/pinyin-td/src/v5/ui/MultimodalOverlay.ts)）。
 
 ### 4. 修改记录与提交索引
 
@@ -33,7 +36,8 @@
 | `5a5fba1` / `ab10132`（Phase 1） | 63 音素 / 9 单元拼音课程、120 条拼音 TTS、音素徽章/单元胶囊，及 `FeedGulu` / `TrainBlend` / `ToneSlide` 三段式重构 | `pinyinCurriculum.ts`、`PinyinSession.ts`、`PinyinArtBadge.ts`、`UnitSelectorPill.ts`、`FeedGuluScene.ts`、`TrainBlendScene.ts`、`ToneSlideScene.ts`、`toneItems.ts`、`trainItems.ts`、`prepare-phonics-audio.mjs`、`tools/tts/manifest-v5-pinyin.csv`、`docs/superpowers/specs/2026-12-16-v5-pinyin-deepening-design.md` |
 | `c1b1c00`（Phase 2） | `HanziMagic`（30 字 + 合体 + 组词 + 象形底图）、`CountOrchard`（十格阵 + 接续计数 + 平分）、`ShapeCastle`（9 造物 + 干扰积木 + 玩具箱）与 52 条 TTS | `HanziPictographArt.ts`、`hanziItems.ts`、`countItems.ts`、`shapeItems.ts`、`HanziMagicScene.ts`、`CountOrchardScene.ts`、`ShapeCastleScene.ts`、`phase2-curriculum.test.ts`、`tools/tts/manifest-v5-phase2.csv`、`docs/superpowers/specs/2026-12-16-v5-hanzi-count-shape-deepening-design.md` |
 | `40768d7`（Phase 3 & 修复） | 18 张有声贴纸、双模式舞台与 `stickerStage` 存档、地图咕噜彩蛋、家长 9 维报告与护眼开关、19 条 TTS、`ToneSlide` 斜拖轨道与 `StickerBook` 空引用修复、E2E 补充校验 | `stickers.ts`、`Save.ts`、`core.test.ts`、`StickerBookScene.ts`、`MapScene.ts`、`ParentScene.ts`、`ToneSlideScene.ts`、`main.ts`、`v5-usability-audit.mjs`、`tools/tts/manifest-v5-phase3.csv`、`docs/superpowers/specs/2026-12-16-v5-sticker-sandbox-and-meta-design.md` |
-| 本次提交 | 更新版本说明与完整修改记录 | `package.json`、`CHANGELOG.md`、`README.md` |
+| `1c814a1`（文档） | 升级根包版本号至 `5.1.0`，补充 `v5.1.0` 版本说明与修改记录 | `package.json`、`CHANGELOG.md`、`README.md` |
+| 本次提交 | 补全桌面/TV 安全退出链路、两步手势引导、3D 黏土手势表现与物理拖拽体验升级 | `AppExit.ts`、`AppContext.ts`、`Hud.ts`、`ExitConfirmOverlay.ts`、`GestureGuideOverlay.ts`、`ClayHandArt.ts`、`DragController.ts`、`HandBridge.ts`、`HandHint.ts`、`MultimodalOverlay.ts`、`CHANGELOG.md` |
 
 ### 5. 质量验证基线（已实测全通过）
 - `npm run type-check --prefix games/pinyin-td` & `npm run lint --prefix games/pinyin-td`：0 错误、0 告警。

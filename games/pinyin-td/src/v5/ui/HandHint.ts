@@ -43,8 +43,13 @@ export class HandHint extends Container {
     this.mode = { kind: 'drag', fromX, fromY, toX, toY };
     this.elapsed = 0;
     this.visible = true;
-    // Draw soft dotted arc guiding from food to Gulu's mouth
+    // Draw soft dotted arc + pickup & drop rings guiding from item to target
     this.trail.clear();
+    this.trail.circle(fromX, fromY, 46).stroke({ color: 0xffe46b, width: 5, alpha: 0.72 });
+    this.trail
+      .circle(toX, toY, 54)
+      .fill({ color: 0xfff7cf, alpha: 0.24 })
+      .stroke({ color: 0x5cd87b, width: 5, alpha: 0.78 });
     const ctrlX = (fromX + toX) / 2 - 40;
     const ctrlY = Math.min(fromY, toY) - 120;
     const steps = 11;

@@ -1,10 +1,13 @@
 import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import {
   applyComfortMap,
+  classifyHandPose,
   countRaisedFingers,
   detectGrabState,
   FingerHoldTracker,
   OneEuroFilter,
+  PatDetector,
+  type HandPoseKind,
   type Landmark3D,
 } from './GestureMath';
 
@@ -14,7 +17,11 @@ export interface HandSnapshot {
   present: boolean;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   grabbing: boolean;
+  patFired: boolean;
+  pose: HandPoseKind;
   fingerCount: 0 | 1 | 2 | 3 | 4 | 5;
   fingerHoldProgress: number;
   dwellProgress: number;
@@ -25,6 +32,8 @@ export interface SyntheticHandFrame {
   x?: number;
   y?: number;
   grabbing?: boolean;
+  pat?: boolean;
+  pose?: HandPoseKind;
   fingerCount?: 0 | 1 | 2 | 3 | 4 | 5;
   confirmFingers?: boolean;
 }
@@ -60,22 +69,27 @@ export class HandBridge {
 
   private readonly fx = new OneEuroFilter(1.6, 12.0, 1.2);
   private readonly fy = new OneEuroFilter(1.6, 12.0, 1.2);
-  private readonly fingerTracker = new FingerHoldTracker(300);
+  private readonly fingerTracker = new FingerHoldTracker(700);
+  private readonly patDetector = new PatDetector();
 
   private wasGrabbing = false;
   private grabEnterFrames = 0;
   private grabExitFrames = 0;
+  private pendingGrabAnchor: { x: number; y: number } | null = null;
   private lastHandSeenMs = 0;
-  private hoverDwellEnabled = false;
-  private dwellAnchor: { x: number; y: number; sinceMs: number } | null = null;
-  private dwellCooldownUntil = 0;
+  private lastVelMs = 0;
+  private patUpTimer: number | null = null;
   private syntheticActive = false;
 
   private snap: HandSnapshot = {
     present: false,
     x: DESIGN_W / 2,
     y: DESIGN_H / 2,
+    vx: 0,
+    vy: 0,
     grabbing: false,
+    patFired: false,
+    pose: 'none',
     fingerCount: 0,
     fingerHoldProgress: 0,
     dwellProgress: 0,
@@ -91,12 +105,12 @@ export class HandBridge {
     return this.snap;
   }
 
-  setHoverDwellEnabled(enabled: boolean): void {
-    this.hoverDwellEnabled = enabled;
-    if (!enabled) {
-      this.dwellAnchor = null;
-      this.snap.dwellProgress = 0;
-    }
+  getVideoElement(): HTMLVideoElement | null {
+    return this.video;
+  }
+
+  setHoverDwellEnabled(_enabled: boolean): void {
+    // Passive position-dwell auto-click intentionally disabled: actions require explicit Grab or Pat gestures.
   }
 
   private setStatus(next: BridgeStatus): void {
@@ -185,21 +199,28 @@ export class HandBridge {
   stop(): void {
     this.startToken += 1;
     this.syntheticActive = false;
+    this.clearPatTimer();
     this.releaseGrabIfHeld();
     this.cleanupResources();
     this.fx.reset();
     this.fy.reset();
     this.fingerTracker.reset();
+    this.patDetector.reset();
     this.wasGrabbing = false;
     this.grabEnterFrames = 0;
     this.grabExitFrames = 0;
+    this.pendingGrabAnchor = null;
     this.lastHandSeenMs = 0;
-    this.dwellAnchor = null;
+    this.lastVelMs = 0;
     this.snap = {
       present: false,
       x: DESIGN_W / 2,
       y: DESIGN_H / 2,
+      vx: 0,
+      vy: 0,
       grabbing: false,
+      patFired: false,
+      pose: 'none',
       fingerCount: 0,
       fingerHoldProgress: 0,
       dwellProgress: 0,
@@ -247,8 +268,8 @@ export class HandBridge {
       const res = this.landmarker.detectForVideo(this.video, nowMs);
       const raw = res.landmarks?.[0];
       if (!raw || raw.length < 21) {
-        // 140ms occlusion grace carry so brief toddler motion blur never drops a held object mid-air!
-        if (this.snap.present && nowMs - this.lastHandSeenMs <= 140) {
+        // 300ms occlusion grace carry so brief fast swipes never drop a held object mid-air!
+        if (this.snap.present && nowMs - this.lastHandSeenMs <= 300) {
           return;
         }
         this.handleNoHand();
@@ -265,18 +286,26 @@ export class HandBridge {
 
       const x = comfort.x * DESIGN_W;
       const y = comfort.y * DESIGN_H;
-      // 2-frame grab enter / 3-frame grab release debounce eliminates noisy 1-frame flickers on real webcams
+      // 2-frame grab enter / 3-frame grab release debounce + pre-grab aim anchor latch
+      // so closing the hand into a fist never drifts off the aimed target!
       const rawGrab = detectGrabState(mirrored, this.wasGrabbing);
       let stableGrab = this.wasGrabbing;
+      let grabOrigin: { x: number; y: number } | undefined;
       if (!this.wasGrabbing) {
         if (rawGrab) {
+          if (this.grabEnterFrames === 0) {
+            this.pendingGrabAnchor = this.snap.present ? { x: this.snap.x, y: this.snap.y } : { x, y };
+          }
           this.grabEnterFrames += 1;
           if (this.grabEnterFrames >= 2) {
             stableGrab = true;
+            grabOrigin = this.pendingGrabAnchor ?? { x, y };
             this.grabEnterFrames = 0;
+            this.pendingGrabAnchor = null;
           }
         } else {
           this.grabEnterFrames = 0;
+          this.pendingGrabAnchor = null;
         }
       } else {
         if (!rawGrab) {
@@ -289,10 +318,23 @@ export class HandBridge {
           this.grabExitFrames = 0;
         }
       }
+      const pose = classifyHandPose(mirrored, stableGrab);
+      const patFired = this.patDetector.update(mirrored, stableGrab, x, y, nowMs);
       const fingers = countRaisedFingers(mirrored);
       const hold = this.fingerTracker.update(stableGrab ? 0 : fingers, nowMs);
 
-      this.applyProcessedHand(x, y, stableGrab, hold.count, hold.progress, hold.confirmed, nowMs);
+      this.applyProcessedHand(
+        x,
+        y,
+        stableGrab,
+        patFired,
+        pose,
+        hold.count,
+        hold.progress,
+        hold.confirmed,
+        nowMs,
+        grabOrigin
+      );
     } catch {
       // Ignore transient frame decode hiccups
     }
@@ -315,12 +357,17 @@ export class HandBridge {
     const x = frame.x ?? this.snap.x;
     const y = frame.y ?? this.snap.y;
     const grabbing = frame.grabbing ?? false;
+    const patFired = Boolean(frame.pat && !grabbing);
     const fingers = frame.fingerCount ?? 0;
+    const pose: HandPoseKind =
+      frame.pose ?? (grabbing ? 'fist' : fingers === 1 ? 'point' : 'open');
     const confirmed = Boolean(frame.confirmFingers && fingers >= 1 && fingers <= 5);
     this.applyProcessedHand(
       x,
       y,
       grabbing,
+      patFired,
+      pose,
       fingers,
       confirmed ? 1 : fingers > 0 ? 0.65 : 0,
       confirmed,
@@ -328,18 +375,32 @@ export class HandBridge {
     );
   }
 
+  private clearPatTimer(): void {
+    if (this.patUpTimer !== null) {
+      window.clearTimeout(this.patUpTimer);
+      this.patUpTimer = null;
+    }
+  }
+
   private handleNoHand(): void {
+    this.clearPatTimer();
     this.releaseGrabIfHeld();
     this.fingerTracker.reset();
+    this.patDetector.reset();
     this.wasGrabbing = false;
     this.grabEnterFrames = 0;
     this.grabExitFrames = 0;
+    this.pendingGrabAnchor = null;
     this.lastHandSeenMs = 0;
-    this.dwellAnchor = null;
+    this.lastVelMs = 0;
     this.snap = {
       ...this.snap,
       present: false,
+      vx: 0,
+      vy: 0,
       grabbing: false,
+      patFired: false,
+      pose: 'none',
       fingerCount: 0,
       fingerHoldProgress: 0,
       dwellProgress: 0,
@@ -350,57 +411,66 @@ export class HandBridge {
     x: number,
     y: number,
     grabbing: boolean,
+    patFired: boolean,
+    pose: HandPoseKind,
     fingerCount: 0 | 1 | 2 | 3 | 4 | 5,
     fingerHoldProgress: number,
     fingerConfirmed: boolean,
-    nowMs: number
+    nowMs: number,
+    grabOrigin?: { x: number; y: number }
   ): void {
+    const dtSec = this.lastVelMs > 0 ? Math.max(0.012, Math.min(0.15, (nowMs - this.lastVelMs) / 1000)) : 0.033;
+    const rawVx = this.snap.present ? (x - this.snap.x) / dtSec : 0;
+    const rawVy = this.snap.present ? (y - this.snap.y) / dtSec : 0;
+    const vx = this.snap.vx * 0.45 + rawVx * 0.55;
+    const vy = this.snap.vy * 0.45 + rawVy * 0.55;
+    this.lastVelMs = nowMs;
+
     const prevGrab = this.wasGrabbing;
     this.wasGrabbing = grabbing;
 
     // Synthesize genuine PointerEvents onto PixiJS canvas
     if (grabbing && !prevGrab) {
-      this.dispatchPointer('pointermove', x, y, false);
-      this.dispatchPointer('pointerdown', x, y, true);
+      this.clearPatTimer();
+      const gx = grabOrigin?.x ?? x;
+      const gy = grabOrigin?.y ?? y;
+      this.dispatchPointer('pointermove', gx, gy, false);
+      this.dispatchPointer('pointerdown', gx, gy, true);
+      if (Math.hypot(x - gx, y - gy) > 1) {
+        this.dispatchPointer('pointermove', x, y, true);
+      }
     } else if (grabbing && prevGrab) {
       this.dispatchPointer('pointermove', x, y, true);
     } else if (!grabbing && prevGrab) {
       this.dispatchPointer('pointermove', x, y, false);
       this.dispatchPointer('pointerup', x, y, false);
+    } else if (patFired) {
+      // Explicit forward palm Pat (拍一拍) triggers a physical tap/click at aimed coordinates!
+      this.clearPatTimer();
+      this.dispatchPointer('pointermove', x, y, false);
+      this.dispatchPointer('pointerdown', x, y, true);
+      this.patUpTimer = window.setTimeout(() => {
+        this.patUpTimer = null;
+        if (!this.wasGrabbing && this.status === 'active') {
+          this.dispatchPointer('pointerup', this.snap.x, this.snap.y, false);
+        }
+      }, 65);
     } else {
       this.dispatchPointer('pointermove', x, y, false);
-    }
-
-    // Map-only hover-dwell click (explicitly avoids top HUD y < 220 to prevent accidental clicks)
-    let dwellProgress = 0;
-    if (this.hoverDwellEnabled && !grabbing && y >= 220 && nowMs >= this.dwellCooldownUntil) {
-      if (
-        !this.dwellAnchor ||
-        Math.hypot(x - this.dwellAnchor.x, y - this.dwellAnchor.y) > 54
-      ) {
-        this.dwellAnchor = { x, y, sinceMs: nowMs };
-      } else {
-        dwellProgress = Math.min(1, (nowMs - this.dwellAnchor.sinceMs) / 1050);
-        if (dwellProgress >= 1) {
-          this.dwellAnchor = null;
-          this.dwellCooldownUntil = nowMs + 1200;
-          dwellProgress = 0;
-          this.dispatchPointer('pointerdown', x, y, true);
-          this.dispatchPointer('pointerup', x, y, false);
-        }
-      }
-    } else {
-      this.dwellAnchor = null;
     }
 
     this.snap = {
       present: true,
       x,
       y,
+      vx,
+      vy,
       grabbing,
+      patFired,
+      pose,
       fingerCount,
       fingerHoldProgress,
-      dwellProgress,
+      dwellProgress: 0,
     };
 
     if (fingerConfirmed && fingerCount >= 1 && fingerCount <= 5) {
