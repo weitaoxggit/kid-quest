@@ -1,7 +1,7 @@
 {
   "name": "kid-quest",
   "private": true,
-  "version": "5.1.0",
+  "version": "5.2.0",
   "description": "豆豆黏土岛：给 3-6 岁幼儿的全离线 3D 黏土多模态识字拼读启蒙游戏",
   "scripts": {
     "dev:hand": "pnpm -C spikes/hand-tracking dev",

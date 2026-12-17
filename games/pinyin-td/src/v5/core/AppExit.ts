@@ -3,6 +3,7 @@ export type ExitResult = 'desktop' | 'capacitor' | 'fullscreen' | 'browser';
 export interface KidDesktopBridge {
   isDesktop?: boolean;
   quitApp?: () => Promise<void>;
+  recognize?: (pcm: Int16Array) => Promise<string>;
   isAsrReady?: () => Promise<boolean>;
 }
 

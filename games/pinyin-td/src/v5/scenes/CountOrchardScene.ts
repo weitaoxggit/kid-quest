@@ -301,15 +301,10 @@ export class CountOrchardScene implements V5Scene {
     this.roundIdx = 0;
     this.drawProgressDots();
     this.loadRound();
-    this.delay(350, () => {
-      if (!this.alive) return;
-      void this.ctx.voice.play('tts-v5/v5_count_intro.mp3', '摘下果子放到篮子里，一起大声数一数吧！');
-      this.delay(2400, () => {
-        if (this.alive && this.roundIdx === 0 && this.pickedCount === 0) {
-          this.speakTarget();
-        }
-      });
-    });
+    void this.ctx.voice.playSequence([
+      { path: 'tts-v5/v5_count_intro.mp3', fallback: '摘下果子放到篮子里，一起大声数一数吧！', pauseMs: 120 },
+      this.targetClip(),
+    ]);
   }
 
   exit(): void {
@@ -647,11 +642,7 @@ export class CountOrchardScene implements V5Scene {
       this.treeFruits.push(entry);
     }
 
-    if (this.roundIdx > 0) {
-      this.delay(240, () => {
-        if (this.alive) this.speakTarget();
-      });
-    }
+    if (this.roundIdx > 0) this.speakTarget();
   }
 
   private collectIntoShareBowl(entry: TreeFruitEntry, targetId: string): void {
@@ -671,17 +662,16 @@ export class CountOrchardScene implements V5Scene {
       this.leftBowlCounter.text = `${this.leftCount}/${this.perBowlTarget}`;
       this.addFruitToContainer(this.leftBowlFruits, this.leftCount - 1, 3);
       this.ctx.fx.burst(BOWL_LEFT_POS.x, BOWL_LEFT_POS.y - 20, 10, 'star');
-      void this.ctx.voice.play(`tts-v5/v5_num_${this.leftCount}.mp3`, String(this.leftCount));
+      this.countAloud(this.leftCount);
     } else {
       this.rightCount += 1;
       this.rightBowlCounter.text = `${this.rightCount}/${this.perBowlTarget}`;
       this.addFruitToContainer(this.rightBowlFruits, this.rightCount - 1, 3);
       this.ctx.fx.burst(BOWL_RIGHT_POS.x, BOWL_RIGHT_POS.y - 20, 10, 'star');
-      void this.ctx.voice.play(`tts-v5/v5_num_${this.rightCount}.mp3`, String(this.rightCount));
+      this.countAloud(this.rightCount);
     }
 
     this.pickedCount = this.leftCount + this.rightCount;
-    this.ctx.sfx.play('pop');
 
     if (this.leftCount >= this.perBowlTarget && this.rightCount >= this.perBowlTarget) {
       this.locked = true;
@@ -689,23 +679,24 @@ export class CountOrchardScene implements V5Scene {
     }
   }
 
-  private speakTarget(): void {
+  private targetClip() {
     if (this.currentPhase === 'fill') {
-      void this.ctx.voice.play(
-        'tts-v5/v5_count_fill_intro.mp3',
-        `篮子里已经有${this.alreadyCount}个果子啦，再摘几个凑成${this.currentTarget}个吧！`
-      );
-    } else if (this.currentPhase === 'share') {
-      void this.ctx.voice.play(
-        'tts-v5/v5_count_share_intro.mp3',
-        '野餐时间！把果子一人一半公平分给豆豆和咕噜吧！'
-      );
-    } else {
-      void this.ctx.voice.play(
-        `tts-v5/v5_count_ask_${this.currentTarget}.mp3`,
-        `摘${this.currentTarget}个水果放进篮子里吧！`
-      );
+      return { path: 'tts-v5/v5_count_fill_intro.mp3',
+        fallback: `篮子里已经有${this.alreadyCount}个果子啦，再摘几个凑成${this.currentTarget}个吧！` };
     }
+    if (this.currentPhase === 'share') {
+      return { path: 'tts-v5/v5_count_share_intro.mp3', fallback: '野餐时间！把果子一人一半公平分给豆豆和咕噜吧！' };
+    }
+    return { path: `tts-v5/v5_count_ask_${this.currentTarget}.mp3`, fallback: `摘${this.currentTarget}个水果放进篮子里吧！` };
+  }
+
+  private speakTarget(): void {
+    if (!this.locked && !this.ctx.voice.isPlaying) void this.ctx.voice.playSequence([this.targetClip()]);
+  }
+
+  private countAloud(n: number): void {
+    this.ctx.sfx.fruit(n);
+    void this.ctx.voice.append([{ path: `v52/num_${n}.mp3`, fallback: String(n) }]);
   }
 
   private flyMultipleFruits(howMany: number): void {
@@ -719,9 +710,8 @@ export class CountOrchardScene implements V5Scene {
     avail.forEach((entry, idx) => {
       entry.picked = true;
       entry.drag.destroy();
-      this.delay(idx * 240, () => {
+      this.delay(idx * 480, () => {
         if (!this.alive) return;
-        this.ctx.sfx.play('pop');
         void this.ctx.tweenMgr
           .to(entry.container, { x: BASKET_DROP_POS.x, y: BASKET_DROP_POS.y - 24 }, {
             duration: 280,
@@ -750,8 +740,7 @@ export class CountOrchardScene implements V5Scene {
 
     this.pulseNode(this.basketGroup, 1.1);
     this.ctx.fx.burst(BASKET_DROP_POS.x, BASKET_DROP_POS.y - 20, 10, 'star');
-    this.ctx.sfx.play('pop');
-    void this.ctx.voice.play(`tts-v5/v5_num_${this.pickedCount}.mp3`, String(this.pickedCount));
+    this.countAloud(this.pickedCount);
 
     if (this.pickedCount >= this.currentTarget) {
       this.locked = true;
@@ -766,7 +755,7 @@ export class CountOrchardScene implements V5Scene {
     this.doudouSprite.scale.set(sc);
   }
 
-  private handleRoundComplete(): void {
+  private async handleRoundComplete(): Promise<void> {
     this.doudouSprite.texture = getTex('doudou_cheer');
     this.syncDoudouScale();
     this.pulseNode(this.doudouWrap, 1.12);
@@ -777,24 +766,14 @@ export class CountOrchardScene implements V5Scene {
     recordAnswer(this.ctx.save.mastery, key, { correct: true, hinted: false, now: Date.now() });
     this.ctx.persistSave();
 
-    this.delay(520, () => {
-      if (!this.alive) return;
-      if (this.currentPhase === 'share') {
-        void this.ctx.voice.play('tts-v5/v5_count_share_yay.mp3', '一人一半刚刚好，豆豆和咕噜都好开心！');
-      } else {
-        void this.ctx.voice.play('tts-v5/v5_count_yay.mp3', '数得真准，太棒啦！');
-      }
-    });
-
-    this.delay(1650, () => {
-      if (!this.alive) return;
-      this.roundIdx += 1;
-      if (this.roundIdx >= TOTAL_ROUNDS) {
-        this.finishSession();
-      } else {
-        this.loadRound();
-      }
-    });
+    const praise = this.currentPhase === 'share'
+      ? { path: 'tts-v5/v5_count_share_yay.mp3', fallback: '一人一半刚刚好，豆豆和咕噜都好开心！' }
+      : this.ctx.voice.line('count');
+    await Promise.all([this.ctx.voice.append([praise]), this.ctx.tweenMgr.wait(1650)]);
+    if (!this.alive) return;
+    this.roundIdx += 1;
+    if (this.roundIdx >= TOTAL_ROUNDS) this.finishSession();
+    else this.loadRound();
   }
 
   private finishSession(): void {
@@ -816,6 +795,7 @@ export class CountOrchardScene implements V5Scene {
         this.rounds = buildCountSessionPlan(this.ctx.save.ageBand);
         this.roundIdx = 0;
         this.loadRound();
+        this.speakTarget();
       },
       onMap: () => {
         this.activeReward = null;

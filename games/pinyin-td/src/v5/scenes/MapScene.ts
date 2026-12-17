@@ -155,7 +155,7 @@ export class MapScene implements V5Scene {
       );
     } else if (!this.ctx.hasWelcomed) {
       this.ctx.hasWelcomed = true;
-      void this.ctx.voice.play('tts-v5/v5_welcome.mp3', '嗨，我是豆豆！点发光的小岛，一起去玩吧！');
+      void this.ctx.voice.say('welcome');
     }
   }
 
@@ -377,7 +377,7 @@ export class MapScene implements V5Scene {
       this.ctx.fx.burst(holder.x, holder.y - 185, 16, 'star');
       // Switch to studio 3D clay cheering jump pose while hopping!
       sp.texture = getTex('doudou_cheer');
-      void this.ctx.voice.play('tts-v5/v5_doudou_giggle.mp3', '嘻嘻，我在这里呀！');
+      void this.ctx.voice.say('fox');
       void this.ctx.tweenMgr
         .to(sp, { y: -48 }, { duration: 190, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(sp, { y: 0 }, { duration: 280, ease: Ease.outBack }))
@@ -416,7 +416,7 @@ export class MapScene implements V5Scene {
       this.ctx.sfx.play('burp');
       this.ctx.fx.burst(holder.x, holder.y - 120, 14, 'bubble');
       sp.texture = getTex('gulu_happy');
-      void this.ctx.voice.play('tts-v5/v5_yum_2.mp3', '咕噜最喜欢啦！');
+      void this.ctx.voice.say('hungry');
       void this.ctx.tweenMgr
         .to(sp, { y: -32 }, { duration: 160, ease: Ease.outQuad })
         .then(() => this.ctx.tweenMgr.to(sp, { y: 0 }, { duration: 240, ease: Ease.outBack }))

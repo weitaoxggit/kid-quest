@@ -1,5 +1,5 @@
 /**
- * 本地流式语音识别 sidecar（零网络，仅 127.0.0.1）
+ * 本地语音识别进程（桌面游戏使用 --ipc 管道，独立调试模式仅监听 127.0.0.1）
  *
  * 模型：sherpa-onnx-streaming-zipformer-zh-14M（78MB，Apache-2.0）
  * 协议：
@@ -139,6 +139,15 @@ function runSelftest() {
 
 if (process.argv.includes('--selftest')) {
   runSelftest();
+} else if (process.argv.includes('--ipc')) {
+  process.on('message', ({ id, pcm }) => {
+    const samples = new Float32Array(pcm.length + 6400);
+    for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i] / 32768;
+    const text = decodeStream(createStream(), samples);
+    process.send({ id, text });
+  });
+  process.on('disconnect', () => process.exit(0));
+  process.send({ type: 'ready' });
 } else {
   const httpServer = http.createServer((req, res) => {
     if (req.url === '/health') {

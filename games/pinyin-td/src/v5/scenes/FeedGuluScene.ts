@@ -76,12 +76,6 @@ export interface FeedDebugState {
   finished: boolean;
 }
 
-const YUM_LINES = [
-  { path: 'tts-v5/v5_yum_1.mp3', text: '啊呜！真好吃！' },
-  { path: 'tts-v5/v5_yum_2.mp3', text: '咕噜最喜欢啦！' },
-  { path: 'tts-v5/v5_yum_3.mp3', text: '好香呀，你真棒！' },
-];
-
 /**
  * Stop 1: "Feed Gulu" (喂咕噜)
  * Deepened 3-Phase Pinyin Perception & Discrimination Adventure:
@@ -169,6 +163,7 @@ export class FeedGuluScene implements V5Scene {
     // 3. Progress bar + zero-text Unit Selector pill
     this.root.addChild(this.progressLayer);
     this.unitPill = new UnitSelectorPill(this.ctx.tweenMgr, this.ctx.sfx, (unitId) => {
+      if (this.locked) return;
       const auto = unlockedPinyinUnit(this.ctx.save.mastery);
       this.ctx.save.pinyinUnitOverride = unitId === auto ? undefined : unitId;
       if (this.ctx.save.tierOverride === 1) this.ctx.save.tierOverride = 2;
@@ -818,9 +813,8 @@ export class FeedGuluScene implements V5Scene {
         void this.ctx.tweenMgr.to(prize.scale, { x: targetS, y: targetS }, { duration: 320, ease: Ease.outBack });
       }
 
-      const yum = YUM_LINES[this.roundIdx % YUM_LINES.length]!;
-      void this.ctx.voice.playSequence([
-        { path: yum.path, fallback: yum.text, pauseMs: 100 },
+      const praise = this.ctx.voice.playSequence([
+        { ...this.ctx.voice.line('yum'), pauseMs: 100 },
         { path: r.sayAudio, fallback: r.spokenText, rate },
       ]);
 
@@ -837,7 +831,7 @@ export class FeedGuluScene implements V5Scene {
       await this.ctx.tweenMgr.to(this.guluWrap, { y: GULU_Y }, { duration: 260, ease: Ease.outBack });
       if (this.destroyed) return;
 
-      await this.ctx.tweenMgr.wait(360);
+      await Promise.all([praise, this.ctx.tweenMgr.wait(360)]);
       if (this.destroyed) return;
       this.startRound(false);
     } else {
@@ -863,13 +857,13 @@ export class FeedGuluScene implements V5Scene {
       void this.ctx.tweenMgr.to(slot.trayShadow, { alpha: 1 }, { duration: 260 });
       void this.ctx.tweenMgr.to(slot.trayShadow.scale, { x: 1, y: 1 }, { duration: 260 });
       await slot.handle.returnHome(300);
-      if (this.destroyed) return;
+      if (this.destroyed || this.locked || !this.slots.includes(slot)) return;
 
       const targetSlot = this.slots.find((s) => s.isTarget);
       if (stage === 'retry') {
         this.speakingPulseUntil = this.elapsed + 1800;
         void this.ctx.voice.playSequence([
-          { path: 'tts-v5/v5_retry.mp3', fallback: '唔？再听一次试试吧！', pauseMs: 120 },
+          { ...this.ctx.voice.line('retry'), pauseMs: 120 },
           { path: r.promptAudio, fallback: r.spokenText, rate },
         ]);
       } else if (stage === 'highlight' && targetSlot) {
@@ -985,7 +979,7 @@ export class FeedGuluScene implements V5Scene {
       }
     }
 
-    this.idleTimer.step(dtMs);
+    if (!this.ctx.voice.isPlaying) this.idleTimer.step(dtMs);
     this.handHint.update(dtMs);
     this.rewardOverlay?.update(dtMs);
   }

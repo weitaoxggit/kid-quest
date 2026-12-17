@@ -86,7 +86,7 @@ export class StickerBookScene implements V5Scene {
       btn.on('pointerdown', () => {
         this.ctx.sfx.unlock();
         if (this.mode === targetMode) return;
-        this.ctx.sfx.play('pop');
+        this.ctx.sfx.play('page');
         this.mode = targetMode;
         this.renderCurrentMode(false);
       });
@@ -285,7 +285,7 @@ export class StickerBookScene implements V5Scene {
     doudou.on('pointerdown', () => {
       this.ctx.sfx.play('giggle');
       this.ctx.fx.burst(DOUDOU_STAGE_POS.x, DOUDOU_STAGE_POS.y - 40, 14, 'star');
-      void this.ctx.voice.play('tts-v5/v5_doudou_giggle.mp3', '嘻嘻，我在这里呀！');
+      void this.ctx.voice.say('fox');
     });
     this.viewLayer.addChild(doudou);
     this.stageDoudou = doudou;
@@ -340,7 +340,7 @@ export class StickerBookScene implements V5Scene {
           this.ctx.sfx.play('pickup');
         },
         onTap: () => {
-          this.ctx.sfx.play('pop');
+          this.ctx.sfx.play('page');
           void this.ctx.voice.play(def.sayAudio, def.spokenName);
         },
         onDrop: () => {
@@ -432,7 +432,7 @@ export class StickerBookScene implements V5Scene {
           // Dragged back down to dock -> remove from stage cleanly
           this.ctx.save.stickerStage.splice(idx, 1);
           this.ctx.persistSave();
-          this.ctx.sfx.play('pop');
+          this.ctx.sfx.play('page');
           this.renderCurrentMode(false);
           return;
         }

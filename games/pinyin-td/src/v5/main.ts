@@ -22,7 +22,8 @@ import { StickerBookScene, type StickerBookDebugState } from './scenes/StickerBo
 import { ToneSlideScene, type SlideDebugState } from './scenes/ToneSlideScene';
 import { TrainBlendScene, type TrainDebugState } from './scenes/TrainBlendScene';
 import { FxLayer } from './ui/Fx';
-import { stepDragPhysics } from './ui/DragController';
+import { makeRestDialog, PlayClock } from './ui/RestReminder';
+import { getDragInteractionPhase, stepDragPhysics } from './ui/DragController';
 import { ExitConfirmOverlay } from './ui/ExitConfirmOverlay';
 import { GestureGuideOverlay } from './ui/GestureGuideOverlay';
 import { Hud } from './ui/Hud';
@@ -59,6 +60,7 @@ interface V5TestHook {
   readonly toggleGesture: () => Promise<boolean>;
   readonly toggleVoice: () => Promise<boolean>;
   readonly getMultimodalStatus: () => { gesture: BridgeStatus; voice: BridgeStatus };
+  readonly advancePlayTime: (ms: number) => void;
   readonly setAllStars: () => void;
 }
 
@@ -208,8 +210,15 @@ export async function startKidQuestV5(): Promise<void> {
   // Audio, save & tween systems
   let save: V5Save = loadSave();
   const tweenMgr = new TweenManager();
-  const sfx = new SfxEngine();
+  const sfx = new SfxEngine(baseUrl);
   const voice = new VoicePlayer(baseUrl, sfx);
+  const playClock = new PlayClock();
+  const rest = makeRestDialog(root, baseUrl, () => {
+    voice.stop();
+    sfx.pauseMusic(document.hidden);
+    designRoot.interactiveChildren = true;
+  });
+  document.addEventListener('visibilitychange', () => sfx.pauseMusic(document.hidden || rest.open));
   sfx.setSoundOn(save.soundOn);
   sfx.setMusicOn(save.musicOn);
   voice.setSoundOn(save.soundOn);
@@ -217,6 +226,7 @@ export async function startKidQuestV5(): Promise<void> {
   // Unlock WebAudio cleanly on first user interaction
   const unlockOnce = () => {
     sfx.unlock();
+    voice.unlock();
     window.removeEventListener('pointerdown', unlockOnce);
   };
   window.addEventListener('pointerdown', unlockOnce, { passive: true });
@@ -258,29 +268,23 @@ export async function startKidQuestV5(): Promise<void> {
       }
     },
     onFingersConfirmed: (count) => {
-      if (gestureGuide.isOpen() || exitOverlay.isOpen()) return;
+      if (rest.open || gestureGuide.isOpen() || exitOverlay.isOpen()) return;
       scenes.active?.onFingerCount?.(count);
     },
   });
 
-  let lastVoiceCheerPraiseMs = 0;
   const voiceBridge = new VoiceBridge({
-    onStatusChange: (status) => {
-      hud.setVoiceStatus(status);
+    onStatusChange: (status) => hud.setVoiceStatus(status),
+    canListen: () => !voice.isPlaying && !rest.open && !document.hidden && !scenes.isTransitioning &&
+      !exitOverlay.isOpen() && !gestureGuide.isOpen() && getDragInteractionPhase() !== 'grab',
+    getToneTarget: () => scenes.active instanceof ToneSlideScene ? scenes.active.getToneTarget() : undefined,
+    onTone: (tone) => {
+      if (scenes.active instanceof ToneSlideScene) scenes.active.respondToTone(tone);
     },
     getCandidates: () => scenes.active?.getVoiceCandidates?.() ?? [],
     onVoiceMatch: (token, transcript) => {
+      if (rest.open || gestureGuide.isOpen() || exitOverlay.isOpen()) return;
       scenes.active?.onVoiceCommand?.(token, transcript);
-    },
-    onVoiceCheer: () => {
-      sfx.play('sparkle');
-      fx.burst(DESIGN_W / 2, 960, 12, 'star');
-      // Non-intrusive offline read-aloud praise (never interrupts active lesson narration!)
-      const now = performance.now();
-      if (!voice.isPlaying && now - lastVoiceCheerPraiseMs >= 8000) {
-        lastVoiceCheerPraiseMs = now;
-        void voice.play('tts-v5/v5_voice_cheer.mp3', '声音真响亮，太棒啦！');
-      }
     },
   });
 
@@ -332,6 +336,8 @@ export async function startKidQuestV5(): Promise<void> {
     exitOverlay.close();
     gestureGuide.close();
     handBridge.setHoverDwellEnabled(scene.name === 'map');
+    if (scenes.isTransitioning) return;
+    sfx.setScene(scene.name);
     const done = scenes.go(scene, opts);
     if (
       pendingGestureGuide &&
@@ -358,6 +364,7 @@ export async function startKidQuestV5(): Promise<void> {
     resetAllSave() {
       handBridge.stop();
       voiceBridge.stop();
+      playClock.reset();
       save = resetSave();
       sfx.setSoundOn(save.soundOn);
       sfx.setMusicOn(save.musicOn);
@@ -458,7 +465,7 @@ export async function startKidQuestV5(): Promise<void> {
       writeSave(save);
       if (ok) {
         sfx.play('sparkle');
-        void voice.play('tts-v5/v5_mic_on.mp3', '小话筒打开啦，大声说出来一起玩吧！');
+        void voice.append([{ path: 'tts-v5/v5_mic_on.mp3', fallback: '小话筒打开啦，大声说出来一起玩吧！' }]);
       } else {
         sfx.play('boing');
       }
@@ -480,7 +487,19 @@ export async function startKidQuestV5(): Promise<void> {
 
   // Drive Tweens, Drag Physics, Active Scene, HUD, Particles & Multimodal Overlay from Pixi Ticker
   app.ticker.add((ticker) => {
+    if (rest.open) return;
     const dtMs = ticker.deltaMS;
+    if (playClock.step(
+      Math.min(1000, ticker.elapsedMS), save.playMinutesLimit,
+      !document.hidden && scenes.active?.name !== 'parent' && !exitOverlay.isOpen() && !gestureGuide.isOpen(),
+      !scenes.isTransitioning && !voice.isPlaying && getDragInteractionPhase() !== 'grab'
+    )) {
+      designRoot.interactiveChildren = false;
+      sfx.pauseMusic(true);
+      rest.showModal();
+      void voice.say('rest');
+      return;
+    }
     tweenMgr.step(dtMs);
     stepDragPhysics(dtMs);
     scenes.update(dtMs);
@@ -492,6 +511,10 @@ export async function startKidQuestV5(): Promise<void> {
 
   // Keyboard Esc / Android TV Back button: return to map from sub-scenes, or open exit confirmation on map
   const handleBackOrExit = () => {
+    if (rest.open) {
+      rest.dispatchEvent(new Event('cancel', { cancelable: true }));
+      return;
+    }
     if (exitOverlay.isOpen()) {
       exitOverlay.close();
       return;
@@ -573,6 +596,7 @@ export async function startKidQuestV5(): Promise<void> {
         gesture: handBridge.getStatus(),
         voice: voiceBridge.getStatus(),
       }),
+      advancePlayTime: (ms) => { playClock.step(ms, save.playMinutesLimit, true, false); },
       setAllStars: () => {
         save.levelStars = {
           feed_gulu: 3,

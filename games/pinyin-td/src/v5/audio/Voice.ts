@@ -1,3 +1,4 @@
+import lines from './lines.json';
 import type { SfxEngine } from './Sfx';
 
 export interface VoiceClip {
@@ -17,8 +18,12 @@ export interface VoiceClip {
  */
 export class VoicePlayer {
   private soundOn = true;
-  private currentEl: HTMLAudioElement | null = null;
   private token = 0;
+  private finishCurrent?: () => void;
+  private pending: VoiceClip[] = [];
+  private running?: Promise<void>;
+  private readonly previous = new Map<string, number>();
+  private blocked?: VoiceClip;
 
   constructor(
     private readonly baseUrl: string,
@@ -31,27 +36,34 @@ export class VoicePlayer {
   }
 
   get isPlaying(): boolean {
-    return this.currentEl !== null;
+    return this.running !== undefined;
+  }
+
+  // 同一动作连续发生时，至少换一句。教学读音仍使用原始音库。
+  line(event: keyof typeof lines): VoiceClip {
+    const choices = lines[event].text;
+    const last = this.previous.get(event);
+    const n = choices.length;
+    const index = last === undefined || n === 1 ? Math.floor(Math.random() * n)
+      : (last + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    this.previous.set(event, index);
+    return { path: `v52/${event}_${index}.mp3`, fallback: choices[index]! };
+  }
+
+  say(event: keyof typeof lines): Promise<void> {
+    return this.playSequence([this.line(event)]);
+  }
+
+  unlock(): void {
+    if (this.blocked) void this.playSequence([this.blocked]);
   }
 
   stop(): void {
-    this.token += 1;
-    if (this.currentEl) {
-      try {
-        this.currentEl.pause();
-        this.currentEl.src = '';
-      } catch {
-        // ignore
-      }
-      this.currentEl = null;
-    }
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {
-      // ignore
-    }
+    this.token++;
+    this.pending = [];
+    this.blocked = undefined;
+    this.running = undefined;
+    this.finishCurrent?.();
     this.sfx?.setDucked(false);
   }
 
@@ -64,53 +76,74 @@ export class VoicePlayer {
     return this.playSequence([{ path: relPath, fallback: fallbackText, rate }]);
   }
 
-  async playSequence(clips: VoiceClip[]): Promise<void> {
-    if (!this.soundOn || !clips.length) return;
+  playSequence(clips: VoiceClip[]): Promise<void> {
     this.stop();
-    const myToken = this.token;
-    this.sfx?.setDucked(true);
+    return this.append(clips);
+  }
+
+  // 连续报数、答对后的短评共用队列，切场景时一并取消。
+  append(clips: VoiceClip[]): Promise<void> {
+    if (!this.soundOn || !clips.length) return Promise.resolve();
+    this.pending.push(...clips);
+    if (!this.running) {
+      this.sfx?.setDucked(true);
+      this.running = this.drain(this.token);
+    }
+    return this.running;
+  }
+
+  private async drain(token: number): Promise<void> {
     try {
-      for (const clip of clips) {
-        if (myToken !== this.token) return;
-        await this.playOne(clip, myToken);
-        if (myToken !== this.token) return;
-        if (clip.pauseMs && clip.pauseMs > 0) {
-          await new Promise<void>((r) => window.setTimeout(r, clip.pauseMs));
+      while (this.pending.length && token === this.token) {
+        const clip = this.pending.shift()!;
+        await this.playOne(clip, token);
+        if (token === this.token && clip.pauseMs) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, clip.pauseMs));
         }
       }
     } finally {
-      if (myToken === this.token) {
+      if (token === this.token) {
+        this.running = undefined;
         this.sfx?.setDucked(false);
       }
     }
   }
 
-  private playOne(clip: VoiceClip, myToken: number): Promise<void> {
-    if (typeof Audio === 'undefined') return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const el = new Audio(this.resolveUrl(clip.path));
-      this.currentEl = el;
-      el.playbackRate = Math.max(0.7, Math.min(1.25, clip.rate ?? 1));
-      let settled = false;
-      const done = (tryFallback: boolean) => {
+  private async playOne(clip: VoiceClip, token: number): Promise<void> {
+    if (typeof Audio === 'undefined') return;
+    const el = new Audio(this.resolveUrl(clip.path));
+    el.playbackRate = Math.max(0.7, Math.min(1.25, clip.rate ?? 1));
+    const failed = await new Promise<boolean>((resolve) => {
+      const done = (error = false) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(guard);
-        if (this.currentEl === el) this.currentEl = null;
-        if (tryFallback && myToken === this.token && clip.fallback) {
-          this.speakFallback(clip.fallback, clip.rate ?? 1, myToken).finally(resolve);
-        } else {
-          resolve();
-        }
+        el.onended = el.onerror = el.onloadedmetadata = null;
+        this.finishCurrent = undefined;
+        if (!el.ended) el.pause();
+        resolve(error);
       };
-      const guard = window.setTimeout(() => done(false), 6000);
-      el.onended = () => done(false);
+      let settled = false;
+      let guard = window.setTimeout(() => done(true), 10000);
+      this.finishCurrent = () => done();
+      el.onended = () => done();
       el.onerror = () => done(true);
-      const p = el.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => done(false));
-      }
+      el.onloadedmetadata = () => {
+        if (!Number.isFinite(el.duration)) return;
+        window.clearTimeout(guard);
+        guard = window.setTimeout(() => done(true), el.duration * 1000 / el.playbackRate + 4000);
+      };
+      el.play()?.catch((error) => {
+        if (settled) return;
+        if (error.name === 'NotAllowedError') {
+          this.blocked = clip;
+          done();
+        } else done(true);
+      });
     });
+    if (failed && clip.fallback && token === this.token) {
+      await this.speakFallback(clip.fallback, clip.rate ?? 1, token);
+    }
   }
 
   private speakFallback(text: string, rate: number, myToken: number): Promise<void> {
@@ -120,6 +153,9 @@ export class VoicePlayer {
     return new Promise<void>((resolve) => {
       try {
         const u = new SpeechSynthesisUtterance(text);
+        const voice = window.speechSynthesis.getVoices().find((v) => v.localService && /^zh[-_]CN/i.test(v.lang));
+        if (!voice) return resolve();
+        u.voice = voice;
         u.lang = 'zh-CN';
         u.rate = rate;
         let settled = false;
@@ -127,9 +163,15 @@ export class VoicePlayer {
           if (settled) return;
           settled = true;
           window.clearTimeout(guard);
+          this.finishCurrent = undefined;
           resolve();
         };
-        const guard = window.setTimeout(finish, 4000);
+        const cancel = () => {
+          finish();
+          window.speechSynthesis.cancel();
+        };
+        this.finishCurrent = cancel;
+        const guard = window.setTimeout(cancel, 10000);
         u.onend = finish;
         u.onerror = finish;
         if (myToken !== this.token) {
@@ -138,6 +180,7 @@ export class VoicePlayer {
         }
         window.speechSynthesis.speak(u);
       } catch {
+        this.finishCurrent?.();
         resolve();
       }
     });

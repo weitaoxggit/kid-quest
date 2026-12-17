@@ -85,3 +85,56 @@ body {
     transform: translateY(-18px) scale(1.1);
   }
 }
+
+.rest-dialog {
+  border: 1.1vmin solid #fff6dc;
+  border-radius: 6vmin;
+  background: #fff6dc;
+  box-shadow: 0 1.1vmin 0 #dba875, 0 3vmin 8vmin #203c5670;
+  padding: 0;
+  overflow: hidden;
+}
+.rest-dialog::backdrop { background: #203e59a3; }
+.rest-sky {
+  width: min(80vw, 88vmin);
+  height: 45vmin;
+  position: relative;
+  border-radius: 5vmin;
+  background-position: center;
+  background-size: cover;
+}
+.rest-fox { position: absolute; left: 9%; bottom: 4%; height: 82%; }
+.rest-cloud {
+  position: absolute;
+  right: 9%;
+  top: 15%;
+  display: flex;
+  gap: 6vmin;
+  padding: 6vmin 7vmin;
+  border-radius: 50%;
+  background: #fffdf6;
+  box-shadow: inset 0 -1vmin 0 #f8e4c7, 0 1vmin 2vmin #3874a535;
+}
+.rest-cloud i {
+  width: 3vmin;
+  height: 5vmin;
+  border-radius: 50%;
+  background: #654431;
+  animation: rest-blink 3.2s ease-in-out infinite;
+}
+@keyframes rest-blink {
+  0%, 22%, 82%, 100% { transform: scaleY(1); }
+  33%, 72% { transform: scaleY(.12); }
+}
+.rest-dialog button {
+  display: block;
+  cursor: pointer;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  margin: 1vmin auto;
+  line-height: 0;
+}
+.rest-dialog button:focus-visible { outline: .5vmin solid #62b6a4; }
+.rest-dialog button img { height: 13vmin; }
