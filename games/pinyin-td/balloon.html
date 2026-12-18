@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#a4ddff">
+<title>声调热气球 · 豆豆黏土岛</title>
+<link rel="stylesheet" href="./src/v5/balloon/lesson.css">
+<link rel="stylesheet" href="./src/v5/balloon/studio.css">
+</head>
+<body>
+<main id="game" aria-label="声调热气球">
+ <nav aria-label="练习选项">
+  <button id="home" class="round" aria-label="回到地图" title="回到地图" hidden>
+   <img src="/assets/v5/clay/btn_home.png" alt="">
+  </button>
+  <button id="choose" class="plaque" aria-label="选择练习" aria-haspopup="dialog" title="选择练习">
+   <span id="courseName"></span><span aria-hidden="true">▾</span>
+  </button>
+  <button id="openStudio" class="round" aria-haspopup="dialog" aria-label="拼音音库" title="拼音音库">
+   <img src="/assets/v5/clay/btn_book.png" alt="">
+  </button>
+  <button id="toggleSound" class="round" aria-label="关闭本关声音" title="关闭本关声音">
+   <img src="/assets/v5/fluent/prop_speaker.png" alt="">
+  </button>
+ </nav>
+ <div id="lesson">
+  <div class="stars" id="stars" role="img"></div>
+  <svg id="route" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
+   <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <defs><path id="path"/></defs>
+    <use href="#path" class="rim"/>
+    <use href="#path" class="cream"/>
+    <use href="#path" class="dots"/>
+    <path id="light"/>
+   </g>
+   <circle id="bead" r="12" fill="#ffa832" stroke="#fff" stroke-width="4" visibility="hidden"/>
+   <path id="ink" fill="none" stroke="#008a76" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+   <g id="penStart" aria-hidden="true">
+    <circle r="23" fill="#fff8d7" stroke="#138774" stroke-width="4"/>
+    <circle r="12" fill="#ff791c" stroke="white" stroke-width="3"/>
+   </g>
+   <g id="live" visibility="hidden" aria-label="跟读音高轨迹">
+    <path id="actual" stroke="#008d89" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle id="halo" r="20" fill="#fff5c6" opacity=".55"/><circle id="cursor" r="11" fill="#ff8a32" stroke="white" stroke-width="4"/>
+   </g>
+  </svg>
+  <div id="gulu"><img src="/assets/v5/clay/gulu_happy.png" alt="咕噜"></div>
+  <div id="goal"><img src="/balloon/star.png" alt="星星"></div>
+  <div id="flight"><img src="/balloon/flight.png" alt="坐在热气球里的豆豆"></div>
+  <img id="hintHand" src="/assets/v5/clay/prop_hand_clay.png" alt="" hidden>
+  <button id="reading" class="plaque" aria-label="听示范"><img id="picture" hidden alt=""><svg viewBox="0 0 520 265" aria-hidden="true"><text id="pinyin" x="260" text-anchor="middle" fill="currentColor" y="240" font-size="246" font-weight="bold" font-family="Century Gothic, Comic Sans MS, sans-serif"></text><g id="letters" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="36"></g></svg></button>
+  <div id="guide" aria-live="polite"></div>
+  <div class="controls" aria-label="练习方式">
+   <button class="ctl" id="listen"><img src="/assets/v5/fluent/prop_speaker.png" alt="">听一听</button>
+   <button class="ctl" id="mic"><img src="/assets/v5/fluent/prop_mic.png" alt=""><span id="micLabel">我来读</span></button>
+   <button class="ctl" id="write" aria-pressed="false"><img src="/assets/v5/fluent/prop_brush.png" alt=""><span id="writeLabel">我来写</span></button>
+   <button class="ctl" id="go"><img src="/assets/v5/clay/btn_replay.png" alt=""><span id="goLabel">下一站</span></button>
+  </div>
+ </div>
+ <section id="finish" hidden aria-label="练习完成">
+  <h1>四颗星星集齐啦！</h1>
+  <img class="friend left" src="/assets/v5/clay/gulu_happy.png" alt="咕噜">
+  <img class="friend right" src="/assets/v5/clay/doudou_cheer.png" alt="豆豆">
+  <div id="review" aria-label="点拼音再听一次"></div>
+  <div class="prizes">
+   <button id="again"><img src="/assets/v5/clay/btn_replay.png" alt="">再玩一次</button>
+   <button id="change"><img src="/assets/v5/clay/btn_book.png" alt="">换一组</button>
+   <button id="back"><img src="/assets/v5/clay/btn_home.png" alt="">回地图</button>
+  </div>
+ </section>
+ <dialog id="menu" aria-labelledby="menuTitle"><div class="sheet">
+  <button class="close" id="close" aria-label="返回练习">×</button>
+  <h2 id="menuTitle">今天想飞去哪儿？</h2>
+  <div id="courses"></div>
+  <p>拖动热气球去摘星星。也能点麦克风跟读，或点画笔，从圆点描到星星。</p>
+  <p>跟读只在本机比较音高起伏，不保存录音。点右上角的小书，可以选一个音单独练习。</p>
+ </div></dialog>
+ <dialog id="studio" aria-labelledby="studioTitle">
+  <button class="close" id="studioClose" aria-label="关闭拼音音库">×</button>
+  <h2 id="studioTitle">拼音音库</h2>
+  <p class="sub">家长先试听，确认字音和声调后再给孩子练习。</p>
+  <div class="entry">
+   <label for="syllable">录入拼音</label>
+   <input id="syllable" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="如 mǎ、ma3、ma" autofocus>
+  </div>
+  <div id="tones" role="group" aria-label="选择声调"></div>
+  <div id="tryThese">试一试 <button>bā</button><button>mà</button><button>mǎ</button><button>nǚ</button><button>xiǎo</button></div>
+  <div class="group-title">选择语料版本 <span id="activeTarget"></span></div>
+  <div id="versions" role="group" aria-label="选择语料版本"></div>
+  <div id="importNote"><button id="upload">导入本地录音</button> <span id="fileHint">另可选单音节录音，如 ma3.wav。导入的文件仅在本关使用。</span></div>
+  <input type="file" id="files" accept=".wav,.mp3" multiple hidden>
+  <div id="advice" role="status"></div>
+  <div class="actions">
+   <button id="preview"><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="currentColor" d="M1 10H6L14 3V27L6 20H1Z"/><path d="M19 10Q24 15 19 20M23 5Q33 15 23 25" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg><span id="previewLabel">试听</span></button>
+   <button id="startPractice" disabled>确认并练习</button>
+  </div>
+ </dialog>
+</main>
+<script type="module" src="./src/v5/balloon/lesson.js"></script>
+</body></html>

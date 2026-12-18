@@ -21,6 +21,7 @@ export interface AppContext {
   goFeedGulu(): void;
   goTrain(): void;
   goSlide(): void;
+  goBalloon(writing?: boolean): void;
   goHanzi(): void;
   goCount(): void;
   goShape(): void;

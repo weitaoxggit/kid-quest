@@ -22,6 +22,7 @@ export default defineConfig({
       }
     },
     rollupOptions: {
+      input: { main: path.resolve(__dirname, 'index.html'), balloon: path.resolve(__dirname, 'balloon.html') },
       output: {
         // 手动分包逻辑：PixiJS v8 与 Matter.js 独立分包，默认入口零加载 phaser/three
         manualChunks: (id) => {

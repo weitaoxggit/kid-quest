@@ -34,6 +34,15 @@ body {
   touch-action: none;
 }
 
+.balloon-lesson {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
 .v5-boot {
   position: fixed;
   inset: 0;

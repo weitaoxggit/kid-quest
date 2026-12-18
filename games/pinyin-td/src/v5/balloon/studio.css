@@ -1,0 +1,248 @@
+/* 家长入口与选音面板 */
+#studio {
+  width: min(598px, 94vw);
+  max-height: 92svh;
+  padding: clamp(18px, 3vw, 32px);
+  border: 3px solid #fffced;
+  overscroll-behavior: contain;
+  color: #144761;
+}
+#studio h2 {
+  font:
+    clamp(26px, 4.2vw, 34px)/1.1 clay,
+    'Microsoft Yahei',
+    sans-serif;
+  margin: 0;
+}
+#studio .close {
+  top: 15px;
+  right: 16px;
+  color: #86542f;
+}
+#studio .sub {
+  color: #547281;
+  font:
+    14px/1.5 'Microsoft Yahei',
+    sans-serif;
+  margin: 8px 0 18px;
+}
+#studio input[type='text'] {
+  min-width: 0;
+  width: 100%;
+  font:
+    600 29px/1.15 'Century Gothic',
+    Arial,
+    sans-serif;
+  padding: 9px 16px;
+  border-radius: 17px;
+  color: #124861;
+  border: 2px solid #ecc280;
+  background: #fffefa;
+  box-shadow: inset 0 2px 4px #dfa94b38;
+}
+#studio input:focus {
+  border-color: #168a79;
+  outline: none;
+}
+#studio button:focus-visible {
+  outline: 3px solid #168a79;
+  outline-offset: 2px;
+}
+#studio button:disabled {
+  opacity: 0.58;
+  box-shadow: none;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.entry label,
+.group-title {
+  font:
+    600 16px/1.45 'Microsoft Yahei',
+    sans-serif;
+  white-space: nowrap;
+}
+#tones,
+#versions,
+.actions {
+  display: grid;
+  gap: 10px;
+}
+#tones {
+  margin: 13px 0 10px;
+  grid-template-columns: repeat(4, 1fr);
+}
+#tones button,
+#versions button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 2px;
+  border-radius: 14px;
+  border: 2px solid #f2d7a2;
+  background: #fffef7;
+  box-shadow: 0 3px #ecc586;
+}
+#tones button {
+  font:
+    600 clamp(17px, 4.5vw, 25px)/1.3 'Century Gothic',
+    Arial,
+    sans-serif;
+  min-height: 52px;
+}
+#studio small,
+#importNote,
+#advice,
+#tryThese {
+  font:
+    13px/1.5 'Microsoft Yahei',
+    sans-serif;
+  color: #506978;
+}
+#studio button[aria-pressed='true'] {
+  background: #d9f8ee;
+  border-color: #1b9d83;
+  color: #096259;
+  box-shadow: 0 3px #1b8e77;
+}
+#tryThese {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#tryThese button {
+  font:
+    600 17px/1.5 'Century Gothic',
+    Arial,
+    sans-serif;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: #106460;
+  background: #e1f2e6;
+}
+.group-title {
+  margin: 17px 0 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#activeTarget {
+  font:
+    bold 21px/1.2 'Century Gothic',
+    Arial,
+    sans-serif;
+  color: #ad4e11;
+}
+#versions {
+  grid-template-columns: 1fr 1fr;
+}
+#versions button {
+  padding: 9px 3px;
+  font:
+    600 17px/1.42 'Microsoft Yahei',
+    sans-serif;
+}
+#versions button:disabled {
+  color: #485967;
+  background: #f3ecdc;
+  border-color: #ddcfb2;
+  opacity: 0.8;
+}
+#upload {
+  font:
+    600 14px/1.45 'Microsoft Yahei',
+    sans-serif;
+  color: #006d67;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#importNote {
+  margin-top: 8px;
+}
+#advice {
+  min-height: 2.9em;
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.actions {
+  grid-template-columns: 1fr 1.55fr;
+}
+.actions button {
+  border-radius: 40px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  color: white;
+  background: #108573;
+  box-shadow: 0 4px #0b6157;
+  font-size: clamp(18px, 3vw, 22px);
+}
+#startPractice {
+  background: #ef691d;
+  box-shadow: 0 4px #b74a0e;
+}
+#startPractice:disabled {
+  color: #5a462e;
+  background: #ebd6ae;
+  opacity: 1;
+}
+#preview svg {
+  width: 24px;
+}
+@media (max-width: 440px), (max-height: 750px) {
+  #studio {
+    padding: 18px 14px 22px;
+  }
+  #studio .sub {
+    margin: 8px 0 12px;
+    font-size: 13px;
+  }
+  #studio .close {
+    width: 35px;
+    height: 35px;
+    top: 10px;
+    right: 12px;
+  }
+  #studio input[type='text'] {
+    font-size: 22px;
+  }
+  #studio small,
+  #importNote,
+  #tryThese {
+    font-size: 12px;
+  }
+  #studio #versions button {
+    font-size: 15px;
+    padding: 6px 0;
+  }
+  #tones,
+  #versions,
+  #tryThese,
+  .actions {
+    gap: 7px;
+  }
+  #tryThese button {
+    padding: 0 8px;
+  }
+  .group-title {
+    margin-top: 12px;
+  }
+  #advice {
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  #tones button {
+    font-size: 15px;
+  }
+  #studio #versions button {
+    font-size: 13px;
+  }
+}

@@ -4,6 +4,7 @@ import { DESIGN_H, DESIGN_W } from '../core/Layout';
 import type { V5Scene } from '../core/SceneManager';
 import { Ease } from '../core/Tween';
 import { setSceneInteractionPhase } from '../ui/DragController';
+import { mountPinyinVoicePicker } from '../ui/PinyinVoicePicker';
 import { HandHint } from '../ui/HandHint';
 import type { AppContext } from './AppContext';
 
@@ -45,6 +46,8 @@ export class MapScene implements V5Scene {
 
   private readonly clouds: DriftingCloud[] = [];
   private readonly fogClouds: { container: Container; baseX: number; baseY: number; phase: number }[] = [];
+  private removeVoicePicker?: () => void;
+  private balloon!: Sprite;
   private doudouSprite!: Sprite;
   private activeNode: Container | null = null;
   private activeNodeDef: MapNodeDef | null = null;
@@ -57,6 +60,7 @@ export class MapScene implements V5Scene {
   enter(): void {
     this.ctx.setBackdropEdge('bg_map', 0x70c4f4, 0xd4f2ff);
     this.ctx.hud.setMode('map');
+    this.removeVoicePicker = mountPinyinVoicePicker(this.ctx.voice, this.ctx.goBalloon);
 
     // 1. Studio 3D clay floating island diorama backdrop
     const bg = new Sprite(getTex('bg_map'));
@@ -131,6 +135,17 @@ export class MapScene implements V5Scene {
         this.mountCloudVeiledNode(def, i);
       }
     }
+
+    // 额外的自由跟读，不改变六岛的集星和解锁条件。
+    const balloon = new Sprite(getTex('lv_balloon'));
+    this.balloon = balloon;
+    balloon.anchor.set(0.5);
+    balloon.position.set(960, 167);
+    balloon.scale.set(265 / balloon.texture.height);
+    balloon.eventMode = 'static';
+    balloon.cursor = 'pointer';
+    balloon.on('pointertap', () => this.ctx.goBalloon());
+    this.root.addChild(balloon);
 
     // 5. Studio 3D clay Doudou & Gulu mascots flanking the island
     const totalStars = MAP_NODES.reduce((sum, n) => sum + (this.ctx.save.levelStars[n.id] ?? 0), 0);
@@ -433,6 +448,7 @@ export class MapScene implements V5Scene {
     this.elapsed += dtMs;
     const t = this.elapsed / 1000;
 
+    this.balloon.y = 167 + Math.sin(t * 1.65) * 9;
     for (const c of this.clouds) {
       c.sprite.x += (c.speed * dtMs) / 1000;
       if (c.sprite.x > DESIGN_W + 180) c.sprite.x = -180;
@@ -463,6 +479,7 @@ export class MapScene implements V5Scene {
   }
 
   exit(): void {
+    this.removeVoicePicker?.();
     setSceneInteractionPhase('idle');
     this.ctx.tweenMgr.cancelAll();
     this.ctx.voice.stop();

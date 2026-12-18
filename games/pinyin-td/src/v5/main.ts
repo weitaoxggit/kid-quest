@@ -15,6 +15,7 @@ import type { AppContext } from './scenes/AppContext';
 import { CountOrchardScene, type CountDebugState } from './scenes/CountOrchardScene';
 import { FeedGuluScene, type FeedDebugState } from './scenes/FeedGuluScene';
 import { HanziMagicScene, type HanziDebugState } from './scenes/HanziMagicScene';
+import { BalloonScene } from './scenes/BalloonScene';
 import { MapScene } from './scenes/MapScene';
 import { ParentScene } from './scenes/ParentScene';
 import { ShapeCastleScene, type ShapeDebugState } from './scenes/ShapeCastleScene';
@@ -275,7 +276,7 @@ export async function startKidQuestV5(): Promise<void> {
 
   const voiceBridge = new VoiceBridge({
     onStatusChange: (status) => hud.setVoiceStatus(status),
-    canListen: () => !voice.isPlaying && !rest.open && !document.hidden && !scenes.isTransitioning &&
+    canListen: () => !(scenes.active instanceof BalloonScene) && !voice.isPlaying && !rest.open && !document.hidden && !scenes.isTransitioning &&
       !exitOverlay.isOpen() && !gestureGuide.isOpen() && getDragInteractionPhase() !== 'grab',
     getToneTarget: () => scenes.active instanceof ToneSlideScene ? scenes.active.getToneTarget() : undefined,
     onTone: (tone) => {
@@ -377,7 +378,7 @@ export async function startKidQuestV5(): Promise<void> {
     hud,
     hasWelcomed: false,
     goMap() {
-      void goScene(new MapScene(ctx));
+      void goScene(new MapScene(ctx), { instant: scenes.active instanceof BalloonScene });
     },
     goFeedGulu() {
       void goScene(new FeedGuluScene(ctx));
@@ -387,6 +388,9 @@ export async function startKidQuestV5(): Promise<void> {
     },
     goSlide() {
       void goScene(new ToneSlideScene(ctx));
+    },
+    goBalloon(writing = false) {
+      void goScene(new BalloonScene(ctx, baseUrl, writing), { instant: true });
     },
     goHanzi() {
       void goScene(new HanziMagicScene(ctx, baseUrl));
@@ -491,8 +495,9 @@ export async function startKidQuestV5(): Promise<void> {
     const dtMs = ticker.deltaMS;
     if (playClock.step(
       Math.min(1000, ticker.elapsedMS), save.playMinutesLimit,
-      !document.hidden && scenes.active?.name !== 'parent' && !exitOverlay.isOpen() && !gestureGuide.isOpen(),
-      !scenes.isTransitioning && !voice.isPlaying && getDragInteractionPhase() !== 'grab'
+      !document.hidden && !document.querySelector('.voice-dialog[open]') && scenes.active?.name !== 'parent' && !exitOverlay.isOpen() && !gestureGuide.isOpen(),
+      !scenes.isTransitioning && !voice.isPlaying && !(scenes.active instanceof BalloonScene && scenes.active.busy) &&
+      getDragInteractionPhase() !== 'grab'
     )) {
       designRoot.interactiveChildren = false;
       sfx.pauseMusic(true);
@@ -511,6 +516,8 @@ export async function startKidQuestV5(): Promise<void> {
 
   // Keyboard Esc / Android TV Back button: return to map from sub-scenes, or open exit confirmation on map
   const handleBackOrExit = () => {
+    const picker = document.querySelector<HTMLDialogElement>('.voice-dialog[open]');
+    if (picker && !rest.open) { picker.close(); return; }
     if (rest.open) {
       rest.dispatchEvent(new Event('cancel', { cancelable: true }));
       return;
