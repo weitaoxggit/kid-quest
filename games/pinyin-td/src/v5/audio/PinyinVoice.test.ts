@@ -1,11 +1,26 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
-import { pinyinSource, preferredVoice, saveVoice } from './PinyinVoice';
+import { existsSync, readdirSync } from 'node:fs';
+import { pinyinSource, preferredVoice, saveVoice, teachingSource } from './PinyinVoice';
+import guide from '../balloon/guide.json';
 import m01 from '../balloon/m01.json';
 import { marked, parsePinyin } from '../balloon/pinyin';
 
 describe('地图拼音音色', () => {
-  afterEach(() => saveVoice('original'));
+  afterEach(() => saveVoice('ai'));
+  it('默认课堂的音节、声母、韵母、口令和例词都有本地同声录音', () => {
+    expect(preferredVoice()).toBe('ai');
+    const files = readdirSync('public/audio/phonics').filter(name => name.startsWith('py_'));
+    for (const file of files) {
+      const path = teachingSource('phonics/' + file);
+      expect(path, file).toMatch(/^balloon\/(ai|guide)\//);
+      expect(existsSync('public/' + path), file).toBe(true);
+    }
+    for (const id of guide) expect(existsSync('public/balloon/guide/' + id + '.mp3'), id).toBe(true);
+    expect(teachingSource('tts-v5/v5_slide_t3.mp3')).toBe('balloon/guide/v5_slide_t3.mp3');
+    expect(teachingSource('v52/wp_xiaoma_0.mp3')).toBe('balloon/guide/wp_xiaoma_0.mp3');
+    expect(teachingSource('v52/welcome_0.mp3')).toBeUndefined();
+    expect(teachingSource('phonics/py_ma3.mp3', 'm01')).toBe('balloon/m01/ma3.wav');
+  });
   it('记住偏好，缺音不拼凑文件路径', () => {
     saveVoice('m01');
     expect(preferredVoice()).toBe('m01');

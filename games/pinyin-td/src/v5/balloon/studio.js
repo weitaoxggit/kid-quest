@@ -2,10 +2,10 @@ import { marked, parsePinyin } from './pinyin.ts';
 
 const $ = (id) => document.getElementById(id);
 const names = {
+  ai: ['豆豆老师', '豆包童声 · 和开场同声'],
   original: ['原版录音', '游戏原声'],
   female: ['合成女声', 'CEDICT · 女声'],
   male: ['合成男声', 'CEDICT · 男声'],
-  ai: ['本地 AI', '试制 · 调型调整'],
   m01: ['真人 M01', '社科院 · 男声'],
   local: ['本地导入', '单音节录音'],
 };

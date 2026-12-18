@@ -12,6 +12,7 @@ export class BalloonScene implements V5Scene {
 
   enter(): void {
     this.ctx.voice.stop();
+    this.ctx.setBackdropEdge('bg_playground', 0x9bd7f7, 0x72b652);
     this.ctx.hud.visible = false;
     this.frame.title = '声调热气球';
     this.frame.className = 'balloon-lesson';

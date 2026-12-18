@@ -31,7 +31,7 @@ export function mountPinyinVoicePicker(player: VoicePlayer, openLesson: (writing
       <p>点选音色，听一听同一个 <b lang="zh-Latn">bā</b>。</p>
       <div class="voice-list"></div>
       <p class="voice-info" role="status"></p>
-      <p>适用于热气球、滑梯和拼读中的带调拼音。缺少对应读音时，课程沿用原版。角色对白保持不变。</p>
+      <p>选豆豆老师，拼音和教学提示都由开场的豆豆来读。其他音色只替换有录音的拼音，热气球缺音时整组由豆豆来读。</p>
       <button class="voice-save" disabled>用这个声音</button>
     </dialog>`;
   wrap.querySelector<HTMLButtonElement>('#learnByVoice')!.onclick = () => openLesson(false);
@@ -43,7 +43,7 @@ export function mountPinyinVoicePicker(player: VoicePlayer, openLesson: (writing
   const info = wrap.querySelector<HTMLElement>('.voice-info')!;
   const detail = {
     original: '游戏原声', m01: '中国社科院 · 普通话单音节库',
-    female: 'CEDICT', male: 'CEDICT', ai: '试制 · 调型调整',
+    female: 'CEDICT', male: 'CEDICT', ai: '豆包童声 · 和开场同声',
   };
   let sample: HTMLAudioElement | undefined;
   let selected = preferredVoice();

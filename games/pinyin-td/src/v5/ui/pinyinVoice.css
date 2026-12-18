@@ -57,7 +57,7 @@
   padding: 10px 6px;
   font-size: 20px;
 }
-.voice-list [data-voice='m01'] { grid-row: 1; grid-column: 1/-1; }
+.voice-list [data-voice='ai'] { grid-row: 1; grid-column: 1/-1; }
 .voice-list [aria-pressed='true'] { background: #d9f8ee; color: #096259; border-color: #1b9d83; box-shadow: 0 3px #1b8e77; }
 .voice-list small { display: block; margin-top: 4px; font: 13px/1.4 'Microsoft YaHei',sans-serif; }
 .voice-dialog .voice-info { color: #096259; margin-top: 17px; font-weight: 600; }

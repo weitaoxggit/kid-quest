@@ -2,25 +2,27 @@ import { toneStroke, strokeStep, onStart } from './handwriting.ts';
 import * as Sense from '../input/Reading.ts';
 import { marked } from './pinyin.ts';
 import { setupStudio } from './studio.js';
-import { preferredVoice, pinyinVoices } from '../audio/PinyinVoice.ts';
+import { preferredVoice, pinyinSource } from '../audio/PinyinVoice.ts';
+import { courses, lessonVoice } from './courses.ts';
 import m01 from './m01.json';
 import catalog from './catalog.json';
 
 const soundBank = {};
-for (const key of Object.keys(m01)) soundBank['m01/' + key] = './balloon/m01/' + key + '.wav';
-for (const [bank, keys] of Object.entries(catalog)) {
+for (const [bank, keys] of Object.entries({ ...catalog, m01: Object.keys(m01) })) {
   for (const key of keys) {
-    if (bank === 'original') soundBank[key] = './audio/phonics/py_' + key + '.mp3';
-    else soundBank[bank + '/' + key] = './balloon/' + bank + '/' + key + '.mp3';
+    soundBank[bank === 'original' ? key : bank + '/' + key] = './' + pinyinSource(bank, key);
   }
 }
+const guideAudio = (name) => './balloon/guide/' + name + '.mp3';
 for (let t = 1; t <= 4; t++) {
-  soundBank['hint' + t] = './audio/tts-v5/v5_slide_t' + t + '.mp3';
-  soundBank['tip' + t] = './audio/v52/' + ['', 'toneFlat', 'toneUp', 'toneDip', 'toneDown'][t] + '_0.mp3';
+  soundBank['hint' + t] = guideAudio('v5_slide_t' + t);
+  soundBank['tip' + t] = guideAudio(['', 'toneFlat', 'toneUp', 'toneDip', 'toneDown'][t] + '_0');
 }
+for (const { stops } of courses) {
+  for (const { word } of stops) if (word) soundBank[word] = guideAudio(word);
+}
+for (const name of ['fly', 'pen', 'win']) soundBank[name] = guideAudio(name);
 const processor = './audio/read-aloud.js';
-const rewardSrc = './balloon/reward.gif',
-  poster = './balloon/reward.png';
 
 const $ = (id) => document.getElementById(id);
 // 量的是相对音高变化，单位为半音。只用老师的录音校准竖轴，不把孩子的升降幅度拉伸成标准答案。
@@ -101,25 +103,20 @@ function prepareScale(ref) {
     turn = smooth.indexOf(lo);
   const left = small ? 160 : 190,
     right = small ? 850 : 846;
-  // 两条线使用同一个比例。三声的低点取自范读，四声保留末尾较快的下落。
-  let base, scale;
-  if (track === 1) {
-    base = small ? 275 : 280;
-    scale = 13;
-  }
+  // 绿线与范读共用同一纵轴，给拼音牌和草地上的操作盘留出空间。
+  let base = 295, scale = 11;
   if (track === 2) {
-    base = small ? 377 : 373;
-    scale = (small ? 110 : 142) / Math.max(3, hi);
+    base = 361;
+    scale = 108 / Math.max(3, hi);
   }
   if (track === 3) {
-    scale = (small ? 123 : 152) / Math.max(4.5, hi - lo);
-    base = (small ? 390 : 384) + lo * scale;
-    base = Math.max(small ? 292 : 269, base);
-    scale = Math.min(scale, ((small ? 392 : 390) - base) / Math.max(0.01, -lo));
+    scale = 115 / Math.max(4.5, hi - lo);
+    base = Math.max(260, 365 + lo * scale);
+    scale = Math.min(scale, (365 - base) / Math.max(.01, -lo));
   }
   if (track === 4) {
-    base = small ? 268 : 229;
-    scale = (small ? 117 : 161) / Math.max(2.6, -lo);
+    base = 262;
+    scale = 109 / Math.max(2.6, -lo);
   }
   ref.view = { left, right, base, scale };
   // 仅对老师的示范线消除小抖动，跟读线始终来自麦克风。
@@ -136,8 +133,6 @@ function prepareScale(ref) {
     i === 0 || i === a.length - 1 ? v : (contour[i - 1] + v * 2 + contour[i + 1]) / 4
   );
   const points = clean.map((v, i) => mapPitch(ref, v, i / (clean.length - 1)));
-  // 有些录音在中段已经升高，或到后段才下降。给这类曲线让出文字区。
-  $('game').classList.toggle('lift', points.some(p => p.x >= 315 && p.x <= 685 && p.y < 270));
   $('path').setAttribute('d', curve(points));
   $('light').setAttribute('d', curve(points));
   position('goal', points[points.length - 1]);
@@ -169,8 +164,7 @@ function curve(points) {
 function mapPitch(ref, shift, t) {
   const { left, right, base, scale } = ref.view;
   const x = left + (right - left) * t;
-  let y = limits(base - shift * scale, phone.matches ? 245 : 192, phone.matches ? 425 : 422);
-  // 留出拼音标签位置，跟读时标签会向上移。
+  const y = limits(base - shift * scale, 235, 385);
   return { x, y };
 }
 function hideTrace() {
@@ -244,21 +238,16 @@ function symbol(key, tone) {
 
 const brief = ['一声，高高平平', '二声，往上扬', '三声，先降再升', '四声，从高落下'];
 const tips = ['高高平平，跟我读', '从中间往上扬', '先放低，再抬起来', '从高处落下来'];
-const courses = ['a', 'o', 'e', 'i', 'u', 'v', 'ba', 'tu', 'dip'];
-const names = ['a', 'o', 'e', 'i', 'u', 'ü', 'ba', 'tu', '练三声'];
+const pictureUrl = (key) => './assets/v5/fluent/' + key + '.png';
 const phone = matchMedia('(max-aspect-ratio:1/1)');
 const less = matchMedia('(prefers-reduced-motion:reduce)');
 let custom = null;
 let muted = new URLSearchParams(location.search).has('quiet');
 const frame = window.frameElement;
-if (!frame && /^https?:$/.test(location.protocol)) {
-  $('home').hidden = false;
-  $('game').classList.add('embedded');
-  $('home').onclick = () => { stop(); location.href = './'; };
-}
+$('home').hidden = $('back').hidden = !frame && location.protocol === 'file:';
+$('home').onclick = () => { stop(); location.href = './index.html'; };
 if (frame) {
-  $('game').classList.add('embedded');
-  $('home').hidden = false;
+  document.body.classList.add('embedded');
   const goHome = () => {
     stop();
     frame.dispatchEvent(new Event('back-map'));
@@ -271,17 +260,18 @@ if (frame) {
     }
   });
 }
-function enableAudio() {
-  muted = false;
-  $('unmute').hidden = true;
+$('back').onclick = () => $('home').click();
+function setMuted(value) {
+  muted = value;
+  if (player) player.muted = value;
+  const tip = muted ? '开启本关声音' : '关闭本关声音';
+  $('toggleSound').classList.toggle('muted', muted);
+  $('toggleSound').setAttribute('aria-label', tip);
+  $('toggleSound').title = tip;
 }
-$('unmute').hidden = !muted;
-$('unmute').onclick = () => {
-  enableAudio();
-  $('menu').close();
-  void demo();
-};
-let unit = 'a',
+$('toggleSound').onclick = () => setMuted(!muted);
+let course = courses[0],
+  bank = lessonVoice(course, preferredVoice()),
   index = 0,
   track,
   reading,
@@ -297,6 +287,9 @@ let player = null,
 // 描写声调和跟读共用选音与进度。书写笔迹只在当前画面显示。
 let writing = new URLSearchParams(location.search).get('mode') === 'write';
 let pen = null;
+let drag = null;
+let handTimer, handAnimation;
+const practice = [];
 const route = $('route');
 function paintMode() {
   $('game').classList.toggle('writing', writing);
@@ -314,7 +307,6 @@ function clearInk() {
 function writingRoute() {
   const points = toneStroke(track, phone.matches);
   const d = points.map(({x,y},i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ');
-  $('game').classList.remove('lift');
   for (const el of [$('path'), $('light')]) el.setAttribute('d', d);
   const {x,y} = points[0];
   const ratio = route.clientHeight / route.clientWidth / 0.56;
@@ -327,6 +319,91 @@ function penPoint(e) {
   const box = route.getBoundingClientRect();
   return { x: (e.clientX - box.left)*1000/box.width, y: (e.clientY - box.top)*560/box.height };
 }
+// 拖球只需要带着豆豆向前飞，轨迹自动吸附。选择画笔后才检查笔画。
+function hideHand() {
+  clearTimeout(handTimer);
+  handAnimation?.cancel();
+  $('hintHand').hidden = true;
+}
+function hintLater() {
+  hideHand();
+  if (earned || less.matches || $('lesson').hidden) return;
+  handTimer = setTimeout(() => {
+    if (!['idle', 'ready'].includes(phase) || document.hidden || document.querySelector('dialog[open]')) return;
+    const hand = $('hintHand');
+    hand.hidden = false;
+    const frames = Array.from({ length: 31 }, (_, i) => {
+      const p = at(i / 30);
+      return { left: p.x / 10 + '%', top: p.y / 5.6 + '%', opacity: Math.min(i, 30 - i, 3) / 3 };
+    });
+    handAnimation = hand.animate(frames, { duration: 2100, easing: 'ease-in-out' });
+    handAnimation.onfinish = () => { hand.hidden = true; };
+  }, 2700);
+}
+route.addEventListener('pointerdown', (event) => {
+  if (writing || !event.isPrimary || event.button !== 0 || !['idle', 'ready', 'demo'].includes(phase)) return;
+  const p = penPoint(event);
+  const start = at(0);
+  if (Math.abs(start.x - p.x) > 108 || p.y < start.y - 171 || p.y > start.y + 88) return;
+  event.preventDefault();
+  stop();
+  sound();
+  stage('drag');
+  drag = { id: event.pointerId, start: p.x, t: 0 };
+  route.setPointerCapture(drag.id);
+  $('flight').classList.add('flying');
+  $('goal').classList.remove('got');
+  progress(0, true);
+});
+function steer(event) {
+  if (drag?.id !== event.pointerId) return;
+  const x = penPoint(event).x;
+  drag.t = limits((x - drag.start) / (at(1).x - at(0).x), 0, 1);
+  progress(drag.t, true);
+}
+route.addEventListener('pointermove', steer);
+function land() {
+  drag = null;
+  $('flight').classList.remove('flying');
+  progress(0, false);
+  stage('ready');
+}
+for (const event of ['pointercancel', 'lostpointercapture']) {
+  route.addEventListener(event, (e) => { if (drag?.id === e.pointerId) land(); });
+}
+route.addEventListener('pointerup', async (event) => {
+  if (drag?.id !== event.pointerId) return;
+  steer(event);
+  const { t } = drag;
+  drag = null;
+  if (t < .86) {
+    land();
+    if (t < .04) await demo();
+    else message('拖着气球飞到星星');
+    return;
+  }
+  const token = rev;
+  stage('feedback');
+  progress(1, true);
+  $('goal').classList.add('got');
+  earned = true;
+  updateStars();
+  chime(false);
+  message(brief[track - 1]);
+  await delay(300);
+  if (token !== rev) return;
+  const ok = await play(voiceId, token);
+  if (token !== rev) return;
+  heard ||= ok;
+  if (bank === 'ai' && !custom && course.stops[index].word) {
+    await play(course.stops[index].word, token);
+    if (token !== rev) return;
+  }
+  land();
+  $('goal').classList.remove('got');
+  message(custom ? '再飞一次，或换个音' : index === 3 ? '四颗星星到齐啦！' : '摘到啦，去下一站！');
+});
+
 function retryStroke() {
   clearInk();
   progress(0,false);
@@ -385,7 +462,7 @@ route.addEventListener('pointerup',async e => {
   $('penStart').removeAttribute('visibility');
   $('goal').classList.remove('got');
   stage('ready');
-  message(custom ? '再写一次，或换个音' : '再写一次，或点继续');
+  message(custom ? '再写一次，或换个音' : '写好啦，去下一站');
 });
 for (const name of ['pointercancel','lostpointercapture']) {
   route.addEventListener(name,e => { if (pen?.id === e.pointerId) retryStroke(); });
@@ -396,14 +473,14 @@ function switchMode(value) {
   paintMode();
   drawRoute();
   message(writing ? '从圆点写到星星' : brief[track-1]);
+  hintLater();
 }
 $('write').onclick = () => switchMode(!writing);
 paintMode();
 
 const stars = Array.from({ length: 4 }, () => {
-  const el = new Image();
-  el.src = $('goal').src;
-  el.alt = '';
+  const el = document.createElement('span');
+  el.append($('goal').firstElementChild.cloneNode());
   $('stars').append(el);
   return el;
 });
@@ -414,16 +491,24 @@ function message(s) {
 function stage(next) {
   phase = next;
   if (frame) frame.dataset.busy = String(!['idle', 'ready'].includes(next));
-  $('game').classList.toggle('quiet', ['record', 'moving', 'feedback'].includes(next));
+  $('game').classList.toggle('moving', ['drag', 'moving', 'drawing'].includes(next));
+  hideHand();
+  if (next === 'ready') hintLater();
   const busy = !['idle', 'ready'].includes(next);
   for (const k of ['reading', 'listen', 'go']) $(k).disabled = busy;
   $('write').disabled = busy;
+  route.style.cursor = writing ? 'crosshair' : next === 'drag' ? 'grabbing' : 'grab';
   $('mic').disabled = busy && next !== 'record';
   $('listen').classList.toggle('playing', next === 'demo');
   $('mic').classList.toggle('active', next === 'record');
   $('micLabel').textContent = next === 'record' ? '在听啦' : '我来读';
 }
 function stop() {
+  $('goal').classList.remove('got');
+  if (drag && route.hasPointerCapture(drag.id)) route.releasePointerCapture(drag.id);
+  drag = null;
+  $('flight').classList.remove('flying');
+  hideHand();
   clearInk();
   hideTrace();
   rev++;
@@ -437,7 +522,12 @@ function stop() {
   stage('idle');
 }
 function play(src, token, whenPlays) {
-  if (token !== rev) return Promise.resolve(false);
+  if (token !== rev || !soundBank[src]) return Promise.resolve(false);
+  if (muted) return Promise.resolve(true);
+  if (player) {
+    player.pause();
+    player.onended?.();
+  }
   const a = new Audio(soundBank[src]);
   player = a;
   a.muted = muted;
@@ -465,23 +555,13 @@ function play(src, token, whenPlays) {
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 function drawRoute() {
   if (writing) { writingRoute(); return; }
-  const x = phone.matches;
-  const paths = x
-    ? [
-        'M160 282 L850 282',
-        'M160 370 Q480 365 850 263',
-        'M160 330 C320 333 448 406 565 388 S777 291 850 259',
-        'M160 261 Q420 342 850 399',
-      ]
-    : [
-        'M190 284 L846 284',
-        'M190 380 Q478 379 846 230',
-        'M190 313 C338 288 440 401 544 383 S747 279 846 222',
-        'M190 228 Q446 327 846 405',
-      ];
-  $('path').setAttribute('d', paths[track - 1]);
-  $('light').setAttribute('d', paths[track - 1]);
-  for (const k of ['path', 'light']) $(k).setAttribute('stroke-width', x ? 10 : 8);
+  const paths = [
+    'M190 295 L846 295',
+    'M190 361 Q478 360 846 253',
+    'M190 284 C338 300 440 375 544 363 S747 282 846 250',
+    'M190 262 Q446 292 846 371',
+  ];
+  for (const k of ['path', 'light']) $(k).setAttribute('d', paths[track - 1]);
   const point = at(1);
   position('goal', point);
   progress(0, false);
@@ -511,14 +591,9 @@ function progress(t, fly) {
   $('bead').setAttribute('cx', p.x);
   $('bead').setAttribute('cy', p.y);
   $('bead').setAttribute('visibility', !fly && t > 0 && t < 1 ? 'visible' : 'hidden');
-  let natural = x ? 33 : limits((at(0).y - 77) / 9.34, 16, 26);
-  let scale = fly ? 1 - (x ? 0.27 : 0.46) * Math.sin(Math.PI * t) : 1;
-  // Keep the letter and its tone mark visible while the balloon passes underneath.
-  let width = natural * scale;
-  if (fly && !x && track !== 2) width = Math.min(width, natural * (1 - 0.6 * Math.sin(Math.PI * t)));
-  if (fly && !x) width = Math.min(width, 16 + 19 * Math.abs(0.5 - t), (p.y - 70) / 9.34);
-  if (writing) width = x ? 24 : 13.5;
-  $('flight').style.width = width + '%';
+  const natural = x ? 21 : limits((at(0).y - 94) / 9.7, 13, 18.5);
+  const width = fly && !x ? Math.min(natural, 9.6 + 18 * Math.abs(.5 - t)) : natural;
+  $('flight').style.width = (writing ? (x ? 15 : 11) : width) + '%';
   position('flight', fly ? p : at(0));
 }
 function fly(duration, move, token) {
@@ -544,28 +619,32 @@ function fly(duration, move, token) {
   });
 }
 function updateStars() {
-  let count = index + Number(earned);
+  const count = index + Number(earned);
+  $('game').classList.toggle('earned', earned);
+  $('goLabel').textContent = custom ? '换个音' : index === 3 ? '收星星' : '下一站';
   stars.forEach((s, i) => {
     s.hidden = !!custom && i > 0;
     s.classList.toggle('lit', i < count);
+    s.classList.toggle('current', i === index && !earned);
   });
   $('stars').setAttribute('aria-label', '已收集 ' + count + (custom ? ' 颗星，一共一颗' : ' 颗星，一共四颗'));
 }
 function loadItem() {
   stop();
-  $('reward').removeAttribute('src');
   $('lesson').hidden = false;
   $('finish').hidden = true;
-  const key = custom?.base ?? (unit === 'dip' ? ['a', 'ma', 'ba', 'tu'][index] : unit);
-  track = custom?.tone ?? (unit === 'dip' ? 3 : index + 1);
+  $('game').classList.remove('complete');
+  const item = custom ?? course.stops[index];
+  const key = custom?.base ?? item.key.slice(0, -1);
+  track = custom?.tone ?? Number(item.key.slice(-1));
   reading = marked(key, track);
-  const bank = preferredVoice();
-  const candidate = bank + '/' + key + track;
-  voiceId = custom?.id ?? (soundBank[candidate] ? candidate : key + track);
+  voiceId = custom?.id ?? (bank === 'original' ? '' : bank + '/') + item.key;
+  practice[index] = { reading, voiceId };
+  $('game').dataset.tone = track;
   $('game').classList.toggle('single', !!custom);
-  $('bankLabel').textContent = custom?.label ?? (bank === 'original' ? '拼音音库' :
-    voiceId === candidate ? (bank === 'm01' ? '真人 M01' : pinyinVoices[bank]) : '原版补音');
-  $('goLabel').textContent = custom ? '换个音' : '继续';
+  $('courseName').textContent = custom ? custom.label : course.name + (course.name.length <= 2 ? ' 四声' : '');
+  $('picture').hidden = !item.picture;
+  if (item.picture) $('picture').src = pictureUrl(item.picture);
   heard = false;
   earned = false;
   $('goal').classList.remove('got');
@@ -579,6 +658,7 @@ function loadItem() {
   message(writing ? '从圆点写到星星' : brief[track - 1]);
   drawRoute();
   updateStars();
+  hintLater();
 }
 function followVoice(a, ref, token) {
   if (!ref || ref.last <= ref.first) {
@@ -607,11 +687,13 @@ async function example(token, withHint = true) {
   const show = () => play(voiceId, token, (a) => followVoice(a, ref, token));
   message(brief[track - 1]);
   let ok = await show();
-  if (ok && withHint && token === rev) {
+  if (ok && withHint && !muted && token === rev) {
     await delay(180);
-    ok = await play('hint' + track, token, (el) => {
-      void fly(el.duration * 1000, false, token);
-    });
+    // 家长选择的单音版本只重复本人读音，不插入其他人的提示。
+    if (voiceId.startsWith('ai/')) {
+      const cue = (!custom && course.stops[index].word) || 'hint' + track;
+      ok = await play(cue, token, (el) => { void fly(el.duration * 1000, false, token); });
+    }
     if (ok) {
       await delay(185);
       ok = await show();
@@ -668,6 +750,7 @@ async function collect(token) {
   if (token !== rev) return;
   $('flight').classList.remove('flying');
   progress(0, false);
+  $('goal').classList.remove('got');
   stage('ready');
 }
 async function record() {
@@ -680,7 +763,7 @@ async function record() {
   const token = rev;
   sound();
   hideTrace();
-  if (!heard && !(await example(token))) return;
+  if (!heard && !(await example(token, false))) return;
   if (token !== rev) return;
   stage('opening');
   message('准备好，轮到你啦');
@@ -752,11 +835,11 @@ async function record() {
     if (direction === track) {
       message(distance <= 1.45 ? '两条线靠得很近！' : '声音的方向对啦！');
       await collect(token);
-      if (token === rev) message(custom ? '再读一次，或换个音' : '再读一次，或点继续');
+      if (token === rev) message(custom ? '再读一次，或换个音' : '读好啦，去下一站');
     } else {
       // Only the current target can ever be replayed. The input buffer is not an audio source.
       message(result === null ? '听豆豆再读一遍' : tips[track - 1]);
-      if (result !== null) await play('tip' + track, token);
+      if (result !== null && voiceId.startsWith('ai/')) await play('tip' + track, token);
       if (token !== rev) return;
       await play(voiceId, token, (a) => followVoice(a, ref, token));
       if (token === rev) {
@@ -771,7 +854,7 @@ async function record() {
       if (error.name === 'NotAllowedError') message('请家长允许麦克风，再点我来读');
       else if (error.name === 'NotFoundError') message('请接好麦克风，再点我来读');
       else if (error.name === 'NotReadableError') message('麦克风正忙，稍后再试');
-      else message('和家长一起读，再点继续');
+      else message('可以拖气球或写声调');
     }
   } finally {
     clearTimeout(timer);
@@ -789,15 +872,12 @@ async function advance() {
   }
   const token = rev;
   sound();
-  if (writing && !earned) {
-    message('先从圆点写到星星');
+  if (!earned) {
+    message(writing ? '从圆点写到星星' : '拖着气球去摘星星');
+    hintLater();
+    if (bank === 'ai') await play(writing ? 'pen' : 'fly', token);
     return;
   }
-  if (!heard && !writing) {
-    await example(token);
-    return;
-  }
-  if (!earned) await collect(token);
   if (token !== rev) return;
   if (index < 3) {
     index++;
@@ -808,14 +888,31 @@ async function advance() {
   stop();
   $('lesson').hidden = true;
   $('finish').hidden = false;
-  $('reward').src = less.matches ? poster : rewardSrc;
+  $('game').classList.add('complete');
+  $('review').replaceChildren();
+  practice.forEach(({ reading, voiceId }, i) => {
+    const button = document.createElement('button');
+    const star = $('goal').firstElementChild.cloneNode();
+    star.alt = '';
+    button.append(star, reading);
+    button.style.animationDelay = (i * 95) + 'ms';
+    button.onclick = async () => {
+      stop();
+      const token = rev;
+      button.classList.add('playing');
+      stage('review');
+      await play(voiceId, token);
+      button.classList.remove('playing');
+      if (token === rev) stage('idle');
+    };
+    $('review').appendChild(button);
+  });
+  chime(true);
   const done = rev;
-  setTimeout(
-    () => {
-      if (done === rev && !$('finish').hidden) chime(true);
-    },
-    less.matches ? 10 : 1400
-  );
+  if (bank === 'ai') {
+    await delay(480);
+    if (done === rev) await play('win', done);
+  }
 }
 function choose() {
   stop();
@@ -825,17 +922,26 @@ function choose() {
     $('flight').classList.remove('flying');
   }
   [...$('courses').children].forEach((el, i) => {
-    el.classList.toggle('selected', courses[i] === unit);
-    el.setAttribute('aria-pressed', courses[i] === unit ? 'true' : 'false');
+    el.classList.toggle('selected', !custom && courses[i] === course);
+    el.setAttribute('aria-pressed', String(!custom && courses[i] === course));
   });
   $('menu').showModal();
 }
-courses.forEach((u, i) => {
+courses.forEach((choice) => {
   const el = document.createElement('button');
-  el.textContent = names[i];
+  const art = choice.stops[0].picture;
+  if (choice.name.length >= 3) el.className = 'special';
+  if (art) {
+    const image = new Image();
+    image.src = pictureUrl(art);
+    image.alt = '';
+    el.append(image);
+  }
+  el.append(choice.name);
   el.onclick = () => {
     custom = null;
-    unit = u;
+    course = choice;
+    bank = lessonVoice(course, preferredVoice());
     index = 0;
     $('menu').close();
     loadItem();
@@ -845,6 +951,7 @@ courses.forEach((u, i) => {
 });
 $('choose').onclick = $('change').onclick = choose;
 $('close').onclick = () => $('menu').close();
+$('menu').onclose = $('studio').onclose = hintLater;
 $('again').onclick = () => {
   index = 0;
   loadItem();
@@ -863,7 +970,7 @@ const resetPreview = setupStudio({
       message(brief[track - 1]);
     }
   },
-  current: () => ({ bank: custom?.bank ?? preferredVoice(), reading }),
+  current: () => ({ bank: custom?.bank ?? bank, reading }),
   audition: async (item) => {
     const token = rev;
     stage('preview');
@@ -875,7 +982,7 @@ const resetPreview = setupStudio({
         if (low > -1.4 || ref.points[ref.n - 1] - low < 1.6) return false;
       }
       // 只有家长主动试听时临时打开本关声音。
-      enableAudio();
+      setMuted(false);
       return await play(item.id, token);
     } finally {
       if (token === rev) stage('idle');
@@ -883,16 +990,17 @@ const resetPreview = setupStudio({
   },
   begin: (item) => {
     custom = item;
-    unit = 'single';
     index = 0;
     loadItem();
     void demo();
   },
 });
 window.addEventListener('resize', () => {
+  if (drag) stop();
   if (pen) retryStroke();
+  hideHand();
   if (writing) clearInk();
-  if (!$('lesson').hidden) drawRoute();
+  if (!$('lesson').hidden) { drawRoute(); hintLater(); }
 });
 window.addEventListener('pagehide', stop);
 document.addEventListener('visibilitychange', () => {
@@ -906,4 +1014,6 @@ document.addEventListener('visibilitychange', () => {
     }
   }
 });
+setMuted(muted);
 loadItem();
+if (frame && bank === 'ai' && !muted) void play(writing ? 'pen' : 'fly', rev);

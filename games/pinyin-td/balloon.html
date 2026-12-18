@@ -6,81 +6,35 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#a4ddff">
 <title>声调热气球 · 豆豆黏土岛</title>
-<style>
-@font-face{font-family:clay;src:url("./src/assets/fonts/ZCOOLKuaiLe-Regular.ttf") format('truetype');font-display:swap}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#bbe4fa;color:#003e57;font-family:clay,"Microsoft Yahei",sans-serif;overscroll-behavior:none}
-button{color:inherit;border:0;cursor:pointer;background:none;padding:0;font:inherit;touch-action:manipulation;user-select:none;transition:transform .13s ease}
-button:enabled:active{transform:translateY(3px) scale(.98)}button:focus-visible{outline:4px solid #076789;outline-offset:4px}
-button:disabled{cursor:default}button svg{overflow:visible} [hidden]{display:none!important}
-#game{position:relative;isolation:isolate;overflow:hidden;container-type:size;width:min(100vw,177.77778svh);aspect-ratio:16/9;background:#81cbfc url("/balloon/sky.png") center/cover;user-select:none}
-.title{position:absolute;top:1.6%;left:1.6%;z-index:5;font-size:4.24cqw;display:flex;gap:1.3cqw;align-items:center;letter-spacing:.02em;text-shadow:0 .13cqw #ffffff68;-webkit-text-stroke:.07cqw;line-height:1}
-.round,.stars,.ctl{background:linear-gradient(165deg,#fffef2 1%,#ffedc3 55%,#ffdd98 100%);box-shadow:inset .11cqw .31cqw .35cqw #fffdf1,inset 0 -.51cqw .32cqw #c480374d,0 .31cqw .15cqw #91562686,0 .67cqw .98cqw #2c47703b}
-.round{border-radius:50%;height:6.6cqw;width:6.6cqw;display:grid;place-items:center}.round svg{width:75%;filter:drop-shadow(0 2px 1px #aa5d3555)}
-.stars{height:5.9cqw;position:absolute;right:1.6%;top:2.1%;display:flex;align-items:center;justify-content:center;padding:0 1.3cqw;gap:.4cqw;border-radius:9cqw;z-index:3}
-.stars img{width:4.96cqw;opacity:.43;filter:grayscale(.95) sepia(.75) saturate(.8) drop-shadow(0 .13cqw .11cqw #966832b5)}
-.stars .lit{filter:drop-shadow(0 .14cqw .08cqw #c57320aa);opacity:1;animation:reveal .48s ease-out}
-@keyframes reveal{0%{transform:scale(.6)}50%{transform:scale(1.16)}100%{transform:scale(1)}}
-#lesson{position:absolute;inset:0}#reading{position:absolute;top:7%;left:30%;width:40%;height:31%;font:700 18.3cqw/1 'Century Gothic','Comic Sans MS',sans-serif;display:flex;align-items:flex-end;justify-content:center;letter-spacing:0;color:#003e57;z-index:2}
-#reading svg{width:100%;height:100%;display:block;filter:drop-shadow(0 .15cqw .04cqw #ffffff47)}
-#guide{top:38.4%;width:100%;text-align:center;position:absolute;font-size:3.63cqw;line-height:1.26;-webkit-text-stroke:.04cqw;pointer-events:none;z-index:2;text-shadow:0 2px #ffffff42}
-#guide.small{font-size:2.95cqw;top:38.9%}
-#actual{opacity:.91}#live{transition:opacity .16s}#cursor,#halo{transition:cx 42ms linear,cy 42ms linear}#route{position:absolute;width:100%;height:100%;inset:0;filter:drop-shadow(0 .29cqw .16cqw #407f965c)}
-#flight{position:absolute;transform:translate(-50%,-70%);width:25.9%;pointer-events:none;will-change:top,left,width}
-#flight img{width:100%;display:block;animation:float 4.8s ease-in-out infinite;filter:drop-shadow(0 .45cqw .4cqw #5a422312)}
-#flight.flying img{animation:none}#goal{position:absolute;width:9%;transform:translate(-50%,-50%);filter:drop-shadow(0 .44cqw .12cqw #73422842)}
-#goal.got{animation:take .48s ease-in both}
-@keyframes take{to{width:1%;opacity:0}}@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.3%)}}
-.controls{position:absolute;bottom:5.85%;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:2.1cqw;z-index:3}
-.ctl{border-radius:8cqw;height:8.1cqw;min-width:20.65cqw;padding:0 2.42cqw;font-size:3.55cqw;display:flex;align-items:center;justify-content:center;gap:1.12cqw;color:#242e44;-webkit-text-stroke:.035cqw;white-space:nowrap;text-shadow:0 .18cqw .14cqw #99561942;line-height:1}
-.ctl svg{width:4.63cqw;height:4.63cqw;filter:drop-shadow(0 .18cqw .09cqw #8e593e60)}
-.orange{min-width:21.7cqw;color:#fffbe1;background:linear-gradient(#ff9e36,#ff7516 70%,#f25f06);text-shadow:0 .23cqw .1cqw #a7470b8a;box-shadow:inset 0 .35cqw .28cqw #ffca73,inset 0 -.48cqw .29cqw #d24d03,0 .31cqw .14cqw #a84500bc,0 .64cqw .81cqw #60432561}
-#mic.active{background:linear-gradient(#43c9b4,#169681);box-shadow:inset 0 .35cqw .28cqw #81ebcc,inset 0 -.48cqw .29cqw #187966,0 .31cqw .14cqw #167569,0 0 0 .48cqw #fff5bd}
-#go svg{color:#159a89;width:3.7cqw}#listen.playing svg{color:#d2641f}
-@media(min-aspect-ratio:1/1){
- #reading,#guide{transition:transform .22s ease,top .22s ease}
- .quiet #reading{transform:scale(.73);top:0%}
- .quiet #guide{transform:scale(.82);top:28%}
-}
-dialog{padding:0;width:min(86vw,103svh);border:none;border-radius:30px;box-shadow:0 14px 0 #b9824e,0 20px 50px #29536d57;color:#164960;background:#fff8df;font-family:inherit}
-dialog::backdrop{background:#00345180;backdrop-filter:blur(5px)}
-.sheet{padding:clamp(12px,2.1vw,36px);text-align:center}
-h2{font-size:clamp(24px,3vw,52px);margin:.1em auto .4em}.close{position:absolute;right:3%;top:3%;font:bold 32px/1 sans-serif;width:44px;height:44px;background:#ffebbc;border-radius:50%}
-#courses{display:grid;gap:1.3vmin;grid-template-columns:repeat(3,1fr)}
-#courses button{background:#fffef6;border-radius:18px;border:3px solid #f4d4a4;box-shadow:0 4px #dab688;font:bold clamp(25px,5.6vmin,52px)/1.35 'Century Gothic',sans-serif;padding:.04em 0 .16em}
-#courses button.selected{border-color:#26ae91;color:#0b775f;background:#ddfbee;box-shadow:0 4px #69bfa8}
-#courses button:last-child{font-family:clay,'Microsoft YaHei';font-size:clamp(17px,3.4vmin,32px)}
-.sheet p{font:500 clamp(14px,2.2vmin,20px)/1.55 "Microsoft YaHei",sans-serif;margin:1em auto 0;text-align:left;color:#395565}
-#again{min-width:23cqw}.win{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
-@media(max-aspect-ratio: 1/1){
- body{background:#92cef4}
- #game{width:100vw;height:100svh;aspect-ratio:auto;background-size:100% 100%}
- .title{font-size:6.3cqw;gap:2cqw;top:3.1%;left:3%}.round{width:11.6cqw;height:11.6cqw}
- .stars{height:10.4cqw;right:3%;top:3.4%;gap:0;padding:0 1.8cqw}.stars img{width:8.05cqw}
- #reading{height:23%;width:76%;left:12%;top:12.5%}#guide{top:35.5%;font-size:7cqw}#guide.small{font-size:5.5cqw;top:36%}
- #flight{width:31%}#goal{width:14%}#route{filter:drop-shadow(0 2px 2px #407f965c)}
- .controls{bottom:6%;gap:2cqw}.ctl{height:15cqw;font-size:5.95cqw;min-width:29.4cqw;padding:0 2cqw;gap:1cqw}.ctl svg{width:7.8cqw;height:7.8cqw}#go svg{width:6cqw}
- #mic{min-width:33cqw}.win{object-fit:contain;height:66%;top:10%;mask-image:linear-gradient(transparent,black 14% 86%,transparent)}#again{min-width:38cqw}
-}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<link rel="stylesheet" href="./src/v5/balloon/lesson.css">
 <link rel="stylesheet" href="./src/v5/balloon/studio.css">
 </head>
 <body>
 <main id="game" aria-label="声调热气球">
- <div class="title">
-  <button class="round" id="home" aria-label="回到地图" title="回到地图" hidden>
-   <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#128a7c" stroke="#0a766b" stroke-width="3" stroke-linejoin="round" d="M5 23L24 6L43 23H39V41H29V28H19V41H9V23Z"/></svg>
-  </button><button class="round" id="choose" aria-label="选择练习" title="选择练习">
-  <svg viewBox="0 0 64 58" aria-hidden="true"><path d="M5 12Q9 5 31 14Q51 5 59 12V49Q44 45 32 53Q19 45 5 49Z" fill="#ff8a3e" stroke="#d9612c" stroke-width="3" stroke-linejoin="round"/><path d="M7 7Q20 3 32 12Q45 3 57 7V42Q44 38 32 47Q20 38 7 42Z" fill="#fff4c6" stroke="#fe8847" stroke-width="3" stroke-linejoin="round"/><path d="M32 13V47M13 16Q18 15 25 19M13 24Q18 23 25 27M13 32Q18 31 25 35M51 16Q46 15 39 19M51 24Q46 23 39 27M51 32Q46 31 39 35" fill="none" stroke="#f3a462" stroke-width="3" stroke-linecap="round"/></svg>
- </button>声调热气球</div>
- <button id="openStudio" class="round" aria-haspopup="dialog" aria-label="录入拼音，选择音库" title="录入拼音，选择音库">
-  <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" d="M5 16V24M12.5 10V30M20 4V36M27.5 12V28M35 16V24"/></svg><span id="bankLabel">拼音音库</span>
- </button>
+ <nav aria-label="练习选项">
+  <button id="home" class="round" aria-label="回到地图" title="回到地图" hidden>
+   <img src="/assets/v5/clay/btn_home.png" alt="">
+  </button>
+  <button id="choose" class="plaque" aria-label="选择练习" aria-haspopup="dialog" title="选择练习">
+   <span id="courseName"></span><span aria-hidden="true">▾</span>
+  </button>
+  <button id="openStudio" class="round" aria-haspopup="dialog" aria-label="拼音音库" title="拼音音库">
+   <img src="/assets/v5/clay/btn_book.png" alt="">
+  </button>
+  <button id="toggleSound" class="round" aria-label="关闭本关声音" title="关闭本关声音">
+   <img src="/assets/v5/fluent/prop_speaker.png" alt="">
+  </button>
+ </nav>
  <div id="lesson">
   <div class="stars" id="stars" role="img"></div>
   <svg id="route" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
-   <path id="path" d="" fill="none" stroke="#fff2cd" stroke-width="8" stroke-dasharray="14 16" stroke-linecap="round"/>
-   <path id="light" d="" fill="none" stroke="#fffdf1" stroke-width="8" stroke-linecap="round"/>
+   <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <defs><path id="path"/></defs>
+    <use href="#path" class="rim"/>
+    <use href="#path" class="cream"/>
+    <use href="#path" class="dots"/>
+    <path id="light"/>
+   </g>
    <circle id="bead" r="12" fill="#ffa832" stroke="#fff" stroke-width="4" visibility="hidden"/>
    <path id="ink" fill="none" stroke="#008a76" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
    <g id="penStart" aria-hidden="true">
@@ -92,30 +46,36 @@ h2{font-size:clamp(24px,3vw,52px);margin:.1em auto .4em}.close{position:absolute
     <circle id="halo" r="20" fill="#fff5c6" opacity=".55"/><circle id="cursor" r="11" fill="#ff8a32" stroke="white" stroke-width="4"/>
    </g>
   </svg>
-  <img id="goal" src="/balloon/star.png" alt=""/>
-  <div id="flight"><img src="/balloon/flight.png" alt="坐在热气球里的豆豆"/></div>
-  <button id="reading" aria-label="听示范"><svg viewBox="0 0 520 265" aria-hidden="true"><text id="pinyin" x="260" text-anchor="middle" fill="currentColor" y="240" font-size="246" font-weight="bold" font-family="Century Gothic, Comic Sans MS, sans-serif"></text><g id="letters" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="36"></g></svg></button>
+  <div id="gulu"><img src="/assets/v5/clay/gulu_happy.png" alt="咕噜"></div>
+  <div id="goal"><img src="/balloon/star.png" alt="星星"></div>
+  <div id="flight"><img src="/balloon/flight.png" alt="坐在热气球里的豆豆"></div>
+  <img id="hintHand" src="/assets/v5/clay/prop_hand_clay.png" alt="" hidden>
+  <button id="reading" class="plaque" aria-label="听示范"><img id="picture" hidden alt=""><svg viewBox="0 0 520 265" aria-hidden="true"><text id="pinyin" x="260" text-anchor="middle" fill="currentColor" y="240" font-size="246" font-weight="bold" font-family="Century Gothic, Comic Sans MS, sans-serif"></text><g id="letters" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="36"></g></svg></button>
   <div id="guide" aria-live="polite"></div>
-  <div class="controls">
-   <button class="ctl" id="listen"><svg viewBox="0 0 50 50" aria-hidden="true"><path fill="currentColor" d="M4 18Q4 15 7 15H13L23 5Q28 1 28 8V42Q28 49 23 45L13 35H7Q4 35 4 32Z"/><path d="M35 15Q43 25 35 35M41 8Q55 25 41 42" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>听一听</button>
-   <button class="ctl orange" id="mic"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="0" width="20" height="30" rx="10" fill="currentColor"/><path d="M6 21C6 42 42 42 42 21M24 37V45M15 45H33" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linecap="round"/></svg><span id="micLabel">我来读</span></button>
-   <button class="ctl" id="write" aria-pressed="false" aria-label="我来写"><svg viewBox="0 0 48 48" aria-hidden="true">
-    <path d="M7 32L31 8Q34 5 37 8L42 13Q45 16 42 19L18 43L5 45Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M9 33L17 41L8 42Z" fill="#ffda8b"/><path d="M27 13L37 23M13 31L26 18" fill="none" stroke="#fff9df" stroke-width="3" stroke-linecap="round"/>
-   </svg><span id="writeLabel">我来写</span></button>
-   <button class="ctl" id="go"><svg viewBox="0 0 40 44" aria-hidden="true"><path fill="currentColor" d="M5 8Q5 0 12 3L36 18Q42 22 36 26L12 41Q5 45 5 36Z"/></svg><span id="goLabel">继续</span></button>
+  <div class="controls" aria-label="练习方式">
+   <button class="ctl" id="listen"><img src="/assets/v5/fluent/prop_speaker.png" alt="">听一听</button>
+   <button class="ctl" id="mic"><img src="/assets/v5/fluent/prop_mic.png" alt=""><span id="micLabel">我来读</span></button>
+   <button class="ctl" id="write" aria-pressed="false"><img src="/assets/v5/fluent/prop_brush.png" alt=""><span id="writeLabel">我来写</span></button>
+   <button class="ctl" id="go"><img src="/assets/v5/clay/btn_replay.png" alt=""><span id="goLabel">下一站</span></button>
   </div>
  </div>
- <section id="finish" hidden>
-  <img id="reward" class="win" alt="豆豆乘热气球接到第四颗星，四颗星收齐啦！"/>
-  <div class="controls"><button class="ctl" id="again">再玩一次</button><button class="ctl orange" id="change">换一组</button></div>
+ <section id="finish" hidden aria-label="练习完成">
+  <h1>四颗星星集齐啦！</h1>
+  <img class="friend left" src="/assets/v5/clay/gulu_happy.png" alt="咕噜">
+  <img class="friend right" src="/assets/v5/clay/doudou_cheer.png" alt="豆豆">
+  <div id="review" aria-label="点拼音再听一次"></div>
+  <div class="prizes">
+   <button id="again"><img src="/assets/v5/clay/btn_replay.png" alt="">再玩一次</button>
+   <button id="change"><img src="/assets/v5/clay/btn_book.png" alt="">换一组</button>
+   <button id="back"><img src="/assets/v5/clay/btn_home.png" alt="">回地图</button>
+  </div>
  </section>
- <dialog id="menu"><div class="sheet">
+ <dialog id="menu" aria-labelledby="menuTitle"><div class="sheet">
   <button class="close" id="close" aria-label="返回练习">×</button>
-  <h2>今天练哪一组？</h2>
-  <button id="unmute" hidden>本关开启声音</button><div id="courses"></div>
-  <p>课堂使用地图中选定的音色，缺音时用原版。点“听一听”，和豆豆一起读。点“我来读”，试试自己读。点“我来写”，从橙色圆点沿虚线写到星星，再点“继续”。点“收笔”回到跟读。</p>
-  <p>一次练一个单音节。星星记录练习进度。麦克风只在本机判断音高走向，不给发音打分，不保存录音。</p>
+  <h2 id="menuTitle">今天想飞去哪儿？</h2>
+  <div id="courses"></div>
+  <p>拖动热气球去摘星星。也能点麦克风跟读，或点画笔，从圆点描到星星。</p>
+  <p>跟读只在本机比较音高起伏，不保存录音。点右上角的小书，可以选一个音单独练习。</p>
  </div></dialog>
  <dialog id="studio" aria-labelledby="studioTitle">
   <button class="close" id="studioClose" aria-label="关闭拼音音库">×</button>

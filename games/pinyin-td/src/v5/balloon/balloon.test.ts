@@ -2,8 +2,27 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { marked, parsePinyin } from './pinyin';
 import catalog from './catalog.json';
+import guide from './guide.json';
+import { courses, lessonVoice } from './courses';
 
 describe('声调热气球的拼音与音库', () => {
+  it('每组四站都有同一位老师的示范，缺音时整组切换', () => {
+    for (const { stops } of courses) {
+      expect(stops).toHaveLength(4);
+      for (const { key, picture, word } of stops) {
+        expect(catalog.ai).toContain(key);
+        if (picture) expect(existsSync('public/assets/v5/fluent/' + picture + '.png')).toBe(true);
+        if (word) expect(guide).toContain(word);
+      }
+    }
+    const ma = courses.find(course => course.name === 'ma')!;
+    expect(lessonVoice(ma, 'm01')).toBe('m01');
+    expect(lessonVoice(ma, 'female')).toBe('ai');
+    expect(lessonVoice(ma, 'original')).toBe('ai'); // 原版缺少 mā。
+    const ba = courses.find(course => course.name === 'ba')!;
+    expect(lessonVoice(ba, 'original')).toBe('original');
+  });
+
   it('兼容带调拼音、数字、ü 的常见键盘写法和分解字符', () => {
     for (const raw of ['nǚ', 'nü3', 'nv3', 'NU:3', 'nǚ'.normalize('NFD')]) {
       expect(parsePinyin(raw)).toEqual({ base: 'nv', tone: 3 });

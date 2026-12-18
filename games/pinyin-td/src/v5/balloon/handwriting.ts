@@ -5,14 +5,14 @@ export type Dot = { x: number; y: number };
 export function toneStroke(tone: number, portrait: boolean): Dot[] {
   const left = portrait ? 160 : 190;
   const right = portrait ? 850 : 846;
-  const high = portrait ? 284 : 280;
-  const low = portrait ? 405 : 407;
+  const high = portrait ? 236 : 265;
+  const low = portrait ? 364 : 370;
   const middle = (left + right) / 2;
   switch (tone) {
     case 2: return [{ x: left, y: low }, { x: right, y: high }];
     case 3: return [{ x: left, y: high }, { x: middle, y: low }, { x: right, y: high }];
     case 4: return [{ x: left, y: high }, { x: right, y: low }];
-    default: return [{ x: left, y: 343 }, { x: right, y: 343 }];
+    default: return [{ x: left, y: 317 }, { x: right, y: 317 }];
   }
 }
 

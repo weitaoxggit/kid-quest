@@ -1,4 +1,4 @@
-import { pinyinSource, preferredVoice } from './PinyinVoice';
+import { teachingSource } from './PinyinVoice';
 import lines from './lines.json';
 import type { SfxEngine } from './Sfx';
 
@@ -40,7 +40,7 @@ export class VoicePlayer {
     return this.running !== undefined;
   }
 
-  // 同一动作连续发生时，至少换一句。教学读音仍使用原始音库。
+  // 同一动作连续发生时，至少换一句。教学音色在播放时统一选择。
   line(event: keyof typeof lines): VoiceClip {
     const choices = lines[event].text;
     const last = this.previous.get(event);
@@ -70,11 +70,8 @@ export class VoicePlayer {
 
   private resolveUrl(rel: string): string {
     const b = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
-    const key = /^phonics\/py_([a-z]+[1-4])\.mp3$/.exec(rel)?.[1];
-    if (key) {
-      const selected = pinyinSource(preferredVoice(), key);
-      if (selected) return b + selected;
-    }
+    const teaching = teachingSource(rel);
+    if (teaching) return b + teaching;
     return `${b}audio/${rel.replace(/^\/+/, '')}`;
   }
 
